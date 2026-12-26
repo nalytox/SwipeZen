@@ -1,4 +1,4 @@
-import type { EmployerPublic } from '@swipzen/shared/common'
+import type { EmployerPublic, ImageShape } from '@swipzen/shared/common'
 import type { EmployerProfile, EmployerProfileInput } from '@swipzen/shared/employer'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
@@ -84,6 +84,15 @@ export async function replaceLogo(
 ): Promise<EmployerProfile> {
   const logoFileId = await saveFile(userId, 'LOGO', file)
   return changeFile(userId, 'logoFile', { logoFileId })
+}
+
+export async function replaceImage(
+  userId: string,
+  file: Express.Multer.File,
+  imageShape: ImageShape,
+): Promise<EmployerProfile> {
+  const imageFileId = await saveFile(userId, 'COMPANY_IMAGE', file)
+  return changeFile(userId, 'imageFile', { imageFileId, imageShape })
 }
 
 export async function getPublicProfile(id: string): Promise<EmployerPublic> {

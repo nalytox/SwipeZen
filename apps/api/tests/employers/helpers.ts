@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { expect, vi } from 'vitest'
+import { readdir } from 'node:fs/promises'
+import { beforeEach, expect, vi } from 'vitest'
+import { env } from '../../src/config/env'
 import { signAccessToken } from '../../src/lib/jwt'
 import { testPrisma } from '../helpers/db'
 
@@ -26,4 +28,13 @@ export async function raceOnProfiles<T>(calls: PromiseLike<T>[]): Promise<T[]> {
     return { results }
   })
   return results
+}
+
+// Los tests anteriores también dejan archivos en esta carpeta: solo cuentan los del test actual.
+export function trackNewFiles(): () => Promise<string[]> {
+  let before: string[]
+  beforeEach(async () => {
+    before = await readdir(env.storageDir)
+  })
+  return async () => (await readdir(env.storageDir)).filter((key) => !before.includes(key))
 }

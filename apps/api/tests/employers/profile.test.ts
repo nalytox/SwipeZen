@@ -50,6 +50,7 @@ describe.each([
   ['get', '/employers/me'],
   ['put', '/employers/me'],
   ['post', '/employers/me/logo'],
+  ['post', '/employers/me/image?shape=WIDE'],
 ] as const)('permiso de %s %s', (method, path) => {
   it('sin sesión da 401', async () => {
     const res = await request(app)[method](`/api/v1${path}`)
