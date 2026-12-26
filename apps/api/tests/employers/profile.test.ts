@@ -100,7 +100,8 @@ describe('PUT /employers/me', () => {
   it('lo que no llega queda en null', async () => {
     const { profileId, headers } = await loginAs('EMPLOYER')
     await fillProfile(profileId)
-    const res = await putMe(headers, { companyName: 'Tres Hornos', city: '', website: '  ' })
+    const { phone } = contact
+    const res = await putMe(headers, { companyName: 'Tres Hornos', phone, city: '', website: '  ' })
     expect(res.status).toBe(200)
     expect(res.body).toEqual({
       id: profileId,
@@ -109,7 +110,7 @@ describe('PUT /employers/me', () => {
       city: null,
       country: null,
       contactEmail: null,
-      phone: null,
+      phone,
       website: null,
       ...withoutFiles,
     })
@@ -142,6 +143,7 @@ describe('PUT /employers/me', () => {
     ['el nombre ausente', 'companyName', { companyName: undefined }],
     ['un nombre de espacios', 'companyName', { companyName: '   ' }],
     ['una descripción de 2001 caracteres', 'description', { description: 'a'.repeat(2001) }],
+    ['el correo y el teléfono vacíos', 'contactEmail', { contactEmail: '', phone: '' }],
     ['un email de contacto inválido', 'contactEmail', { contactEmail: 'personas@' }],
     ['un teléfono con letras', 'phone', { phone: '9 0000 0000 anexo 2' }],
     ['un teléfono sin dígitos', 'phone', { phone: '--------' }],
