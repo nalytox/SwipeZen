@@ -10,10 +10,15 @@ export function formatDay(isoDate: string): string {
   return dayFormat.format(new Date(isoDate))
 }
 
-const JOB_STATUS: Record<Exclude<JobStatus, 'DRAFT'>, string> = {
+const JOB_STATUS: Record<JobStatus, string> = {
+  DRAFT: 'Borrador, sin publicar',
   ACTIVE: 'Activa',
   PAUSED: 'Pausada',
   CLOSED: 'Cerrada',
+}
+
+export function describeStatus(status: JobStatus): string {
+  return `${JOB_STATUS[status]}.`
 }
 
 // Without PENDING, which is not news but work to do and has its own place on the screen.
@@ -28,7 +33,7 @@ export function describeJob(job: {
   status: JobStatus
   counts: Record<ApplicationStatus, number>
 }): string {
-  if (job.status === 'DRAFT') return 'Borrador, sin publicar.'
+  if (job.status === 'DRAFT') return describeStatus(job.status)
   const status = JOB_STATUS[job.status]
   const parts = COUNTS.map(([key, singular, plural]) => {
     const count = job.counts[key]
