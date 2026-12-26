@@ -8,9 +8,6 @@ import type {
 
 // Invented people, companies and contacts, only until each screen calls its endpoint.
 
-// Local until A2.4 defines the response of GET /feed/pending.
-type PendingOffer = { offer: JobOfferCard; isOpen: boolean }
-
 function employer(
   id: string,
   companyName: string,
@@ -30,7 +27,7 @@ function employer(
   }
 }
 
-export const SAMPLE_DECK: JobOfferPublic[] = [
+export const SAMPLE_OFFERS: JobOfferPublic[] = [
   {
     id: 'b5b0a913-72c7-44d4-b707-e212297f25ea',
     title: 'Desarrollo frontend con Vue',
@@ -167,50 +164,6 @@ export const SAMPLE_DECK: JobOfferPublic[] = [
   },
 ]
 
-const PENDING_OFFER: JobOfferPublic = {
-  id: '53d39d3d-92a1-4b12-a95c-806d0985081b',
-  title: 'Coordinación de atención al cliente',
-  companyName: 'Panadería La Espiga Dorada',
-  logoFileId: null,
-  companyImageFileId: null,
-  companyImageShape: null,
-  imageFileId: null,
-  location: 'Ciudad Arcilla',
-  modality: 'ONSITE',
-  contractType: 'Indefinido',
-  category: 'Atención al cliente',
-  salaryMin: 900,
-  salaryMax: 1100,
-  salaryCurrency: 'USD',
-  summary: 'Organizarás los turnos de tres locales y responderás los pedidos de empresas.',
-  publishedAt: '2026-12-11T10:00:00.000Z',
-  workSchedule: 'Por turnos',
-  experienceLevel: '1 a 3 años',
-  educationLevel: 'Media completa',
-  language: null,
-  isInclusive: false,
-  sectionExperience: 'Un año coordinando equipos de atención en comercio o gastronomía.',
-  sectionProfile: 'Tienes buen trato, puntualidad y calma en las horas de más público.',
-  sectionResponsibilities: 'Armar turnos, capacitar al personal nuevo y resolver reclamos.',
-  sectionBenefits: 'Almuerzo incluido y descuento en los tres locales.',
-  employer: employer(
-    '76808eab-12b2-46f0-8564-c0800c893938',
-    'Panadería La Espiga Dorada',
-    'Ciudad Arcilla',
-    'Panadería familiar con tres locales.',
-  ),
-  questions: [
-    {
-      id: 'dc121096-48a2-45a1-b27b-dc40e7e35d82',
-      text: '¿Puedes trabajar un fin de semana al mes?',
-      position: 1,
-      isRequired: true,
-    },
-  ],
-}
-
-export const SAMPLE_OFFERS: JobOfferPublic[] = [...SAMPLE_DECK, PENDING_OFFER]
-
 export function findSampleOffer(id: string): JobOfferPublic | undefined {
   return SAMPLE_OFFERS.find((offer) => offer.id === id)
 }
@@ -233,20 +186,6 @@ function offerCard(
     publishedAt: '2026-12-01T12:00:00.000Z',
   }
 }
-
-export const SAMPLE_PENDING: PendingOffer[] = [
-  { offer: PENDING_OFFER, isOpen: true },
-  {
-    offer: offerCard({
-      id: 'dca5dae9-030f-4226-ab13-220e808ab447',
-      title: 'Asistente de biblioteca',
-      companyName: 'Biblioteca Papel Volador',
-      location: 'Valle Sereno',
-      modality: 'ONSITE',
-    }),
-    isOpen: false,
-  },
-]
 
 export const SAMPLE_APPLICATIONS: ApplicationForCandidate[] = [
   {

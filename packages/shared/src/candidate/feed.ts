@@ -5,6 +5,7 @@ import {
   EducationLevelSchema,
   ExperienceLevelSchema,
   JobCategorySchema,
+  JobOfferCardSchema,
   LANGUAGES,
   ModalitySchema,
   SwipeDirectionSchema,
@@ -86,3 +87,7 @@ export type FeedCount = z.infer<typeof FeedCountSchema>
 
 export const SwipeInputSchema = z.object({ direction: SwipeDirectionSchema })
 export type SwipeInput = z.infer<typeof SwipeInputSchema>
+
+// Una oferta que le interesó y a la que aún no postula. Si ya no está abierta, solo se puede quitar.
+export const PendingOfferSchema = z.object({ offer: JobOfferCardSchema, isOpen: z.boolean() })
+export type PendingOffer = z.infer<typeof PendingOfferSchema>

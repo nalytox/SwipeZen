@@ -15,7 +15,7 @@ import { prisma } from '../../lib/prisma'
 const PAGE_SIZE = 10
 
 // Con select, una columna nueva o interna no llega a la respuesta.
-const cardFields = {
+export const cardFields = {
   id: true,
   title: true,
   companyName: true,
@@ -66,7 +66,7 @@ const openJob = { status: 'ACTIVE', deletedAt: null } satisfies Prisma.JobOfferW
 
 type CardRow = Prisma.JobOfferGetPayload<{ select: typeof cardFields }>
 
-function toCard({ employer, publishedAt, ...job }: CardRow): JobOfferCard {
+export function toCard({ employer, publishedAt, ...job }: CardRow): JobOfferCard {
   return {
     ...job,
     logoFileId: employer.logoFileId,
