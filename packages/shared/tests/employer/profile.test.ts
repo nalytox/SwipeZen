@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { EmployerProfileInputSchema, EmployerProfileSchema } from '../../src/employer'
+import {
+  CompanyImageQuerySchema,
+  EmployerProfileInputSchema,
+  EmployerProfileSchema,
+} from '../../src/employer'
 
 function accepts(field: string, value: string) {
-  return EmployerProfileInputSchema.safeParse({ companyName: 'Acme', [field]: value }).success
+  return EmployerProfileInputSchema.safeParse({
+    companyName: 'Acme',
+    contactEmail: 'personas@acme.example',
+    [field]: value,
+  }).success
+}
+
+function issuePaths(input: unknown) {
+  const { error } = EmployerProfileInputSchema.safeParse(input)
+  return error?.issues.map(({ path }) => path.join('.')) ?? []
 }
 
 describe('EmployerProfileInputSchema', () => {
@@ -38,6 +51,46 @@ describe('EmployerProfileInputSchema', () => {
     '56+900000000',
   ])('rechaza el teléfono %s', (phone) => {
     expect(accepts('phone', phone)).toBe(false)
+  })
+
+  it.each([
+    { contactEmail: 'personas@acme.example' },
+    { phone: '+56 9 0000 0000' },
+    { contactEmail: 'personas@acme.example', phone: '+56 9 0000 0000' },
+  ])('basta con un medio de contacto: %o', (contact) => {
+    expect(issuePaths({ companyName: 'Acme', ...contact })).toEqual([])
+  })
+
+  it('sin correo ni teléfono no se guarda', () => {
+    expect(issuePaths({ companyName: 'Acme' })).toEqual(['contactEmail'])
+    expect(issuePaths({ companyName: 'Acme', contactEmail: ' ', phone: '' })).toEqual([
+      'contactEmail',
+    ])
+  })
+
+  it('avisa del contacto junto con los demás errores, y una sola vez', () => {
+    expect(issuePaths({})).toEqual(['companyName', 'contactEmail'])
+    expect(issuePaths({ companyName: 'Acme', contactEmail: 'no-es-un-correo' })).toEqual([
+      'contactEmail',
+    ])
+    expect(issuePaths({ companyName: 'Acme', phone: '123' })).toEqual(['phone'])
+  })
+
+  it.each([null, [], 'texto', 3])(
+    'un cuerpo que no es un objeto da error y no revienta: %o',
+    (body) => {
+      expect(EmployerProfileInputSchema.safeParse(body).success).toBe(false)
+    },
+  )
+})
+
+describe('CompanyImageQuerySchema', () => {
+  it.each(['WIDE', 'SQUARE'])('acepta la forma %s', (shape) => {
+    expect(CompanyImageQuerySchema.parse({ shape })).toEqual({ shape })
+  })
+
+  it.each([{}, { shape: 'ROUND' }, { shape: ['WIDE', 'SQUARE'] }])('rechaza %o', (query) => {
+    expect(CompanyImageQuerySchema.safeParse(query).success).toBe(false)
   })
 })
 
