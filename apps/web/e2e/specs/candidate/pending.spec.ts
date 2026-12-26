@@ -1,0 +1,78 @@
+import { expect, type Page } from '@playwright/test'
+import { expectNoHorizontalOverflow } from '../../support/auth'
+import { COMPANY, OWN_DECK, test } from '../../pages/candidate/offers'
+
+const PENDING = '**/api/v1/feed/pending'
+
+async function interestedIn(page: Page, titles: string[]) {
+  await page.goto(OWN_DECK)
+  const card = page.getByRole('group', { name: 'Ofertas: tarjeta actual' })
+  for (const title of titles) {
+    await expect(card.getByRole('heading')).toHaveText(title)
+    const saved = page.waitForResponse('**/api/v1/feed/jobs/*/swipe')
+    await page.getByRole('button', { name: 'Me interesa', exact: true }).click()
+    expect((await saved).status()).toBe(204)
+  }
+}
+
+const offerTitles = (page: Page) => page.getByRole('listitem').getByRole('heading')
+
+test('lo que interesa queda en Por completar, y al descartarlo no vuelve', async ({
+  page,
+  own,
+}) => {
+  await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
+  await own.signUp()
+  await interestedIn(page, ['Tapicera', 'Barnizador'])
+
+  await page.getByRole('link', { name: 'Por completar', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Por completar')
+  await expect(offerTitles(page)).toHaveText(['Barnizador', 'Tapicera'])
+  await expect(page.getByRole('listitem').first()).toContainText(COMPANY.name)
+  await expectNoHorizontalOverflow(page)
+
+  await page.getByRole('button', { name: 'Descartar Barnizador' }).click()
+  await expect(offerTitles(page)).toHaveText(['Tapicera'])
+  await page.reload()
+  await expect(offerTitles(page)).toHaveText(['Tapicera'])
+
+  await page.goto(OWN_DECK)
+  await expect(page.getByRole('heading', { name: 'Nada con estos filtros' })).toBeVisible()
+})
+
+test('una que dejó de estar activa solo se puede quitar', async ({ page, own }) => {
+  const [offer] = await own.createOffers([{ title: 'Tapicera' }])
+  await own.signUp()
+  await interestedIn(page, ['Tapicera'])
+  await own.pause(offer!)
+
+  await page.goto('/candidato/por-completar')
+  await expect(page.getByText('Ya no está disponible')).toBeVisible()
+  await expect(page.getByText('Postular', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Quitar de la lista Tapicera' }).click()
+  await expect(page.getByRole('listitem').getByRole('heading')).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: /explorar/i })).toBeVisible()
+})
+
+test('si falla la carga o el descarte, avisa y deja reintentar', async ({ page, own }) => {
+  await own.createOffers([{ title: 'Tapicera' }])
+  await own.signUp()
+  await interestedIn(page, ['Tapicera'])
+
+  await page.route(PENDING, (route) => route.abort())
+  await page.goto('/candidato/por-completar')
+  const retry = page.getByRole('button', { name: 'Reintentar' })
+  await expect(retry).toBeVisible()
+  await page.unroute(PENDING)
+  await retry.click()
+  await expect(offerTitles(page)).toHaveText(['Tapicera'])
+
+  await page.route(`${PENDING}/*/discard`, (route) => route.abort())
+  const discard = page.getByRole('button', { name: 'Descartar Tapicera' })
+  await discard.click()
+  await expect(page.getByText(/No pudimos/).first()).toBeVisible()
+  await expect(discard).toBeFocused()
+  await page.unroute(`${PENDING}/*/discard`)
+  await discard.click()
+  await expect(offerTitles(page)).toHaveCount(0)
+})
