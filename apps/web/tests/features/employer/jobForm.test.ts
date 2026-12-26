@@ -463,7 +463,6 @@ describe('editar', () => {
       'Pausada.',
       ['Guardar cambios', 'Volver a publicar', 'Cerrar oferta', 'Eliminar oferta'],
     ],
-    ['CLOSED', 'Cerrada.', ['Eliminar oferta']],
   ] as const)('una %s dice "%s" y ofrece %j', async (current, phrase, actions) => {
     const { main, status, buttons } = await openJob({ status: current })
 
@@ -473,8 +472,10 @@ describe('editar', () => {
   })
 
   it('una cerrada no muestra el formulario: dice qué era y que ya no se puede publicar', async () => {
-    const { main } = await openJob({ status: 'CLOSED' })
+    const { main, buttons } = await openJob({ status: 'CLOSED' })
 
+    expect(main.get('h1').text()).toBe('Oferta cerrada')
+    expect(buttons()).toEqual(['Eliminar oferta'])
     expect(main.find('form').exists()).toBe(false)
     expect(main.get('h2').text()).toBe('Analista de datos')
     expect(main.text()).toContain('Vas a ordenar los datos de reservas.')
@@ -685,14 +686,14 @@ describe('cerrar y eliminar', () => {
   })
 
   it.each(['ACTIVE', 'PAUSED'] as const)('una %s confirmada queda cerrada', async (current) => {
-    const { main, dialog, click, status, buttons } = await openJob({ status: current })
+    const { main, dialog, click, buttons } = await openJob({ status: current })
 
     await click('Cerrar oferta')
     await click('Cerrar oferta')
 
     expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'CLOSED')
     expect(dialog().exists()).toBe(false)
-    expect(status()).toBe('Cerrada.')
+    expect(main.get('h1').text()).toBe('Oferta cerrada')
     expect(buttons()).toEqual(['Eliminar oferta'])
     expect(notices()).toEqual(['Cerramos la oferta.'])
     expect(document.activeElement).toBe(main.get('h1').element)
@@ -764,14 +765,14 @@ describe('cerrar y eliminar', () => {
   })
 
   it('si otra pestaña ya la cerró, muestra cómo está', async () => {
-    const { dialog, click, status } = await openJob({ status: 'ACTIVE' })
+    const { main, dialog, click } = await openJob({ status: 'ACTIVE' })
     stored = { ...JOB, status: 'CLOSED' }
 
     await click('Cerrar oferta')
     await click('Cerrar oferta')
 
     expect(dialog().exists()).toBe(false)
-    expect(status()).toBe('Cerrada.')
+    expect(main.get('h1').text()).toBe('Oferta cerrada')
     expect(notices()).toEqual(['Esta oferta ya había cambiado. Ahora está cerrada.'])
   })
 })

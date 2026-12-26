@@ -84,7 +84,15 @@ const toast = useToast()
 const page = shallowRef(emptyPage())
 const root = useTemplateRef<HTMLElement>('root')
 
-const actions = computed(() => ACTIONS[page.value.job?.status ?? 'NEW'])
+const jobStatus = computed(() => page.value.job?.status)
+const actions = computed(() => ACTIONS[jobStatus.value ?? 'NEW'])
+const heading = computed(() => {
+  if (jobStatus.value === 'CLOSED') return { title: 'Oferta cerrada' }
+  return {
+    title: props.id ? 'Editar oferta' : 'Nueva oferta',
+    description: jobStatus.value && describeStatus(jobStatus.value),
+  }
+})
 
 async function load() {
   const { id } = props
@@ -216,10 +224,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="max-w-3xl pb-8">
-    <PageHeader
-      :title="id ? 'Editar oferta' : 'Nueva oferta'"
-      :description="page.job ? describeStatus(page.job.status) : undefined"
-    />
+    <PageHeader v-bind="heading" />
 
     <EmptyState
       v-if="page.missing === 'job'"
