@@ -16,7 +16,13 @@ import {
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../../src/api/client'
-import { changeJobStatus, createJob, getJob, updateJob } from '../../../src/api/employer/jobs'
+import {
+  changeJobStatus,
+  createJob,
+  deleteJob,
+  getJob,
+  updateJob,
+} from '../../../src/api/employer/jobs'
 import { getOwnProfile } from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
@@ -78,6 +84,10 @@ beforeEach(() => {
   vi.mocked(changeJobStatus).mockImplementation(async (id, status) => {
     if (!canChangeJobStatus(find(id).status, status)) throw WRONG_STATUS
     return (stored = { ...find(id), status })
+  })
+  vi.mocked(deleteJob).mockImplementation(async (id) => {
+    find(id)
+    stored = null
   })
 })
 
@@ -298,7 +308,7 @@ describe('crear', () => {
     expect(main.get('h1').text()).toBe('Editar oferta')
     expect(document.activeElement).toBe(main.get('h1').element)
     expect(status()).toBe('Borrador, sin publicar.')
-    expect(buttons()).toEqual(['Guardar borrador', 'Publicar'])
+    expect(buttons()).toEqual(['Guardar borrador', 'Publicar', 'Eliminar oferta'])
     expect(field('Título *').element.value).toBe('Analista de datos')
     expect(toasts.value).toMatchObject([{ kind: 'success', message: 'Guardamos el borrador.' }])
     // It already has what the API answered.
@@ -446,10 +456,14 @@ describe('editar', () => {
   })
 
   it.each([
-    ['DRAFT', 'Borrador, sin publicar.', ['Guardar borrador', 'Publicar']],
-    ['ACTIVE', 'Activa.', ['Pausar', 'Guardar cambios']],
-    ['PAUSED', 'Pausada.', ['Guardar cambios', 'Volver a publicar']],
-    ['CLOSED', 'Cerrada.', []],
+    ['DRAFT', 'Borrador, sin publicar.', ['Guardar borrador', 'Publicar', 'Eliminar oferta']],
+    ['ACTIVE', 'Activa.', ['Pausar', 'Guardar cambios', 'Cerrar oferta', 'Eliminar oferta']],
+    [
+      'PAUSED',
+      'Pausada.',
+      ['Guardar cambios', 'Volver a publicar', 'Cerrar oferta', 'Eliminar oferta'],
+    ],
+    ['CLOSED', 'Cerrada.', ['Eliminar oferta']],
   ] as const)('una %s dice "%s" y ofrece %j', async (current, phrase, actions) => {
     const { main, status, buttons } = await openJob({ status: current })
 
@@ -650,6 +664,115 @@ describe('editar', () => {
       await click('Guardar cambios')
       expect(vi.mocked(updateJob).mock.lastCall![0]).toBe(other.id)
     })
+  })
+})
+
+describe('cerrar y eliminar', () => {
+  it('Cerrar pide confirmar, y al cancelar no pasa nada', async () => {
+    const { dialog, button, buttons, click, status } = await openJob({ status: 'ACTIVE' })
+
+    await click('Cerrar oferta')
+    expect(dialog().text()).toContain(
+      'Dejará de aparecer en Explorar y no se puede volver a abrir.',
+    )
+    await click('Cancelar')
+
+    expect(dialog().exists()).toBe(false)
+    expect(changeJobStatus).not.toHaveBeenCalled()
+    expect(status()).toBe('Activa.')
+    expect(buttons()).toContain('Guardar cambios')
+    expect(document.activeElement).toBe(button('Cerrar oferta')!.element)
+  })
+
+  it.each(['ACTIVE', 'PAUSED'] as const)('una %s confirmada queda cerrada', async (current) => {
+    const { main, dialog, click, status, buttons } = await openJob({ status: current })
+
+    await click('Cerrar oferta')
+    await click('Cerrar oferta')
+
+    expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'CLOSED')
+    expect(dialog().exists()).toBe(false)
+    expect(status()).toBe('Cerrada.')
+    expect(buttons()).toEqual(['Eliminar oferta'])
+    expect(notices()).toEqual(['Cerramos la oferta.'])
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it.each(['DRAFT', 'ACTIVE', 'PAUSED', 'CLOSED'] as const)(
+    'una %s se elimina al confirmar, y vuelve a Ofertas',
+    async (current) => {
+      const { router, dialog, button, click, path } = await openJob({ status: current })
+
+      await click('Eliminar oferta')
+      expect(dialog().text()).toContain(
+        'Desaparece de tus ofertas y de Explorar. No se puede deshacer.',
+      )
+      expect(deleteJob).not.toHaveBeenCalled()
+      expect(button('Eliminar oferta')!.classes()).toContain('bg-danger')
+      await click('Eliminar oferta')
+
+      expect(deleteJob).toHaveBeenCalledExactlyOnceWith(JOB.id)
+      expect(path()).toBe('/empresa')
+      expect(dialog().exists()).toBe(false)
+      expect(notices()).toEqual(['Eliminamos la oferta.'])
+
+      router.back()
+      await flushPromises()
+      expect(path()).toBe('/empresa')
+    },
+  )
+
+  it('si falla lo dice ahí mismo y se puede reintentar', async () => {
+    vi.mocked(deleteJob).mockRejectedValueOnce(OFFLINE)
+    const { click, alert, path } = await openJob()
+
+    await click('Eliminar oferta')
+    await click('Eliminar oferta')
+    expect(alert()).toBe('No pudimos conectar con el servidor.')
+    expect(path()).toBe(EDIT_PATH)
+
+    await click('Eliminar oferta')
+    expect(path()).toBe('/empresa')
+  })
+
+  it('un doble clic en Eliminar la borra una vez, y mientras tanto no se puede salir', async () => {
+    const answer = deferred<void>()
+    vi.mocked(deleteJob).mockReturnValue(answer.promise)
+    const { dialog, button, click } = await openJob()
+    await click('Eliminar oferta')
+
+    const { element } = button('Eliminar oferta')!
+    element.click()
+    element.click()
+    await flushPromises()
+    await click('Cerrar')
+
+    expect(deleteJob).toHaveBeenCalledTimes(1)
+    expect(dialog().exists()).toBe(true)
+  })
+
+  it('si otra pestaña ya la eliminó, lo dice', async () => {
+    const { main, dialog, click } = await openJob()
+    stored = null
+
+    await click('Eliminar oferta')
+    await click('Eliminar oferta')
+
+    expect(dialog().exists()).toBe(false)
+    expect(main.get('h2').text()).toBe('No encontramos esa oferta')
+    expect(notices()).toEqual([])
+  })
+
+  it('si otra pestaña ya la cerró, muestra cómo está', async () => {
+    const { dialog, click, status } = await openJob({ status: 'ACTIVE' })
+    stored = { ...JOB, status: 'CLOSED' }
+
+    await click('Cerrar oferta')
+    await click('Cerrar oferta')
+
+    expect(dialog().exists()).toBe(false)
+    expect(status()).toBe('Cerrada.')
+    expect(notices()).toEqual(['Esta oferta ya había cambiado. Ahora está cerrada.'])
   })
 })
 

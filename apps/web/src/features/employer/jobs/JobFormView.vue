@@ -24,6 +24,7 @@ import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
 import { describeStatus } from '../format'
+import JobActions from './JobActions.vue'
 import { apiFieldErrors, isNotFound, isOutdated } from './jobErrors'
 import JobFields from './JobFields.vue'
 import { checkJobForm, emptyJobForm, toJobForm, type JobForm } from './jobForm'
@@ -185,6 +186,21 @@ function focus(selector: string): boolean {
   return Boolean(element)
 }
 
+async function focusTitle() {
+  await nextTick()
+  focus('h1')
+}
+
+async function onClosed(job: JobOfferForEmployer) {
+  page.value.job = job
+  await focusTitle()
+}
+
+async function onOutdated({ id }: JobOfferForEmployer) {
+  await reload(page.value, id)
+  await focusTitle()
+}
+
 watch(
   () => props.id,
   (id) => {
@@ -260,5 +276,15 @@ onBeforeUnmount(() => {
         </template>
       </JobFields>
     </form>
+
+    <JobActions
+      v-if="page.job"
+      class="px-6 pt-6 lg:px-0"
+      :job="page.job"
+      :disabled="page.running !== null"
+      @closed="onClosed"
+      @outdated="onOutdated(page.job)"
+      @deleted="router.replace({ name: 'employer.home' })"
+    />
   </div>
 </template>
