@@ -18,7 +18,7 @@ Etapa 2. A2.1, A2.2 y A2.3 están fusionadas y A2.4 está en revisión. Con ella
 | A2.1 | Fusionada | feat/a2.1-perfil-candidato | #13 |
 | A2.2 | Fusionada (API #16, pantallas #19) | feat/a2.2-pantallas | #19 |
 | A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
-| A2.4 | En revisión (PR abierto) | feat/a2.4-por-completar | #PRP |
+| A2.4 | En revisión (PR abierto) | feat/a2.4-por-completar | #23 |
 | A3.1 | Lista cuando se fusione A2.4 | | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
