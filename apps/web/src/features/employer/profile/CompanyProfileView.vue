@@ -10,8 +10,7 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import LogoutButton from '../../auth/LogoutButton.vue'
-import { formatPlace } from '../format'
-import CompanyLogo from './CompanyLogo.vue'
+import CompanyCard from './CompanyCard.vue'
 import CompanyProfileForm from './CompanyProfileForm.vue'
 
 const profile = ref<EmployerProfile | null>(null)
@@ -92,13 +91,7 @@ void load()
       ref="sheet"
       class="lg:grid lg:grid-cols-[28.5rem_minmax(0,1fr)] lg:items-start lg:gap-20"
     >
-      <CompanyLogo :profile="profile" @updated="profile = $event" @failed="onLogoFailed">
-        <h2 class="text-3xl text-[length:min(var(--text-3xl),(100cqw-3rem)/6.2)] font-bold">
-          {{ profile.companyName }}
-        </h2>
-        <p class="mt-3">
-          {{ formatPlace(profile.city, profile.country) || 'Ciudad y país sin completar' }}
-        </p>
+      <CompanyCard :profile="profile" @logo-updated="profile = $event" @logo-failed="onLogoFailed">
         <template #actions>
           <!-- The focus comes here after saving, and the margin brings the title into view. -->
           <AppButton class="scroll-mt-[50dvh]" @click="editing = true">
@@ -106,7 +99,7 @@ void load()
             <span>Editar<span class="sr-only"> perfil</span></span>
           </AppButton>
         </template>
-      </CompanyLogo>
+      </CompanyCard>
 
       <div class="px-6 pt-6.5 lg:px-0 lg:pt-6">
         <p v-if="profile.description" class="max-w-prose whitespace-pre-line">

@@ -166,6 +166,40 @@ describe('ficha de la empresa', () => {
   })
 })
 
+describe('imagen de la empresa', () => {
+  const IMAGE_ID = '3e9d5c80-2b1f-4a6d-9c37-8f4e1b0a7d52'
+  const NAME = 'Panadería Tres Hornos'
+  const PLACE = 'San Fernando, Chile'
+
+  it.each([
+    ['horizontal', 'WIDE', [NAME, PLACE, 'Subir logo']],
+    // Beside the image there is room for the place.
+    ['cuadrada', 'SQUARE', [PLACE, NAME, 'Subir logo']],
+  ] as const)('%s: va arriba y lo demás sigue en su orden', async (_case, imageShape, order) => {
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, imageFileId: IMAGE_ID, imageShape })
+
+    const { main } = await mountProfile()
+
+    const image = main.get('img')
+    expect(image.attributes('src')).toMatch(new RegExp(`/api/v1/files/${IMAGE_ID}$`))
+    expect(image.attributes('alt')).toBe('Imagen de Panadería Tres Hornos')
+    expect(main.get('h2').element.compareDocumentPosition(image.element)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    )
+    const places = order.map((text) => main.text().indexOf(text))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual(places.toSorted((a, b) => a - b))
+    expect(main.text().split(PLACE)).toHaveLength(2)
+  })
+
+  it('sin imagen, la tarjeta de siempre', async () => {
+    const { main } = await mountProfile()
+
+    expect(main.find('img').exists()).toBe(false)
+    expect(main.text()).toMatch(/Panadería Tres Hornos\s*San Fernando, Chile\s*Subir logo/)
+  })
+})
+
 describe('Cerrar sesión', () => {
   it('está junto al título mientras carga, con error y en la ficha', async () => {
     const answer = deferred<EmployerProfile>()
