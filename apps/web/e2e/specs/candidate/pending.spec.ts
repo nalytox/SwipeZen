@@ -15,7 +15,9 @@ async function interestedIn(page: Page, titles: string[]) {
   }
 }
 
-const offerTitles = (page: Page) => page.getByRole('listitem').getByRole('heading')
+// The menu is a list too.
+const offers = (page: Page) => page.getByRole('main').getByRole('listitem')
+const offerTitles = (page: Page) => offers(page).getByRole('heading')
 
 test('lo que interesa queda en Por completar, y al descartarlo no vuelve', async ({
   page,
@@ -28,7 +30,7 @@ test('lo que interesa queda en Por completar, y al descartarlo no vuelve', async
   await page.getByRole('link', { name: 'Por completar', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Por completar')
   await expect(offerTitles(page)).toHaveText(['Barnizador', 'Tapicera'])
-  await expect(page.getByRole('listitem').first()).toContainText(COMPANY.name)
+  await expect(offers(page).first()).toContainText(COMPANY.name)
   await expectNoHorizontalOverflow(page)
 
   await page.getByRole('button', { name: 'Descartar Barnizador' }).click()
@@ -50,7 +52,7 @@ test('una que dejó de estar activa solo se puede quitar', async ({ page, own })
   await expect(page.getByText('Ya no está disponible')).toBeVisible()
   await expect(page.getByText('Postular', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Quitar de la lista Tapicera' }).click()
-  await expect(page.getByRole('listitem').getByRole('heading')).toHaveCount(0)
+  await expect(offers(page)).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('link', { name: /explorar/i })).toBeVisible()
 })
 
