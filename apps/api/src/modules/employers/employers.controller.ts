@@ -27,6 +27,10 @@ export async function replaceImage(req: Request, res: Response<EmployerProfile>)
   res.json(await employersService.replaceImage(currentUser(req).id, req.file!, shape))
 }
 
+export async function removeImage(req: Request, res: Response<EmployerProfile>) {
+  res.json(await employersService.removeImage(currentUser(req).id))
+}
+
 export async function getPublicProfile(
   req: Request<{ id: string }>,
   res: Response<EmployerPublic>,

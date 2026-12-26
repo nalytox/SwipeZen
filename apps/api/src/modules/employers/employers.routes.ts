@@ -23,5 +23,6 @@ employersRouter.post(
   ...upload('COMPANY_IMAGE'),
   controller.replaceImage,
 )
+employersRouter.delete('/me/image', controller.removeImage)
 
 employersRouter.get('/:id', validate({ params: idParams }), controller.getPublicProfile)

@@ -95,6 +95,11 @@ export async function replaceImage(
   return changeFile(userId, 'imageFile', { imageFileId, imageShape })
 }
 
+export async function removeImage(userId: string): Promise<EmployerProfile> {
+  await getOwnProfile(userId)
+  return changeFile(userId, 'imageFile', { imageFileId: null, imageShape: null })
+}
+
 export async function getPublicProfile(id: string): Promise<EmployerPublic> {
   const profile = await prisma.employerProfile.findUnique({ where: { id }, select: publicFields })
   if (!profile) throw new AppError('NOT_FOUND')

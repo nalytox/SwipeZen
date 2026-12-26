@@ -21,6 +21,10 @@ function sendImage(headers: AuthHeaders, shape: ImageShape = 'WIDE', buffer = pn
   return postImage(headers, { shape }).attach('file', buffer, 'imagen.png')
 }
 
+function deleteImage(headers: AuthHeaders) {
+  return request(app).delete('/api/v1/employers/me/image').set(headers)
+}
+
 function sendLogo(headers: AuthHeaders) {
   return request(app).post('/api/v1/employers/me/logo').set(headers).attach('file', png, 'logo.png')
 }
@@ -132,5 +136,50 @@ describe('POST /employers/me/image', () => {
     const res = await sendImage(headers, 'WIDE', sampleFile('png', 3 * MB + 1))
     expect(res.status).toBe(413)
     expect(res.body.error.code).toBe('FILE_TOO_LARGE')
+  })
+})
+
+describe('DELETE /employers/me/image', () => {
+  const withoutImage = { imageFileId: null, imageShape: null }
+
+  it('deja la imagen y su forma en null y borra el archivo', async () => {
+    const { userId, profileId, headers } = await loginAs('EMPLOYER')
+    const { imageFileId } = (await sendImage(headers)).body
+    const res = await deleteImage(headers)
+    expect(res.status).toBe(200)
+    expect(EmployerProfileSchema.parse(res.body)).toMatchObject({ id: profileId, ...withoutImage })
+    const profile = await request(app).get(`/api/v1/employers/${profileId}`)
+    expect(profile.body).toMatchObject(withoutImage)
+    expect((await getFile(imageFileId)).status).toBe(404)
+    expect(await testPrisma.file.count({ where: { ownerUserId: userId } })).toBe(0)
+    expect(await newFiles()).toEqual([])
+  })
+
+  it('quitarla otra vez responde lo mismo', async () => {
+    const { headers } = await loginAs('EMPLOYER')
+    await sendImage(headers)
+    await deleteImage(headers)
+    const res = await deleteImage(headers)
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject(withoutImage)
+  })
+
+  it('no toca el logo', async () => {
+    const { headers } = await loginAs('EMPLOYER')
+    const { logoFileId } = (await sendLogo(headers)).body
+    await sendImage(headers)
+    const res = await deleteImage(headers)
+    expect(res.body).toMatchObject({ logoFileId, ...withoutImage })
+    expect((await getFile(logoFileId)).status).toBe(200)
+  })
+
+  it('sin perfil da 404', async () => {
+    const { headers } = await loginWithoutProfile()
+    const res = await deleteImage(headers)
+    expect(res.status).toBe(404)
+    expect(res.body.error).toEqual({
+      code: 'NOT_FOUND',
+      message: 'Completa el perfil de tu empresa.',
+    })
   })
 })
