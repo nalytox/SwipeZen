@@ -173,9 +173,9 @@ describe('imagen de la empresa', () => {
   const PLACE = 'San Fernando, Chile'
 
   it.each([
-    ['horizontal', 'WIDE', [NAME, PLACE, 'Subir logo']],
-    // Beside the image there is room for the place.
-    ['cuadrada', 'SQUARE', [PLACE, NAME, 'Subir logo']],
+    ['horizontal', 'WIDE', [NAME, PLACE, 'Cambiar imagen', 'Subir logo']],
+    // The place and the link go beside the image.
+    ['cuadrada', 'SQUARE', [PLACE, 'Cambiar imagen', NAME, 'Subir logo']],
   ] as const)('%s: va arriba y lo demás sigue en su orden', async (_case, imageShape, order) => {
     vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, imageFileId: IMAGE_ID, imageShape })
 
@@ -197,7 +197,9 @@ describe('imagen de la empresa', () => {
     const { main } = await mountProfile()
 
     expect(main.find('img').exists()).toBe(false)
-    expect(main.text()).toMatch(/Panadería Tres Hornos\s*San Fernando, Chile\s*Subir logo/)
+    expect(main.text()).toMatch(
+      /Panadería Tres Hornos\s*San Fernando, Chile\s*Agregar imagen\s*Subir logo/,
+    )
   })
 })
 

@@ -10,7 +10,12 @@ import { formatPlace } from '../format'
 import ImagePicker from './ImagePicker.vue'
 
 const props = defineProps<{ profile: EmployerProfile }>()
-const emit = defineEmits<{ logoUpdated: [profile: EmployerProfile]; logoFailed: [] }>()
+const emit = defineEmits<{
+  logoUpdated: [profile: EmployerProfile]
+  logoFailed: []
+  // With the photo that was chosen, when there was no image yet.
+  editImage: [file: File | null]
+}>()
 
 const toast = useToast()
 const { upload, uploading, progress, error } = useUpload()
@@ -19,6 +24,12 @@ const isSquare = computed(() => props.profile.imageShape === 'SQUARE')
 const place = computed(
   () => formatPlace(props.profile.city, props.profile.country) || 'Ciudad y país sin completar',
 )
+// The focus comes back to it, and the margin brings the image into view.
+const imageLink = {
+  type: 'button',
+  class: 'link scroll-mt-[50dvh] text-left',
+  'data-image-link': '',
+} as const
 const logoLabel = computed(() => {
   if (uploading.value) return `Subiendo, ${progress.value} %`
   return props.profile.logoFileId ? 'Cambiar logo' : 'Subir logo'
@@ -50,8 +61,12 @@ async function uploadLogo(file: File) {
             : 'aspect-3/1 w-full'
         "
       />
-      <div v-if="isSquare" class="min-w-0 flex-1 bg-lilac pt-5.5 pr-2.5 pb-5 pl-5">
+      <div
+        v-if="isSquare"
+        class="flex min-w-0 flex-1 flex-col items-start justify-between gap-3 bg-lilac pt-5.5 pr-2.5 pb-5 pl-5"
+      >
         <p>{{ place }}</p>
+        <button v-bind="imageLink" @click="emit('editImage', null)">Cambiar imagen</button>
       </div>
     </div>
     <div class="bg-lilac px-6" :class="isSquare ? 'pt-5' : profile.imageFileId ? 'pt-5.5' : 'pt-6'">
@@ -73,6 +88,17 @@ async function uploadLogo(file: File) {
           />
         </div>
         <div class="flex flex-col items-start gap-5.5 pb-5.5">
+          <ImagePicker
+            v-if="!profile.imageFileId"
+            data-image-link
+            class="scroll-mt-[50dvh]"
+            @pick="emit('editImage', $event)"
+          >
+            Agregar imagen
+          </ImagePicker>
+          <button v-else-if="!isSquare" v-bind="imageLink" @click="emit('editImage', null)">
+            Cambiar imagen
+          </button>
           <ImagePicker :busy="uploading" @pick="uploadLogo">{{ logoLabel }}</ImagePicker>
         </div>
       </div>
