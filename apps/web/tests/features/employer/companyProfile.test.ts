@@ -7,6 +7,7 @@ import { getOwnProfile, saveOwnProfile } from '../../../src/api/employer/profile
 import { useToast } from '../../../src/composables/useToast'
 import { useUpload } from '../../../src/composables/useUpload'
 import { deferred } from '../../deferred'
+import { filePicker } from './filePicker'
 import { mountEmployer } from './mountEmployer'
 
 vi.mock('../../../src/api/employer/profile')
@@ -482,26 +483,8 @@ describe('logo', () => {
   async function mountLogo(profile: EmployerProfile = PROFILE) {
     vi.mocked(getOwnProfile).mockResolvedValue(profile)
     const mounted = await mountProfile()
-    const input = mounted.main.get<HTMLInputElement>('input[type="file"]')
-
-    // jsdom has no file dialog. As in a browser, choosing the file that is already there fires
-    // nothing, and clearing the value forgets it.
-    let chosen: File[] = []
-    Object.defineProperties(input.element, {
-      files: { get: () => chosen },
-      value: { get: () => chosen[0]?.name ?? '', set: () => (chosen = []) },
-    })
-    return {
-      ...mounted,
-      input,
-      control: () => input.element.closest('label')?.textContent?.trim(),
-      choose: async (file: File) => {
-        if (chosen[0] === file) return
-        chosen = [file]
-        await input.trigger('change')
-        await flushPromises()
-      },
-    }
+    const { input, label, choose } = filePicker(mounted.main, /logo/)
+    return { ...mounted, input, control: label, choose }
   }
 
   // The real one leaves the reason in `error` and rejects with it.

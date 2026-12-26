@@ -7,6 +7,7 @@ import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
 import FormAlert from '../../auth/FormAlert.vue'
 import { formatPlace } from '../format'
+import ImagePicker from './ImagePicker.vue'
 
 const props = defineProps<{ profile: EmployerProfile }>()
 const emit = defineEmits<{ logoUpdated: [profile: EmployerProfile]; logoFailed: [] }>()
@@ -23,13 +24,7 @@ const logoLabel = computed(() => {
   return props.profile.logoFileId ? 'Cambiar logo' : 'Subir logo'
 })
 
-async function onFileChange(event: Event) {
-  if (!(event.target instanceof HTMLInputElement)) return
-  const file = event.target.files?.[0]
-  // Otherwise choosing the same file again after an error would not fire a change.
-  event.target.value = ''
-  if (!file) return
-
+async function uploadLogo(file: File) {
   try {
     const updated = await upload('/employers/me/logo', file, { schema: EmployerProfileSchema })
     toast.show('Actualizaste el logo.', 'success')
@@ -38,11 +33,6 @@ async function onFileChange(event: Event) {
     // useUpload already left the reason in `error`.
     emit('logoFailed')
   }
-}
-
-// Not `disabled`, which would send the keyboard focus back to the start of the page.
-function blockWhileUploading(event: MouseEvent) {
-  if (uploading.value) event.preventDefault()
 }
 </script>
 
@@ -60,7 +50,7 @@ function blockWhileUploading(event: MouseEvent) {
             : 'aspect-3/1 w-full'
         "
       />
-      <div v-if="isSquare" class="min-w-0 flex-1 bg-lilac pt-5.5 pr-4 pb-5 pl-5">
+      <div v-if="isSquare" class="min-w-0 flex-1 bg-lilac pt-5.5 pr-2.5 pb-5 pl-5">
         <p>{{ place }}</p>
       </div>
     </div>
@@ -68,13 +58,13 @@ function blockWhileUploading(event: MouseEvent) {
       <h2 class="text-3xl text-[length:min(var(--text-3xl),(100cqw-3rem)/6.2)] font-bold">
         {{ profile.companyName }}
       </h2>
-      <p v-if="!isSquare" class="mt-2.5">{{ place }}</p>
-      <!-- Reversed: a link that does not fit beside the logo goes above it, never on the cut. -->
+      <p v-if="!isSquare" :class="profile.imageFileId ? 'mt-2.5' : 'mt-3'">{{ place }}</p>
+      <!-- Reversed: the links that do not fit beside the logo go above it, never on the cut. -->
       <div
-        class="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-5.5"
+        class="flex flex-wrap-reverse items-start justify-between gap-x-3"
         :class="isSquare ? 'mt-4' : 'mt-2.5'"
       >
-        <div class="relative -mb-px aspect-2/1 w-[min(9.5rem,44.4cqw)] rounded-t-full bg-white">
+        <div class="relative -mb-px aspect-2/1 max-w-38 grow basis-[40cqw] rounded-t-full bg-white">
           <img
             v-if="profile.logoFileId"
             :src="fileUrl(profile.logoFileId)"
@@ -82,19 +72,9 @@ function blockWhileUploading(event: MouseEvent) {
             class="absolute inset-x-[21%] bottom-[13%] h-[63%] w-[58%] object-contain"
           />
         </div>
-        <label
-          class="link mb-3 tabular-nums has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink has-aria-disabled:pointer-events-none"
-        >
-          {{ logoLabel }}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            class="sr-only"
-            :aria-disabled="uploading"
-            @click="blockWhileUploading"
-            @change="onFileChange"
-          />
-        </label>
+        <div class="flex flex-col items-start gap-5.5 pb-5.5">
+          <ImagePicker :busy="uploading" @pick="uploadLogo">{{ logoLabel }}</ImagePicker>
+        </div>
       </div>
       <p aria-live="polite" class="sr-only">{{ uploading ? 'Subiendo el logo.' : '' }}</p>
     </div>
