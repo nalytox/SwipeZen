@@ -1,72 +1,719 @@
-import { JOB_CATEGORIES } from '@swipzen/shared/common'
-import { enableAutoUnmount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import {
+  COMUNAS,
+  CONTRACT_TYPES,
+  EDUCATION_LEVELS,
+  EXPERIENCE_LEVELS,
+  JOB_CATEGORIES,
+  LANGUAGES,
+  WORK_SCHEDULES,
+} from '@swipzen/shared/common'
+import {
+  canChangeJobStatus,
+  type EmployerProfile,
+  type JobOfferForEmployer,
+  type JobOfferInput,
+} from '@swipzen/shared/employer'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '../../../src/api/client'
+import { changeJobStatus, createJob, getJob, updateJob } from '../../../src/api/employer/jobs'
+import { getOwnProfile } from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
-import { mountEmployer } from './mountEmployer'
+import { deferred } from '../../deferred'
+import { CONTENT, EDIT_PATH, JOB, mountJobForm, NEW_PATH } from './mountJobForm'
+
+vi.mock('../../../src/api/employer/jobs')
+vi.mock('../../../src/api/employer/profile')
+
+const PROFILE: EmployerProfile = {
+  id: 'ecbd9c6a-62e9-4167-a220-ffad88cd5c34',
+  companyName: 'Panadería Tres Hornos',
+  description: null,
+  city: null,
+  country: null,
+  website: null,
+  logoFileId: null,
+  imageFileId: null,
+  imageShape: null,
+  contactEmail: 'personas@treshornos.example',
+  phone: null,
+}
+
+const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
+const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
+const WRONG_STATUS = new ApiRequestError(
+  409,
+  'INVALID_JOB_STATUS',
+  'No se puede cambiar la oferta a ese estado.',
+)
 
 const { toasts, dismiss } = useToast()
+const notices = () => toasts.value.map(({ message }) => message)
+
+// The offer in the API. Changing it in a test is what another tab would do.
+let stored: JobOfferForEmployer | null
+
+function find(id: string): JobOfferForEmployer {
+  if (stored?.id !== id) throw NOT_FOUND
+  return stored
+}
+
+function save(id: string, input: JobOfferInput, status = JOB.status) {
+  return (stored = {
+    ...JOB,
+    ...input,
+    companyName: input.companyName ?? PROFILE.companyName,
+    id,
+    status,
+  })
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  stored = null
+  vi.mocked(getOwnProfile).mockResolvedValue(PROFILE)
+  vi.mocked(createJob).mockImplementation(async (input) => save(JOB.id, input))
+  vi.mocked(getJob).mockImplementation(async (id) => find(id))
+  vi.mocked(updateJob).mockImplementation(async (id, input) => save(id, input, find(id).status))
+  vi.mocked(changeJobStatus).mockImplementation(async (id, status) => {
+    if (!canChangeJobStatus(find(id).status, status)) throw WRONG_STATUS
+    return (stored = { ...find(id), status })
+  })
+})
 
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
-  for (const toast of toasts.value) dismiss(toast.id)
+  for (const { id } of [...toasts.value]) dismiss(id)
 })
 
-async function mountForm() {
-  const { wrapper } = await mountEmployer('/empresa/ofertas/nueva')
-  const button = (text: string) => wrapper.findAll('main button').find((b) => b.text() === text)!
-  const field = (label: string) => {
-    const id = wrapper
-      .findAll('main label')
-      .find((l) => l.text() === label)
-      ?.attributes('for')
-    if (!id) throw new Error(`No hay un campo «${label}»`)
-    return wrapper.get(`[id="${id}"]`)
-  }
-  return { wrapper, button, field }
+function openJob(changes: Partial<JobOfferForEmployer> = {}) {
+  stored = { ...JOB, ...changes }
+  return mountJobForm(EDIT_PATH)
 }
 
-describe('formulario de oferta', () => {
-  it('marca los campos obligatorios y deja opcionales el sueldo y Qué ofrecemos', async () => {
-    const { field } = await mountForm()
+// The same as CONTENT, as a person writes it.
+const WRITTEN = {
+  'Título *': 'Analista de datos',
+  'Modalidad *': 'HYBRID',
+  'Comuna *': 'san fernando',
+  'Contrato *': 'Plazo fijo',
+  'Jornada *': 'Completa',
+  'Categoría *': 'Tecnología y datos',
+  'Sueldo desde': '$1.200.000',
+  Hasta: '1500000',
+  'Resumen *': 'Vas a ordenar los datos de reservas.',
+  'Años de experiencia *': '1 a 3 años',
+  Estudios: 'Técnicos',
+  'Otro idioma': 'Inglés',
+  'Experiencia *': 'Un año con SQL.\nSe valora Python.',
+  'Perfil *': 'Explicas lo técnico en simple.',
+  'Funciones *': 'Preparar los reportes de cada semana.',
+  'Qué ofrecemos': 'Horario flexible.',
+}
 
+async function writeJob() {
+  const form = await mountJobForm(NEW_PATH)
+  await form.fill(WRITTEN)
+  await form.field('Abierta a inclusión laboral').setValue(true)
+  return form
+}
+
+describe('campos', () => {
+  it('parte con el nombre de la empresa y marca lo obligatorio', async () => {
+    const { main, field } = await mountJobForm(NEW_PATH)
+
+    expect(main.get('h1').text()).toBe('Nueva oferta')
+    expect(field('Empresa *').element.value).toBe('Panadería Tres Hornos')
     for (const label of [
       'Título *',
       'Empresa *',
-      'Ubicación *',
       'Modalidad *',
+      'Comuna *',
       'Contrato *',
+      'Jornada *',
       'Categoría *',
       'Resumen *',
+      'Años de experiencia *',
       'Experiencia *',
       'Perfil *',
       'Funciones *',
     ]) {
       expect(field(label).attributes('required'), label).toBeDefined()
     }
-    for (const label of ['Sueldo desde', 'Hasta', 'Moneda', 'Qué ofrecemos']) {
+    for (const label of [
+      'Sueldo desde',
+      'Hasta',
+      'Moneda',
+      'Estudios',
+      'Otro idioma',
+      'Abierta a inclusión laboral',
+      'Qué ofrecemos',
+    ]) {
       expect(field(label).attributes('required'), label).toBeUndefined()
     }
   })
 
+  it('ya no trae datos de ejemplo ni preguntas, que llegan con B3.1', async () => {
+    const { main } = await mountJobForm(NEW_PATH)
+
+    expect(main.find('[role="note"]').exists()).toBe(false)
+    expect(main.text()).not.toContain('Preguntas')
+  })
+
+  it('cada lista trae las opciones comunes, y lo opcional se puede dejar en "No pide"', async () => {
+    const { field, options } = await mountJobForm(NEW_PATH)
+
+    expect(options('Modalidad *')).toEqual(['Presencial', 'Híbrido', 'Remoto'])
+    expect(options('Contrato *')).toEqual([...CONTRACT_TYPES])
+    expect(options('Jornada *')).toEqual([...WORK_SCHEDULES])
+    expect(options('Categoría *')).toEqual([...JOB_CATEGORIES])
+    expect(options('Años de experiencia *')).toEqual([...EXPERIENCE_LEVELS])
+    expect(options('Estudios')).toEqual(['No pide', ...EDUCATION_LEVELS])
+    expect(options('Otro idioma')).toEqual(['No pide', ...LANGUAGES])
+    expect(options('Moneda')).toEqual(['CLP', 'USD', 'EUR'])
+    expect(field('Moneda').element.value).toBe('CLP')
+    for (const label of ['Estudios', 'Otro idioma']) {
+      expect(field(label).element.value, label).toBe('No pide')
+    }
+  })
+
+  it('la comuna sugiere las 346 y deja de ser obligatoria en un trabajo remoto', async () => {
+    const { main, field, description } = await mountJobForm(NEW_PATH)
+    const list = main.get(`datalist[id="${field('Comuna *').attributes('list')}"]`)
+    expect(list.findAll('option')).toHaveLength(COMUNAS.length)
+    expect(description('Comuna *')).toBeUndefined()
+
+    await field('Modalidad *').setValue('REMOTE')
+
+    expect(field('Comuna').attributes('required')).toBeUndefined()
+    expect(description('Comuna')).toBe('Opcional en un trabajo remoto.')
+  })
+
+  it('al salir de un campo, el monto queda con puntos y la comuna con su nombre', async () => {
+    const { field } = await mountJobForm(NEW_PATH)
+
+    for (const [label, written, shown] of [
+      ['Sueldo desde', '1200000', '1.200.000'],
+      ['Hasta', '$1.500.000', '1.500.000'],
+      ['Hasta', '1.200,50', '1.200,50'],
+      ['Comuna *', ' nunoa', 'Ñuñoa'],
+      ['Comuna *', 'Narnia', 'Narnia'],
+    ] as const) {
+      await field(label).setValue(written)
+      await field(label).trigger('change')
+      expect(field(label).element.value, written).toBe(shown)
+    }
+  })
+})
+
+describe('errores', () => {
   it.each(['Borrador', 'Publicar'])(
-    '%s envía el formulario, y avisa que llega pronto',
+    'con todo vacío, %s los muestra todos de una vez y va al primero',
     async (text) => {
-      const { wrapper, button } = await mountForm()
-      expect(button(text).attributes('type')).toBe('submit')
+      const { field, fill, click, description, path } = await mountJobForm(NEW_PATH)
+      await fill({ 'Empresa *': '' })
 
-      await wrapper.get('main form').trigger('submit')
+      await click(text)
 
-      expect(toasts.value.map((t) => t.message)).toEqual(['Disponible pronto'])
+      for (const [label, message] of [
+        ['Título *', 'Este campo es obligatorio.'],
+        ['Empresa *', 'Este campo es obligatorio.'],
+        ['Modalidad *', 'Elige una modalidad.'],
+        ['Comuna *', 'Elige una comuna de la lista.'],
+        ['Contrato *', 'Elige un tipo de contrato.'],
+        ['Jornada *', 'Elige una jornada.'],
+        ['Categoría *', 'Elige una categoría de la lista.'],
+        ['Años de experiencia *', 'Elige la experiencia que pides.'],
+        ['Experiencia *', 'Este campo es obligatorio.'],
+        ['Perfil *', 'Este campo es obligatorio.'],
+        ['Funciones *', 'Este campo es obligatorio.'],
+      ] as const) {
+        expect(description(label), label).toBe(message)
+      }
+      expect(description('Resumen *')).toContain('Este campo es obligatorio.')
+      expect(document.activeElement).toBe(field('Título *').element)
+      expect(createJob).not.toHaveBeenCalled()
+      expect(path()).toBe(NEW_PATH)
     },
   )
 
-  it('la categoría sale de la lista común', async () => {
-    const { field } = await mountForm()
+  it.each([
+    ['Sueldo desde', '1.200,50', 'Escribe un monto entero, sin decimales.'],
+    ['Hasta', '800.000', 'El sueldo máximo no puede ser menor que el mínimo.'],
+    ['Comuna *', 'Narnia', 'Elige una comuna de la lista.'],
+  ])('%s con «%s» avisa, lleva el foco ahí y deja lo escrito', async (label, value, message) => {
+    const { field, fill, click, description } = await writeJob()
+    await fill({ [label]: value })
 
-    const options = field('Categoría *')
-      .findAll('option:not([disabled])')
-      .map((option) => option.text())
-    expect(options).toEqual([...JOB_CATEGORIES])
+    await click('Publicar')
+
+    expect(description(label)).toBe(message)
+    expect(field(label).element.value).toBe(value)
+    expect(document.activeElement).toBe(field(label).element)
+    expect(createJob).not.toHaveBeenCalled()
+  })
+
+  it('los de la API se muestran igual que los propios', async () => {
+    const details = [
+      { path: 'summary', message: 'Usa hasta 300 caracteres.' },
+      { path: 'category', message: 'Elige una categoría de la lista.' },
+    ]
+    vi.mocked(createJob).mockRejectedValueOnce(
+      new ApiRequestError(400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos.', details),
+    )
+    const { field, click, description, alert, path } = await writeJob()
+
+    await click('Borrador')
+
+    expect(description('Resumen *')).toContain('Usa hasta 300 caracteres.')
+    expect(description('Categoría *')).toBe('Elige una categoría de la lista.')
+    expect(document.activeElement).toBe(field('Categoría *').element)
+    expect(alert()).toBeNull()
+    expect(path()).toBe(NEW_PATH)
+  })
+
+  it('uno de la API que no es de ningún campo se muestra junto a los botones', async () => {
+    const details = [{ path: 'location', message: 'Usa hasta 120 caracteres.' }]
+    vi.mocked(createJob).mockRejectedValueOnce(
+      new ApiRequestError(400, 'VALIDATION_ERROR', 'Los datos enviados no son válidos.', details),
+    )
+    const { click, alert } = await writeJob()
+
+    await click('Borrador')
+
+    expect(alert()).toBe('Los datos enviados no son válidos.')
+  })
+})
+
+describe('crear', () => {
+  it('Borrador guarda, sigue en la oferta y Atrás no vuelve al formulario vacío', async () => {
+    const { main, router, field, click, status, buttons, path } = await writeJob()
+
+    await click('Borrador')
+
+    expect(createJob).toHaveBeenCalledExactlyOnceWith(CONTENT)
+    expect(changeJobStatus).not.toHaveBeenCalled()
+    expect(path()).toBe(EDIT_PATH)
+    expect(main.get('h1').text()).toBe('Editar oferta')
+    expect(document.activeElement).toBe(main.get('h1').element)
+    expect(status()).toBe('Borrador, sin publicar.')
+    expect(buttons()).toEqual(['Guardar borrador', 'Publicar'])
+    expect(field('Título *').element.value).toBe('Analista de datos')
+    expect(toasts.value).toMatchObject([{ kind: 'success', message: 'Guardamos el borrador.' }])
+    // It already has what the API answered.
+    expect(getJob).not.toHaveBeenCalled()
+
+    router.back()
+    await flushPromises()
+    expect(path()).toBe('/empresa')
+  })
+
+  it('Publicar guarda, publica y sigue en la oferta', async () => {
+    const { main, click, status, path } = await writeJob()
+
+    await click('Publicar')
+
+    expect(createJob).toHaveBeenCalledExactlyOnceWith(CONTENT)
+    expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'ACTIVE')
+    expect(path()).toBe(EDIT_PATH)
+    expect(status()).toBe('Activa.')
+    expect(document.activeElement).toBe(main.get('h1').element)
+    expect(toasts.value).toMatchObject([{ kind: 'success', message: 'Publicamos tu oferta.' }])
+  })
+
+  it('si no se pudo publicar lo dice, y al reintentar no crea otra', async () => {
+    vi.mocked(changeJobStatus).mockRejectedValueOnce(OFFLINE)
+    const { button, fill, click, status, alert, path } = await writeJob()
+
+    await click('Publicar')
+
+    expect(path()).toBe(EDIT_PATH)
+    expect(status()).toBe('Borrador, sin publicar.')
+    expect(alert()).toBe(
+      'Tu oferta quedó guardada, pero sin publicar. No pudimos conectar con el servidor.',
+    )
+    expect(document.activeElement).toBe(button('Publicar')!.element)
+    expect(notices()).toEqual([])
+
+    await fill({ 'Título *': 'Analista de reservas' })
+    await click('Publicar')
+
+    expect(createJob).toHaveBeenCalledTimes(1)
+    expect(updateJob).toHaveBeenCalledExactlyOnceWith(JOB.id, {
+      ...CONTENT,
+      title: 'Analista de reservas',
+    })
+    expect(status()).toBe('Activa.')
+    expect(alert()).toBeNull()
+    expect(notices()).toEqual(['Publicamos tu oferta.'])
+  })
+
+  it.each(['Borrador', 'Publicar'])('un doble clic en %s crea una sola oferta', async (text) => {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(createJob).mockReturnValue(answer.promise)
+    const { main, button } = await writeJob()
+
+    const { element } = button(text)!
+    // Two clicks before the screen can disable the button, and one after.
+    element.click()
+    element.click()
+    await flushPromises()
+    element.click()
+    for (const item of main.findAll('button')) expect(item.attributes('disabled')).toBeDefined()
+
+    stored = JOB
+    answer.resolve(JOB)
+    await flushPromises()
+    expect(createJob).toHaveBeenCalledTimes(1)
+    expect(changeJobStatus).toHaveBeenCalledTimes(text === 'Publicar' ? 1 : 0)
+  })
+
+  it('si no se pudo guardar lo dice, y lo escrito sigue ahí', async () => {
+    vi.mocked(createJob).mockRejectedValueOnce(OFFLINE)
+    const { button, field, click, alert, path } = await writeJob()
+
+    await click('Borrador')
+
+    expect(alert()).toBe('No pudimos conectar con el servidor.')
+    expect(path()).toBe(NEW_PATH)
+    expect(field('Título *').element.value).toBe('Analista de datos')
+    expect(document.activeElement).toBe(button('Borrador')!.element)
+    expect(notices()).toEqual([])
+  })
+
+  it('si la API dice que falta el perfil de la empresa, se lee por qué', async () => {
+    const message = 'Completa el perfil de tu empresa antes de crear una oferta.'
+    vi.mocked(createJob).mockRejectedValueOnce(new ApiRequestError(404, 'NOT_FOUND', message))
+    const { click, alert } = await writeJob()
+
+    await click('Borrador')
+
+    expect(alert()).toBe(message)
+  })
+
+  it('si la persona se va mientras se guarda, no la trae de vuelta', async () => {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(createJob).mockReturnValue(answer.promise)
+    vi.mocked(changeJobStatus).mockRejectedValue(OFFLINE)
+    const { router, click, path } = await writeJob()
+
+    await click('Publicar')
+    await router.push('/empresa/perfil')
+    answer.resolve(JOB)
+    await flushPromises()
+
+    expect(path()).toBe('/empresa/perfil')
+    expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'ACTIVE')
+    // The screen that would say it is gone.
+    expect(toasts.value).toMatchObject([
+      {
+        kind: 'error',
+        message:
+          'Tu oferta quedó guardada, pero sin publicar. No pudimos conectar con el servidor.',
+      },
+    ])
+  })
+})
+
+describe('editar', () => {
+  it('muestra lo guardado', async () => {
+    const { field } = await openJob()
+
+    for (const [label, value] of [
+      ['Título *', 'Analista de datos'],
+      ['Empresa *', 'Panadería Tres Hornos'],
+      ['Modalidad *', 'HYBRID'],
+      ['Comuna *', 'San Fernando'],
+      ['Contrato *', 'Plazo fijo'],
+      ['Jornada *', 'Completa'],
+      ['Categoría *', 'Tecnología y datos'],
+      ['Sueldo desde', '1.200.000'],
+      ['Hasta', '1.500.000'],
+      ['Moneda', 'CLP'],
+      ['Resumen *', 'Vas a ordenar los datos de reservas.'],
+      ['Años de experiencia *', '1 a 3 años'],
+      ['Estudios', 'Técnicos'],
+      ['Otro idioma', 'Inglés'],
+      ['Experiencia *', 'Un año con SQL.\nSe valora Python.'],
+      ['Perfil *', 'Explicas lo técnico en simple.'],
+      ['Funciones *', 'Preparar los reportes de cada semana.'],
+      ['Qué ofrecemos', 'Horario flexible.'],
+    ] as const) {
+      expect(field(label).element.value, label).toBe(value)
+    }
+    expect(field('Abierta a inclusión laboral').element.checked).toBe(true)
+  })
+
+  it.each([
+    ['DRAFT', 'Borrador, sin publicar.', ['Guardar borrador', 'Publicar']],
+    ['ACTIVE', 'Activa.', ['Pausar', 'Guardar cambios']],
+    ['PAUSED', 'Pausada.', ['Guardar cambios', 'Volver a publicar']],
+    ['CLOSED', 'Cerrada.', []],
+  ] as const)('una %s dice "%s" y ofrece %j', async (current, phrase, actions) => {
+    const { main, status, buttons } = await openJob({ status: current })
+
+    expect(main.get('h1').text()).toBe('Editar oferta')
+    expect(status()).toBe(phrase)
+    expect(buttons()).toEqual(actions)
+  })
+
+  it('una cerrada no muestra el formulario: dice qué era y que ya no se puede publicar', async () => {
+    const { main } = await openJob({ status: 'CLOSED' })
+
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.get('h2').text()).toBe('Analista de datos')
+    expect(main.text()).toContain('Vas a ordenar los datos de reservas.')
+    expect(main.text()).toContain(
+      'Esta oferta ya no recibe postulaciones ni se puede volver a publicar.',
+    )
+  })
+
+  it.each([
+    ['DRAFT', 'Guardar borrador', 'Guardamos el borrador.', 'Borrador, sin publicar.'],
+    ['ACTIVE', 'Guardar cambios', 'Guardamos los cambios.', 'Activa.'],
+    ['PAUSED', 'Guardar cambios', 'Guardamos los cambios.', 'Pausada.'],
+  ] as const)(
+    'en una %s, «%s» guarda y no cambia el estado',
+    async (current, text, notice, phrase) => {
+      const { button, fill, click, status } = await openJob({ status: current })
+      await fill({ 'Título *': 'Analista de reservas' })
+
+      await click(text)
+
+      expect(updateJob).toHaveBeenCalledExactlyOnceWith(JOB.id, {
+        ...CONTENT,
+        title: 'Analista de reservas',
+      })
+      expect(changeJobStatus).not.toHaveBeenCalled()
+      expect(notices()).toEqual([notice])
+      expect(status()).toBe(phrase)
+      expect(document.activeElement).toBe(button(text)!.element)
+    },
+  )
+
+  it.each(['DRAFT', 'ACTIVE', 'PAUSED'] as const)(
+    'en una %s, Enter desde un campo guarda y no cambia el estado',
+    async (current) => {
+      const { main } = await openJob({ status: current })
+
+      expect(main.findAll('[type="submit"]')).toHaveLength(1)
+      main.get<HTMLButtonElement>('[type="submit"]').element.click()
+      await flushPromises()
+
+      expect(updateJob).toHaveBeenCalledTimes(1)
+      expect(changeJobStatus).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['DRAFT', 'Publicar'],
+    ['PAUSED', 'Volver a publicar'],
+  ] as const)('en una %s, «%s» guarda antes de publicar', async (current, text) => {
+    const { main, fill, click, status } = await openJob({ status: current })
+    await fill({ 'Título *': 'Analista de reservas' })
+
+    await click(text)
+
+    expect(updateJob).toHaveBeenCalledExactlyOnceWith(JOB.id, {
+      ...CONTENT,
+      title: 'Analista de reservas',
+    })
+    expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'ACTIVE')
+    expect(vi.mocked(updateJob).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(changeJobStatus).mock.invocationCallOrder[0]!,
+    )
+    expect(status()).toBe('Activa.')
+    expect(notices()).toEqual(['Publicamos tu oferta.'])
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it('Pausar no guarda lo que esté escrito, y lo escrito no se pierde', async () => {
+    const { main, field, fill, click, status } = await openJob({ status: 'ACTIVE' })
+    // Not even valid: pausing does not need it.
+    await fill({ 'Título *': 'Analista de reservas', 'Resumen *': '' })
+
+    await click('Pausar')
+
+    expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'PAUSED')
+    expect(updateJob).not.toHaveBeenCalled()
+    expect(status()).toBe('Pausada.')
+    expect(notices()).toEqual(['Pausamos la oferta.'])
+    expect(field('Título *').element.value).toBe('Analista de reservas')
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it('si otra pestaña la cambió, muestra cómo está sin perder lo escrito', async () => {
+    const { field, fill, click, status, buttons, alert } = await openJob({ status: 'ACTIVE' })
+    await fill({ 'Título *': 'Analista de reservas' })
+    stored = { ...JOB, status: 'PAUSED' }
+
+    await click('Pausar')
+
+    expect(status()).toBe('Pausada.')
+    expect(buttons()).toContain('Volver a publicar')
+    expect(notices()).toEqual(['Esta oferta ya había cambiado. Ahora está pausada.'])
+    expect(alert()).toBeNull()
+    expect(field('Título *').element.value).toBe('Analista de reservas')
+  })
+
+  it('si tampoco se puede saber cómo está, lo dice y deja reintentar', async () => {
+    const { button, click, status } = await openJob({ status: 'ACTIVE' })
+    stored = { ...JOB, status: 'PAUSED' }
+    vi.mocked(getJob).mockRejectedValueOnce(OFFLINE)
+
+    await click('Pausar')
+
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: 'No pudimos conectar con el servidor.' },
+    ])
+    expect(status()).toBe('Activa.')
+    expect(button('Pausar')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('si otra pestaña la eliminó, lo dice', async () => {
+    const { main, click } = await openJob()
+    stored = null
+
+    await click('Guardar borrador')
+
+    expect(main.get('h2').text()).toBe('No encontramos esa oferta')
+    expect(main.find('form').exists()).toBe(false)
+  })
+
+  it('una oferta anterior a D-028 se abre, y lo que le falta queda por elegir', async () => {
+    const { field, click, description } = await openJob({
+      comunaCode: null,
+      contractType: 'Plazo fijo, 6 meses',
+      workSchedule: null,
+      experienceLevel: null,
+      educationLevel: null,
+      language: null,
+    })
+    expect(field('Título *').element.value).toBe('Analista de datos')
+
+    const pending = ['Comuna *', 'Contrato *', 'Jornada *', 'Años de experiencia *']
+    for (const label of pending) expect(field(label).element.value, label).toBe('')
+    await click('Guardar borrador')
+
+    for (const label of pending) expect(description(label), label).toMatch(/^Elige /)
+    expect(updateJob).not.toHaveBeenCalled()
+  })
+
+  it('una moneda que no está en la lista se conserva, aunque se pruebe otra', async () => {
+    const { field, options } = await openJob({ salaryCurrency: 'ARS' })
+    expect(field('Moneda').element.value).toBe('ARS')
+
+    await field('Moneda').setValue('CLP')
+
+    expect(options('Moneda')).toEqual(['CLP', 'USD', 'EUR', 'ARS'])
+  })
+
+  describe('al pasar a otra oferta', () => {
+    const other = {
+      ...JOB,
+      id: 'b7d9e1f3-5a2c-4c8e-9f10-6d4b2a8c0e57',
+      title: 'Panadera o panadero',
+      status: 'PAUSED',
+    } as const
+
+    it('la carga, aunque la anterior termine de cargar después', async () => {
+      const answer = deferred<JobOfferForEmployer>()
+      vi.mocked(getJob).mockReturnValueOnce(answer.promise)
+      const { router, field, status } = await openJob()
+
+      stored = other
+      await router.push(`/empresa/ofertas/${other.id}/editar`)
+      answer.resolve(JOB)
+      await flushPromises()
+
+      expect(field('Título *').element.value).toBe('Panadera o panadero')
+      expect(status()).toBe('Pausada.')
+    })
+
+    it('lo que se estaba guardando en la anterior no la toca', async () => {
+      const answer = deferred<JobOfferForEmployer>()
+      vi.mocked(updateJob).mockReturnValueOnce(answer.promise)
+      const { router, field, click, status } = await openJob()
+      await click('Guardar borrador')
+
+      stored = other
+      await router.push(`/empresa/ofertas/${other.id}/editar`)
+      await flushPromises()
+      field('Resumen *').element.focus()
+      answer.resolve(JOB)
+      await flushPromises()
+
+      expect(field('Título *').element.value).toBe('Panadera o panadero')
+      expect(status()).toBe('Pausada.')
+      expect(document.activeElement).toBe(field('Resumen *').element)
+      await click('Guardar cambios')
+      expect(vi.mocked(updateJob).mock.lastCall![0]).toBe(other.id)
+    })
+  })
+})
+
+describe('estados de la pantalla', () => {
+  it.each([NEW_PATH, EDIT_PATH])('en %s el menú tiene encendida "Ofertas"', async (path) => {
+    const { menu } = await mountJobForm(path)
+
+    const lit = menu.findAll('[aria-current]')
+    expect(lit.map((link) => [link.text(), link.attributes('aria-current')])).toEqual([
+      ['Ofertas', 'true'],
+    ])
+  })
+
+  it.each([
+    [NEW_PATH, getOwnProfile, PROFILE],
+    [EDIT_PATH, getJob, JOB],
+  ] as const)(
+    '%s: mientras carga lo dice, y después muestra el formulario',
+    async (path, api, value) => {
+      const answer = deferred<never>()
+      vi.mocked(api).mockReturnValueOnce(answer.promise)
+
+      const { main } = await mountJobForm(path)
+      expect(main.find('[role="status"]').exists()).toBe(true)
+      expect(main.find('form').exists()).toBe(false)
+
+      answer.resolve(value as never)
+      await flushPromises()
+      expect(main.find('[role="status"]').exists()).toBe(false)
+      expect(main.find('form').exists()).toBe(true)
+    },
+  )
+
+  it.each([
+    [NEW_PATH, getOwnProfile],
+    [EDIT_PATH, getJob],
+  ] as const)('%s: si no se puede cargar, avisa y deja reintentar', async (path, api) => {
+    stored = JOB
+    vi.mocked(api).mockRejectedValueOnce(OFFLINE)
+
+    const { main, click, alert } = await mountJobForm(path)
+    expect(alert()).toContain('No pudimos conectar con el servidor.')
+    expect(main.find('form').exists()).toBe(false)
+
+    await click('Reintentar')
+    expect(alert()).toBeNull()
+    expect(main.find('form').exists()).toBe(true)
+  })
+
+  it('una oferta que no existe lo dice, con un enlace a Ofertas', async () => {
+    const { main } = await mountJobForm(EDIT_PATH)
+
+    expect(main.get('h2').text()).toBe('No encontramos esa oferta')
+    expect(main.get('a').attributes('href')).toBe('/empresa')
+    expect(main.find('form').exists()).toBe(false)
+  })
+
+  it('sin perfil de empresa pide completarlo, en vez del formulario', async () => {
+    vi.mocked(getOwnProfile).mockRejectedValue(NOT_FOUND)
+
+    const { main } = await mountJobForm(NEW_PATH)
+
+    expect(main.get('h2').text()).toBe('Completa el perfil de tu empresa')
+    expect(main.get('a').attributes('href')).toBe('/empresa/perfil')
+    expect(main.find('form').exists()).toBe(false)
   })
 })

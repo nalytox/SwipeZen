@@ -1,4 +1,4 @@
-import { JobOfferInputSchema, type JobOfferForEmployer } from '@swipzen/shared/employer'
+import { JobOfferInputSchema } from '@swipzen/shared/employer'
 import { describe, expect, it } from 'vitest'
 import {
   checkJobForm,
@@ -9,36 +9,7 @@ import {
   toJobInput,
   type JobForm,
 } from '../../../src/features/employer/jobs/jobForm'
-
-const CONTENT = {
-  title: 'Analista de datos',
-  companyName: 'Panadería Tres Hornos',
-  location: 'San Fernando',
-  comunaCode: '06301',
-  modality: 'HYBRID',
-  contractType: 'Plazo fijo',
-  workSchedule: 'Completa',
-  experienceLevel: '1 a 3 años',
-  educationLevel: 'Técnicos',
-  language: 'Inglés',
-  isInclusive: true,
-  category: 'Tecnología y datos',
-  salaryMin: 1_200_000,
-  salaryMax: 1_500_000,
-  salaryCurrency: 'CLP',
-  summary: 'Vas a ordenar los datos de reservas.',
-  sectionExperience: 'Un año con SQL.\nSe valora Python.',
-  sectionProfile: 'Explicas lo técnico en simple.',
-  sectionResponsibilities: 'Preparar los reportes de cada semana.',
-  sectionBenefits: 'Horario flexible.',
-} as const
-const JOB: JobOfferForEmployer = {
-  ...CONTENT,
-  id: '2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69',
-  imageFileId: null,
-  status: 'DRAFT',
-  publishedAt: null,
-}
+import { CONTENT, JOB } from './mountJobForm'
 
 const FORM = toJobForm(JOB)
 

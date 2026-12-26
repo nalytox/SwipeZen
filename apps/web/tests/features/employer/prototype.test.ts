@@ -78,7 +78,6 @@ describe('datos de ejemplo de la empresa', () => {
 describe('pantallas de la empresa', () => {
   it.each([
     ['/empresa', 'Ofertas'],
-    ['/empresa/ofertas/nueva', 'Nueva oferta'],
     [applicantsPath, 'Postulantes'],
     [`/empresa/postulaciones/${firstPending.id}`, fullName(firstPending)],
     ['/empresa/matches', 'Matches'],
@@ -102,7 +101,6 @@ describe('pantallas de la empresa', () => {
 
   it.each([
     ['/empresa', 'page'],
-    ['/empresa/ofertas/nueva', 'true'],
     [applicantsPath, 'true'],
     [`/empresa/postulaciones/${firstPending.id}`, 'true'],
   ])('en %s el menú tiene encendida "Ofertas"', async (path, current) => {

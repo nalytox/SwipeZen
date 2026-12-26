@@ -1,38 +1,8 @@
-import type { JobOfferForEmployer, JobOfferInput } from '@swipzen/shared/employer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../../src/api/employer/jobs'
+import { CONTENT, JOB } from './mountJobForm'
 
-const ID = '2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69'
-const INPUT: JobOfferInput = {
-  title: 'Analista de datos',
-  companyName: 'Panadería Tres Hornos',
-  location: 'San Fernando',
-  comunaCode: '06301',
-  modality: 'HYBRID',
-  contractType: 'Indefinido',
-  workSchedule: 'Completa',
-  experienceLevel: '1 a 3 años',
-  educationLevel: null,
-  language: null,
-  isInclusive: false,
-  category: 'Tecnología y datos',
-  salaryMin: null,
-  salaryMax: null,
-  salaryCurrency: null,
-  summary: 'Vas a ordenar los datos de reservas.',
-  sectionExperience: 'Un año con SQL.',
-  sectionProfile: 'Explicas lo técnico en simple.',
-  sectionResponsibilities: 'Preparar los reportes de cada semana.',
-  sectionBenefits: null,
-}
-const JOB: JobOfferForEmployer = {
-  ...INPUT,
-  id: ID,
-  companyName: 'Panadería Tres Hornos',
-  imageFileId: null,
-  status: 'DRAFT',
-  publishedAt: null,
-}
+const { id: ID } = JOB
 
 const fetchMock = vi.fn<typeof fetch>()
 
@@ -47,9 +17,9 @@ afterEach(() => {
 
 describe('API de las ofertas de la empresa', () => {
   it.each([
-    ['POST', '', () => api.createJob(INPUT), JOB, INPUT],
+    ['POST', '', () => api.createJob(CONTENT), JOB, CONTENT],
     ['GET', `/${ID}`, () => api.getJob(ID), JOB, undefined],
-    ['PUT', `/${ID}`, () => api.updateJob(ID, INPUT), JOB, INPUT],
+    ['PUT', `/${ID}`, () => api.updateJob(ID, CONTENT), JOB, CONTENT],
     [
       'PATCH',
       `/${ID}/status`,
