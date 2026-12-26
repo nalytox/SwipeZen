@@ -132,18 +132,6 @@ describe('ficha de la empresa', () => {
     expect(value('Sitio web')).toBe('https://treshornos.example')
   })
 
-  it.each([
-    ['sin correo ni teléfono avisa', { contactEmail: null, phone: null }, true],
-    ['con solo el correo no avisa', { phone: null }, false],
-    ['con solo el teléfono no avisa', { contactEmail: null }, false],
-  ])('%s que un Match no podría contactarla', async (_case, missing, warns) => {
-    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, ...missing })
-
-    const { main } = await mountProfile()
-
-    expect(main.text().includes('no tendrá cómo contactarte')).toBe(warns)
-  })
-
   it('con solo el nombre, dice qué falta y no deja un enlace vacío', async () => {
     vi.mocked(getOwnProfile).mockResolvedValue({
       ...PROFILE,
@@ -295,6 +283,36 @@ describe('completar el perfil por primera vez', () => {
     expect(document.activeElement).toBe(field('Correo de contacto').element)
   })
 
+  it('sin correo ni teléfono no guarda, y lo dice en el correo', async () => {
+    const { field, description, submit } = await mountProfile()
+
+    await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await field('Correo de contacto').setValue(' ')
+    await submit()
+
+    expect(saveOwnProfile).not.toHaveBeenCalled()
+    expect(description('Correo de contacto')).toBe(
+      'Deja un correo o un teléfono, para que puedan contactarte.',
+    )
+    expect(field('Teléfono').attributes('aria-invalid')).toBeUndefined()
+    expect(document.activeElement).toBe(field('Correo de contacto').element)
+  })
+
+  it('con el teléfono basta', async () => {
+    vi.mocked(saveOwnProfile).mockResolvedValue({ ...PROFILE, contactEmail: null })
+    const { main, field, submit } = await mountProfile()
+
+    await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await submit()
+    await field('Teléfono').setValue('+56 9 0000 0000')
+    await submit()
+
+    expect(vi.mocked(saveOwnProfile).mock.calls).toMatchObject([
+      [{ contactEmail: null, phone: '+56 9 0000 0000' }],
+    ])
+    expect(main.find('form').exists()).toBe(false)
+  })
+
   it('si la API falla, muestra el mensaje y conserva lo escrito', async () => {
     vi.mocked(saveOwnProfile).mockRejectedValueOnce(
       new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.'),
@@ -303,6 +321,7 @@ describe('completar el perfil por primera vez', () => {
 
     await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
     await field('Descripción').setValue('Pan de masa madre.')
+    await field('Teléfono').setValue('+56 9 0000 0000')
     await submit()
 
     expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
@@ -322,6 +341,7 @@ describe('completar el perfil por primera vez', () => {
       .mockReturnValueOnce(deferred<EmployerProfile>().promise)
     const { main, field, submit } = await mountProfile()
     await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await field('Teléfono').setValue('+56 9 0000 0000')
 
     await submit()
     expect(main.find('[role="alert"]').exists()).toBe(true)
@@ -334,6 +354,7 @@ describe('completar el perfil por primera vez', () => {
     vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
     const { button, field } = await mountProfile()
     await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await field('Teléfono').setValue('+56 9 0000 0000')
 
     const save = button('Guardar perfil').element
     for (const detail of [1, 2]) {

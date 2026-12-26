@@ -7,7 +7,6 @@ import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
-import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import LogoutButton from '../../auth/LogoutButton.vue'
@@ -134,14 +133,6 @@ void load()
           <p class="mt-1 text-ink-muted">
             El correo y el teléfono solo los ven las personas con las que haces Match.
           </p>
-          <SplitCard
-            v-if="!profile.contactEmail && !profile.phone"
-            class="-mx-6 mt-3.5 w-auto! lg:mx-0"
-          >
-            <p>
-              Completa al menos uno. Sin ellos, quien haga Match contigo no tendrá cómo contactarte.
-            </p>
-          </SplitCard>
           <dl class="mt-4 flex flex-col gap-4">
             <div v-for="{ label, value } in contact" :key="label">
               <dt class="text-xs text-ink-muted">{{ label }}</dt>
