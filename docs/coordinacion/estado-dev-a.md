@@ -2,11 +2,11 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-26, al abrir el PR de los filtros que faltaban.
+**Última actualización:** 2026-12-26, al abrir el PR de A2.4.
 
 ## Etapa actual
 
-Etapa 2. A2.2 está fusionada. De A2.3 queda en revisión el último PR: los filtros que faltaban, la comuna del candidato y la imagen de la empresa. Sigue A2.4, "Por completar".
+Etapa 2. A2.1, A2.2 y A2.3 están fusionadas y A2.4 está en revisión. Con ella el carril A termina la etapa y sigue con A3.1, el asistente de postulación.
 
 ## Tarjetas
 
@@ -17,8 +17,9 @@ Etapa 2. A2.2 está fusionada. De A2.3 queda en revisión el último PR: los fil
 | E1.3 | Fusionada | feat/e1.3-integracion | #7 |
 | A2.1 | Fusionada | feat/a2.1-perfil-candidato | #13 |
 | A2.2 | Fusionada (API #16, pantallas #19) | feat/a2.2-pantallas | #19 |
-| A2.3 | API (#15) y pantallas (#20) fusionadas. Filtros que faltaban e imagen de la empresa, en revisión (PR abierto) | feat/a2.3-filtros-imagen | #22 |
-| A2.4 | Lista | | |
+| A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
+| A2.4 | En revisión (PR abierto) | feat/a2.4-por-completar | #PRP |
+| A3.1 | Lista cuando se fusione A2.4 | | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -49,6 +50,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 ## Notas
 
 - Explorar (A2.3): los endpoints están en `docs/api/feed.md`. El feed filtra por modalidad (una o varias), área, sueldo desde con su moneda, con sueldo publicado y fecha de publicación. Felipe pidió adelantar los tres últimos, que la propuesta dejaba para la Etapa 5. La web manda solo los filtros en uso y repite el parámetro para varias modalidades (`modality=HYBRID&modality=REMOTE`). En la web, los filtros viven en la URL de `/candidato`. Los E2E insertan sus ofertas con `e2e/pages/candidate/offers.ts`, solo en localhost, y las borran al terminar. La imagen de la empresa se arma en `OfferCard.vue`, alrededor de `CardFace`: la vista previa de B2.1 puede usar esa misma tarjeta. En pantallas de menos de 640 px de alto no se muestra.
+- Por completar (A2.4): `GET /feed/pending` trae las ofertas con interés y sin ninguna postulación, tampoco retirada. "Postular" avisa que viene pronto: A3.1 tiene que enlazarlo al asistente, junto con "Me interesa" del detalle.
 - Perfil del candidato (A2.1): los endpoints están en `docs/api/candidates.md`. `CandidateProfile` es `CandidateForEmployer` más `phone` y `comunaCode`, que la empresa no recibe, y el email de la cuenta viene de `auth.user`. Las fotos y los CV exigen la sesión, así que la web los pide con `fetchFile` (`api/candidate/files.ts`), no con un `<img>` ni un enlace directo.
 - La web arranca con `npm run dev -w @swipzen/web`. La demo del mazo está en `/demo/explorar`, solo en desarrollo.
 - `SwipeDeck` es común: el carril B lo puede usar para el mazo de postulantes cambiando `acceptLabel` y `rejectLabel` ("Aceptar" y "Rechazar").
