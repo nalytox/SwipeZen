@@ -12,3 +12,7 @@ export function getOwnProfile(): Promise<EmployerProfile> {
 export function saveOwnProfile(input: EmployerProfileInput): Promise<EmployerProfile> {
   return apiFetch('/employers/me', { method: 'PUT', body: input, schema: EmployerProfileSchema })
 }
+
+export function removeCompanyImage(): Promise<EmployerProfile> {
+  return apiFetch('/employers/me/image', { method: 'DELETE', schema: EmployerProfileSchema })
+}

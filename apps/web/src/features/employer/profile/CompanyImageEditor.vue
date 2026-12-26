@@ -11,6 +11,7 @@ import {
   useTemplateRef,
 } from 'vue'
 import { fileUrl } from '../../../api/client'
+import { removeCompanyImage } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ChoiceGroup from '../../../components/ui/ChoiceGroup.vue'
@@ -41,7 +42,7 @@ const photo = shallowRef<{ name: string; bitmap: ImageBitmap; url: string } | nu
 const shape = ref<ImageShape>(props.profile.imageShape ?? 'WIDE')
 // One for each shape, so that going back to the other finds it as it was.
 const positions = ref({ WIDE: 0.5, SQUARE: 0.5 })
-const saving = ref(false)
+const sending = ref<'save' | 'remove' | null>(null)
 const error = ref<string | null>(null)
 
 const root = useTemplateRef<HTMLElement>('root')
@@ -68,7 +69,7 @@ const frame = computed(() =>
 )
 // In quarters, or a screen reader would not stop talking.
 const spokenProgress = computed(() =>
-  saving.value ? `Subiendo tu imagen, ${Math.floor(progress.value / 25) * 25} %.` : '',
+  sending.value === 'save' ? `Subiendo tu imagen, ${Math.floor(progress.value / 25) * 25} %.` : '',
 )
 
 let lastPick = 0
@@ -102,32 +103,37 @@ async function pick(file: File) {
   opening.value = false
 }
 
-async function save() {
-  const bitmap = photo.value?.bitmap
-  if (!bitmap) return
-  const chosen = shape.value
+async function send(kind: 'save' | 'remove', request: () => Promise<EmployerProfile>) {
   const trigger = document.activeElement
-  saving.value = true
+  sending.value = kind
   error.value = null
   try {
-    const crop = await cropPhoto(bitmap, chosen, positions.value[chosen])
-    const updated = await upload(`/employers/me/image?shape=${chosen}`, crop, {
-      schema: EmployerProfileSchema,
-    })
-    toast.show('Guardamos tu imagen.', 'success')
+    const updated = await request()
+    toast.show(kind === 'save' ? 'Guardamos tu imagen.' : 'Quitaste la imagen.', 'success')
     emit('updated', updated)
   } catch (caught) {
     const reason = apiErrorMessage(caught)
     if (hasLeft) {
-      toast.show(`No pudimos guardar tu imagen. ${reason}`, 'error')
+      const failure = kind === 'save' ? 'guardar tu imagen' : 'quitar la imagen'
+      toast.show(`No pudimos ${failure}. ${reason}`, 'error')
       return
     }
     error.value = reason
-    saving.value = false
+    sending.value = null
     await nextTick()
     // The button was disabled meanwhile, and that leaves the keyboard without a place.
     if (document.activeElement === document.body && trigger instanceof HTMLElement) trigger.focus()
   }
+}
+
+function save() {
+  const bitmap = photo.value?.bitmap
+  if (!bitmap) return
+  const chosen = shape.value
+  void send('save', async () => {
+    const crop = await cropPhoto(bitmap, chosen, positions.value[chosen])
+    return upload(`/employers/me/image?shape=${chosen}`, crop, { schema: EmployerProfileSchema })
+  })
 }
 
 if (props.newPhoto) void pick(props.newPhoto)
@@ -150,7 +156,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="link-quiet disabled:opacity-60"
-        :disabled="saving"
+        :disabled="sending !== null"
         @click="emit('cancel')"
       >
         Cancelar
@@ -178,7 +184,7 @@ onBeforeUnmount(() => {
               :photo="photo.bitmap"
               :shape="shape"
               :axis="axis"
-              :disabled="saving"
+              :disabled="sending !== null"
               :class="frame"
             />
             <img
@@ -221,7 +227,7 @@ onBeforeUnmount(() => {
           legend="Forma"
           hide-legend
           :options="SHAPES"
-          :disabled="opening || saving"
+          :disabled="opening || sending !== null"
           class="[&_label:first-of-type]:rounded-bl-block [&_label:last-of-type]:rounded-br-block @max-[13rem]:[&_label:first-of-type]:rounded-none @max-[13rem]:[&_label:last-of-type]:rounded-b-block"
         />
       </div>
@@ -235,12 +241,27 @@ onBeforeUnmount(() => {
             <p class="line-clamp-2 font-semibold wrap-anywhere">{{ imageName }}</p>
             <p class="mt-0.5 text-xs text-ink-muted">JPG, PNG o WebP</p>
           </div>
-          <ImagePicker :busy="saving" @pick="pick">Cambiar</ImagePicker>
+          <ImagePicker :busy="sending !== null" @pick="pick">Cambiar</ImagePicker>
         </div>
         <FormAlert v-if="error" :message="error" class="mt-1" />
-        <template v-if="photo" #actions>
-          <AppButton class="tabular-nums" :loading="saving" :disabled="opening" @click="save">
-            {{ saving ? `Subiendo, ${progress} %` : 'Guardar' }}
+        <template v-if="photo || profile.imageFileId" #actions>
+          <AppButton
+            v-if="profile.imageFileId"
+            variant="secondary"
+            :loading="sending === 'remove'"
+            :disabled="opening || sending !== null"
+            @click="send('remove', removeCompanyImage)"
+          >
+            Quitar
+          </AppButton>
+          <AppButton
+            v-if="photo"
+            class="tabular-nums"
+            :loading="sending === 'save'"
+            :disabled="opening || sending !== null"
+            @click="save"
+          >
+            {{ sending === 'save' ? `Subiendo, ${progress} %` : 'Guardar' }}
           </AppButton>
         </template>
       </SplitCard>

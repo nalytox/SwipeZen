@@ -4,7 +4,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { ApiRequestError } from '../../../src/api/client'
-import { getOwnProfile } from '../../../src/api/employer/profile'
+import { getOwnProfile, removeCompanyImage } from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { useUpload } from '../../../src/composables/useUpload'
 import { cropPhoto, openPhoto } from '../../../src/features/employer/profile/imageCrop'
@@ -85,8 +85,8 @@ async function mountPhoto(photo = bitmap(1200, 900)) {
   return { ...mounted, photo }
 }
 
-async function mountSaved(profile = WITH_IMAGE) {
-  const mounted = await mountProfile(profile)
+async function mountSaved() {
+  const mounted = await mountProfile(WITH_IMAGE)
   await mounted.click('Cambiar imagen')
   return mounted
 }
@@ -103,7 +103,7 @@ beforeEach(() => {
     imageFileId: NEW_ID,
     imageShape: new URL(path, 'http://api').searchParams.get('shape'),
   }))
-  // jsdom has neither of these.
+  // jsdom has no object URLs and no pointer capture.
   liveUrls.clear()
   URL.createObjectURL = vi.fn((file) => {
     const url = `blob:${(file as File).name}`
@@ -141,6 +141,7 @@ describe('agregar la imagen', () => {
     expect(openPhoto).toHaveBeenCalledExactlyOnceWith(COFFEE)
     expect(slider().get('img').attributes('src')).toBe('blob:cafe.jpg')
     expect(button('Guardar')).toBeDefined()
+    expect(button('Quitar')).toBeUndefined()
     expect(main.get('dl').isVisible()).toBe(false)
   })
 
@@ -455,6 +456,7 @@ describe('una foto que no se puede abrir', () => {
     expect(main.text()).toContain('cafe.jpg')
     expect(main.text()).not.toContain('El cargo de tu oferta')
     expect(button('Guardar')).toBeUndefined()
+    expect(button('Quitar')).toBeUndefined()
 
     vi.mocked(openPhoto).mockResolvedValueOnce(bitmap(1200, 900))
     await picker(/Cambiar/).choose(OVEN)
@@ -489,6 +491,7 @@ describe('con una imagen ya guardada', () => {
     expect(slider().exists()).toBe(false)
     expect(main.find('fieldset').exists()).toBe(false)
     expect(button('Guardar')).toBeUndefined()
+    expect(button('Quitar')).toBeDefined()
   })
 
   it('al cambiarla por otra se puede encuadrar y guardar', async () => {
@@ -517,6 +520,30 @@ describe('con una imagen ya guardada', () => {
     expect(main.text()).toContain('Tu imagen actual')
     expect(picture()).toContain(NEW_ID)
     expect(openPhoto).toHaveBeenCalledOnce()
+  })
+
+  it('Quitar la borra y vuelve al perfil', async () => {
+    vi.mocked(removeCompanyImage).mockResolvedValueOnce(PROFILE)
+    const { main, click, title, picker } = await mountSaved()
+
+    await click('Quitar')
+
+    expect(removeCompanyImage).toHaveBeenCalledOnce()
+    expect(toasts.value).toMatchObject([{ kind: 'success', message: 'Quitaste la imagen.' }])
+    expect(title()).toBe('Tu empresa')
+    expect(main.find('img').exists()).toBe(false)
+    expect(document.activeElement).toBe(picker(/Agregar imagen/).input.element)
+  })
+
+  it('si no se puede quitar, dice por qué y sigue ahí', async () => {
+    vi.mocked(removeCompanyImage).mockRejectedValueOnce(OFFLINE)
+    const { main, click, picture } = await mountSaved()
+
+    await click('Quitar')
+
+    expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(picture()).toContain(OLD_ID)
+    expect(toasts.value).toEqual([])
   })
 })
 
