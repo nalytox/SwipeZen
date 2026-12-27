@@ -63,8 +63,9 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
         class="text-ellipsis"
         :error="errors.companyName"
       />
-      <!-- Two fields share a row only where the longest option fits in half of it. -->
-      <div class="grid gap-x-1 @min-[20rem]:grid-cols-2 @min-[20rem]:*:last:pl-4.5">
+      <!-- Two fields share a row only where the longest option fits in half of it. A comuna goes with
+           its region, and cutting that part would hide which one it is. -->
+      <div class="grid gap-x-1 @min-[36rem]:grid-cols-2 @min-[36rem]:*:last:pl-4.5">
         <AppSelect
           v-model="form.modality"
           label="Modalidad *"
