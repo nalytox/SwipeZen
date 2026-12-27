@@ -53,6 +53,9 @@ const WRONG_STATUS = new ApiRequestError(
   'No se puede cambiar la oferta a ese estado.',
 )
 
+const UNCONFIRMED = 'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó.'
+const SERVER_ERROR = new ApiRequestError(500, 'INTERNAL', 'Algo salió mal.')
+
 const { toasts, dismiss } = useToast()
 const notices = () => toasts.value.map(({ message }) => message)
 
@@ -192,6 +195,9 @@ describe('campos', () => {
     const { main, field, description } = await mountJobForm(NEW_PATH)
     const list = main.get(`datalist[id="${field('Comuna *').attributes('list')}"]`)
     expect(list.findAll('option')).toHaveLength(COMUNAS.length)
+    // Firefox shows and filters only by the label, if there is one.
+    const rancagua = list.get(`option[value="Rancagua, O'Higgins"]`)
+    expect(rancagua.text()).toBe('')
     expect(description('Comuna *')).toBeUndefined()
 
     await field('Modalidad *').setValue('REMOTE')
@@ -200,14 +206,16 @@ describe('campos', () => {
     expect(description('Comuna')).toBe('Opcional en un trabajo remoto.')
   })
 
-  it('al salir de un campo, el monto queda con puntos y la comuna con su nombre', async () => {
+  it('al salir de un campo, el monto queda con puntos y la comuna con su región', async () => {
     const { field } = await mountJobForm(NEW_PATH)
 
     for (const [label, written, shown] of [
       ['Sueldo desde', '1200000', '1.200.000'],
       ['Hasta', '$1.500.000', '1.500.000'],
       ['Hasta', '1.200,50', '1.200,50'],
-      ['Comuna *', ' nunoa', 'Ñuñoa'],
+      ['Comuna *', ' nunoa', 'Ñuñoa, Metropolitana'],
+      ['Comuna *', 'florida', 'Florida, Biobío'],
+      ['Comuna *', 'rancagua ohiggins', "Rancagua, O'Higgins"],
       ['Comuna *', 'Narnia', 'Narnia'],
     ] as const) {
       await field(label).setValue(written)
@@ -340,9 +348,7 @@ describe('crear', () => {
 
     expect(path()).toBe(EDIT_PATH)
     expect(status()).toBe('Borrador, sin publicar.')
-    expect(alert()).toBe(
-      'Tu oferta quedó guardada, pero sin publicar. No pudimos conectar con el servidor.',
-    )
+    expect(alert()).toBe(`${UNCONFIRMED} No pudimos conectar con el servidor.`)
     expect(document.activeElement).toBe(button('Publicar')!.element)
     expect(notices()).toEqual([])
 
@@ -357,6 +363,35 @@ describe('crear', () => {
     expect(status()).toBe('Activa.')
     expect(alert()).toBeNull()
     expect(notices()).toEqual(['Publicamos tu oferta.'])
+  })
+
+  it('si el servidor responde que no se pudo publicar, dice que quedó sin publicar', async () => {
+    vi.mocked(changeJobStatus).mockRejectedValueOnce(SERVER_ERROR)
+    const { click, alert } = await writeJob()
+
+    await click('Publicar')
+
+    expect(alert()).toBe('Tu oferta quedó guardada, pero sin publicar. Algo salió mal.')
+  })
+
+  it('si la persona ya empezó a irse, al crear no la devuelve a la oferta', async () => {
+    const answer = deferred<JobOfferForEmployer>()
+    const arrival = deferred<void>()
+    vi.mocked(createJob).mockReturnValue(answer.promise)
+    const { router, click, path } = await writeJob()
+    await click('Borrador')
+    router.beforeEach(() => arrival.promise)
+
+    const leaving = router.push('/empresa/perfil')
+    await flushPromises()
+    stored = JOB
+    answer.resolve(JOB)
+    await flushPromises()
+    arrival.resolve()
+    await leaving
+    await flushPromises()
+
+    expect(path()).toBe('/empresa/perfil')
   })
 
   it.each(['Borrador', 'Publicar'])('un doble clic en %s crea una sola oferta', async (text) => {
@@ -419,8 +454,7 @@ describe('crear', () => {
     expect(toasts.value).toMatchObject([
       {
         kind: 'error',
-        message:
-          'Tu oferta quedó guardada, pero sin publicar. No pudimos conectar con el servidor.',
+        message: `${UNCONFIRMED} No pudimos conectar con el servidor.`,
       },
     ])
   })
@@ -434,7 +468,7 @@ describe('editar', () => {
       ['Título *', 'Analista de datos'],
       ['Empresa *', 'Panadería Tres Hornos'],
       ['Modalidad *', 'HYBRID'],
-      ['Comuna *', 'San Fernando'],
+      ['Comuna *', "San Fernando, O'Higgins"],
       ['Contrato *', 'Plazo fijo'],
       ['Jornada *', 'Completa'],
       ['Categoría *', 'Tecnología y datos'],
@@ -545,8 +579,7 @@ describe('editar', () => {
 
   it('Pausar no guarda lo que esté escrito, y lo escrito no se pierde', async () => {
     const { main, field, fill, click, status } = await openJob({ status: 'ACTIVE' })
-    // Not even valid: pausing does not need it.
-    await fill({ 'Título *': 'Analista de reservas', 'Resumen *': '' })
+    await fill({ 'Título *': 'Analista de reservas' })
 
     await click('Pausar')
 
@@ -668,7 +701,216 @@ describe('editar', () => {
   })
 })
 
+describe('mientras guarda', () => {
+  async function holdSave(changes: Partial<JobOfferForEmployer> = {}) {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(updateJob).mockReturnValueOnce(answer.promise)
+    const form = await openJob(changes)
+    const enter = async (label: string) => {
+      form.field(label).element.focus()
+      await form.main.get('form').trigger('submit')
+      await flushPromises()
+    }
+    const finish = async () => {
+      answer.resolve(stored!)
+      await flushPromises()
+    }
+    return { ...form, answer, enter, finish }
+  }
+
+  it('no se puede escribir en los campos, y después sí', async () => {
+    const { field, click, finish } = await holdSave()
+
+    await click('Guardar borrador')
+    for (const label of ['Título *', 'Resumen *', 'Qué ofrecemos']) {
+      expect(field(label).element.closest('[inert]'), label).not.toBeNull()
+    }
+
+    await finish()
+    expect(field('Título *').element.closest('[inert]')).toBeNull()
+  })
+
+  it.each(['Título *', 'Resumen *'])('el foco vuelve a %s, donde estaba', async (label) => {
+    const { field, enter, finish } = await holdSave()
+
+    await enter(label)
+    await finish()
+
+    expect(document.activeElement).toBe(field(label).element)
+  })
+
+  it('si la persona llevó el foco a otra parte, se queda ahí', async () => {
+    const { menu, enter, finish } = await holdSave()
+    await enter('Título *')
+    const link = menu.get<HTMLAnchorElement>('a').element
+    link.focus()
+
+    await finish()
+
+    expect(document.activeElement).toBe(link)
+  })
+
+  it.each([
+    ['Guardar borrador', 'No guardamos tu oferta.'],
+    ['Pausar', 'No pudimos pausar tu oferta.'],
+  ])('si la persona se va y «%s» falla, el aviso dice de qué habla', async (text, about) => {
+    const answer = deferred<JobOfferForEmployer>()
+    const api = text === 'Pausar' ? changeJobStatus : updateJob
+    vi.mocked(api).mockReturnValueOnce(answer.promise)
+    const { router, click } = await openJob({ status: text === 'Pausar' ? 'ACTIVE' : 'DRAFT' })
+
+    await click(text)
+    await router.push('/empresa/perfil')
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(notices()).toEqual([`${about} No pudimos conectar con el servidor.`])
+  })
+})
+
+describe('si otra pestaña la cambió', () => {
+  const change = (changes: Partial<JobOfferForEmployer>) => (stored = { ...stored!, ...changes })
+
+  it('lo que no se tocó toma lo nuevo, y al volver a publicar no repone lo viejo', async () => {
+    const { field, fill, click } = await openJob({ status: 'ACTIVE' })
+    await fill({ 'Título *': 'Analista de reservas' })
+    change({ title: 'Analista', salaryMin: 1_300_000 })
+
+    await click('Pausar')
+    expect(field('Sueldo desde').element.value).toBe('1.300.000')
+    expect(field('Título *').element.value).toBe('Analista de reservas')
+    await click('Volver a publicar')
+
+    expect(updateJob).toHaveBeenCalledExactlyOnceWith(JOB.id, {
+      ...CONTENT,
+      title: 'Analista de reservas',
+      salaryMin: 1_300_000,
+    })
+  })
+
+  it('lo mismo al descubrirlo por un cambio de estado que ya no vale', async () => {
+    const { field, click } = await openJob({ status: 'ACTIVE' })
+    change({ status: 'PAUSED', summary: 'Otro resumen.' })
+
+    await click('Pausar')
+
+    expect(field('Resumen *').element.value).toBe('Otro resumen.')
+  })
+
+  it('lo ya guardado cuenta como no tocado, aunque la API lo haya recortado', async () => {
+    const { field, fill, click } = await openJob({ status: 'ACTIVE' })
+    await fill({ 'Título *': '  Analista de reservas ' })
+    await click('Guardar cambios')
+    change({ title: 'Analista' })
+
+    await click('Pausar')
+
+    expect(field('Título *').element.value).toBe('Analista')
+  })
+
+  it.each([
+    ['ACTIVE', 'PAUSED', 'pausada'],
+    ['ACTIVE', 'CLOSED', 'cerrada'],
+    ['PAUSED', 'ACTIVE', 'activa'],
+  ] as const)(
+    'al guardar cambios de una %s que ahora está %s, lo dice',
+    async (before, after, word) => {
+      const { click } = await openJob({ status: before })
+      change({ status: after })
+
+      await click('Guardar cambios')
+
+      expect(notices()).toEqual([`Guardamos los cambios. Esta oferta ahora está ${word}.`])
+    },
+  )
+})
+
+describe('ofertas antiguas', () => {
+  it.each([
+    ['REMOTE', null, 'Latinoamérica'],
+    ['ONSITE', '13125', 'Quilicura, Santiago'],
+  ] as const)(
+    'una %s sin cambiar la comuna conserva su lugar',
+    async (modality, comunaCode, location) => {
+      const { click } = await openJob({ modality, comunaCode, location })
+
+      await click('Guardar borrador')
+
+      expect(vi.mocked(updateJob).mock.lastCall![1]).toMatchObject({ comunaCode, location })
+    },
+  )
+
+  it('dice qué tenía cada lista que ya no está', async () => {
+    const { description } = await openJob({
+      contractType: 'Plazo fijo, 6 meses',
+      workSchedule: 'Media jornada flexible',
+      category: 'Datos',
+    })
+
+    for (const [label, saved] of [
+      ['Contrato *', 'Plazo fijo, 6 meses'],
+      ['Jornada *', 'Media jornada flexible'],
+      ['Categoría *', 'Datos'],
+    ] as const) {
+      expect(description(label), label).toBe(`Tenías «${saved}», que ya no está en la lista.`)
+    }
+  })
+
+  it('no dice nada de lo que está en la lista o venía vacío', async () => {
+    const { description } = await openJob({ workSchedule: null })
+
+    for (const label of ['Contrato *', 'Jornada *', 'Categoría *']) {
+      expect(description(label), label).toBeUndefined()
+    }
+  })
+})
+
+describe('textos largos', () => {
+  it('no se recortan al pegarlos: se avisa', async () => {
+    const { field, fill, click, description } = await openJob()
+    const labels = ['Resumen *', 'Experiencia *', 'Perfil *', 'Funciones *', 'Qué ofrecemos']
+    for (const label of labels) expect(field(label).attributes('maxlength'), label).toBeUndefined()
+
+    await fill({ 'Resumen *': 'a'.repeat(301) })
+    await click('Guardar borrador')
+
+    expect(description('Resumen *')).toContain('Usa hasta 300 caracteres.')
+    expect(updateJob).not.toHaveBeenCalled()
+  })
+
+  it('un sueldo cortado se nota', async () => {
+    const { field } = await mountJobForm(NEW_PATH)
+
+    for (const label of ['Sueldo desde', 'Hasta']) {
+      expect(field(label).classes(), label).toContain('text-ellipsis')
+    }
+  })
+})
+
 describe('cerrar y eliminar', () => {
+  it.each(['Cerrar oferta', 'Eliminar oferta'])(
+    'el botón que confirma «%s» lee la consecuencia',
+    async (text) => {
+      const { dialog, button, click } = await openJob({ status: 'ACTIVE' })
+
+      await click(text)
+
+      const id = button(text)!.attributes('aria-describedby')
+      expect(dialog().get(`[id="${id}"]`).text()).toMatch(/no se puede/i)
+    },
+  )
+
+  it('mientras se guarda, no se puede cerrar ni eliminar', async () => {
+    vi.mocked(updateJob).mockReturnValueOnce(deferred<JobOfferForEmployer>().promise)
+    const { button, click } = await openJob({ status: 'ACTIVE' })
+
+    await click('Guardar cambios')
+
+    for (const text of ['Cerrar oferta', 'Eliminar oferta']) {
+      expect(button(text)!.attributes('disabled'), text).toBeDefined()
+    }
+  })
+
   it('Cerrar pide confirmar, y al cancelar no pasa nada', async () => {
     const { dialog, button, buttons, click, status } = await openJob({ status: 'ACTIVE' })
 
@@ -762,6 +1004,7 @@ describe('cerrar y eliminar', () => {
     expect(dialog().exists()).toBe(false)
     expect(main.get('h2').text()).toBe('No encontramos esa oferta')
     expect(notices()).toEqual([])
+    expect(document.activeElement).toBe(main.get('h1').element)
   })
 
   it('si otra pestaña ya la cerró, muestra cómo está', async () => {
@@ -774,6 +1017,7 @@ describe('cerrar y eliminar', () => {
     expect(dialog().exists()).toBe(false)
     expect(main.get('h1').text()).toBe('Oferta cerrada')
     expect(notices()).toEqual(['Esta oferta ya había cambiado. Ahora está cerrada.'])
+    expect(document.activeElement).toBe(main.get('h1').element)
   })
 })
 

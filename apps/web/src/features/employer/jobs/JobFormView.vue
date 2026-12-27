@@ -10,7 +10,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { changeJobStatus, createJob, getJob, updateJob } from '../../../api/employer/jobs'
 import { getOwnProfile } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -25,9 +25,9 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
 import { describeStatus } from '../format'
 import JobActions from './JobActions.vue'
-import { apiFieldErrors, isNotFound, isOutdated } from './jobErrors'
+import { apiFieldErrors, isNoAnswer, isNotFound, isOutdated } from './jobErrors'
 import JobFields from './JobFields.vue'
-import { checkJobForm, emptyJobForm, toJobForm, type JobForm } from './jobForm'
+import { checkJobForm, emptyJobForm, toJobForm, updateJobForm, type JobForm } from './jobForm'
 
 type Action = 'save' | 'publish' | 'pause'
 
@@ -61,6 +61,8 @@ type Page = {
   errors: FieldErrors
   apiError: string | null
   running: Action | null
+  // On the way to another screen.
+  leaving: boolean
 }
 
 function emptyPage(): Page {
@@ -72,6 +74,7 @@ function emptyPage(): Page {
     errors: {},
     apiError: null,
     running: null,
+    leaving: false,
   })
 }
 
@@ -110,9 +113,11 @@ async function load() {
 async function run(action: Action) {
   const current = page.value
   if (current.running || !current.form) return
-  const { input, errors } = checkJobForm(current.form)
+  const { input, errors } = checkJobForm(current.form, current.job)
   const isPause = action === 'pause'
   const statusBefore = current.job?.status
+  const focused = document.activeElement
+  current.leaving = false
   current.apiError = null
   current.errors = isPause ? {} : errors
 
@@ -125,17 +130,23 @@ async function run(action: Action) {
 
   await nextTick()
   if (focus('[aria-invalid="true"]')) return
-  // The button lost the focus while it was disabled. If there is a new status, it is under the title.
+  // Disabled and inert lose the focus. If it is elsewhere, the person took it there.
+  if (document.activeElement && document.activeElement !== document.body) return
+  // A new status is told under the title.
   const isNews = !current.apiError && current.job?.status !== statusBefore
-  if (isNews || !focus(`[data-action="${action}"]`)) focus('h1')
+  if (!isNews && (refocus(focused) || focus(`[data-action="${action}"]`))) return
+  focus('h1')
 }
 
 async function send(current: Page, action: Action, input?: JobOfferInput) {
+  const statusBefore = current.job?.status
   let saved = current.job
   let context = ''
   try {
     if (input) {
       saved = await (saved ? updateJob(saved.id, input) : createJob(input))
+      // All that is written is in it, as the API keeps it.
+      current.form = toJobForm(saved)
       await show(current, saved)
       context = 'Tu oferta quedó guardada, pero sin publicar. '
     }
@@ -143,22 +154,38 @@ async function send(current: Page, action: Action, input?: JobOfferInput) {
       const status = action === 'publish' ? 'ACTIVE' : 'PAUSED'
       await show(current, await changeJobStatus(saved.id, status))
     }
-    toast.show(doneNotice(action, saved?.status), 'success')
+    toast.show(doneNotice(action, statusBefore, current.job?.status), 'success')
   } catch (error) {
-    if (current === page.value) await explain(current, error, context)
-    else toast.show(context + apiErrorMessage(error), 'error')
+    if (context && isNoAnswer(error)) {
+      context = 'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó. '
+    }
+    if (current === page.value) return explain(current, error, context)
+    // On another screen, the notice has to say what it is about.
+    const failed = action === 'pause' ? 'No pudimos pausar' : 'No guardamos'
+    toast.show((context || `${failed} tu oferta. `) + apiErrorMessage(error), 'error')
   }
 }
 
-function doneNotice(action: Action, status?: JobStatus): string {
+function doneNotice(action: Action, before?: JobStatus, after?: JobStatus): string {
   if (action === 'publish') return 'Publicamos tu oferta.'
   if (action === 'pause') return 'Pausamos la oferta.'
-  return status === 'DRAFT' ? 'Guardamos el borrador.' : 'Guardamos los cambios.'
+  if (after === 'DRAFT') return 'Guardamos el borrador.'
+  const notice = 'Guardamos los cambios.'
+  // Another tab may have paused or closed it meanwhile.
+  if (!before || !after || before === after) return notice
+  return `${notice} Esta oferta ahora está ${describeStatus(after).toLowerCase()}`
+}
+
+function receive(current: Page, job: JobOfferForEmployer) {
+  if (current.job && current.form) {
+    updateJobForm(current.form, toJobForm(current.job), toJobForm(job))
+  }
+  current.job = job
 }
 
 async function show(current: Page, job: JobOfferForEmployer) {
-  current.job = job
-  if (current !== page.value || props.id === job.id) return
+  receive(current, job)
+  if (current !== page.value || current.leaving || props.id === job.id) return
   // Replaced, so that going back does not open the empty form again.
   await router.replace({ name: 'employer.job.edit', params: { id: job.id } })
 }
@@ -175,8 +202,9 @@ async function explain(current: Page, error: unknown, context: string) {
 // Another tab changed the offer or deleted it. What is written stays.
 async function reload(current: Page, id: string) {
   try {
-    current.job = await getJob(id)
-    const status = describeStatus(current.job.status).toLowerCase()
+    const job = await getJob(id)
+    receive(current, job)
+    const status = describeStatus(job.status).toLowerCase()
     toast.show(`Esta oferta ya había cambiado. Ahora está ${status}`)
   } catch (error) {
     if (isNotFound(error)) {
@@ -186,6 +214,13 @@ async function reload(current: Page, id: string) {
       toast.show(apiErrorMessage(error), 'error')
     }
   }
+}
+
+// False when it is gone or cannot take the focus.
+function refocus(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement) || element === document.body) return false
+  element.focus()
+  return document.activeElement === element
 }
 
 function focus(selector: string): boolean {
@@ -200,7 +235,7 @@ async function focusTitle() {
 }
 
 async function onClosed(job: JobOfferForEmployer) {
-  page.value.job = job
+  receive(page.value, job)
   await focusTitle()
 }
 
@@ -217,6 +252,10 @@ watch(
   },
   { immediate: true },
 )
+// Replacing the address after that would bring the person back.
+onBeforeRouteLeave(() => {
+  page.value.leaving = true
+})
 onBeforeUnmount(() => {
   page.value = emptyPage()
 })
@@ -261,7 +300,13 @@ onBeforeUnmount(() => {
     </template>
     <form v-else class="flex flex-col gap-3.5" novalidate @submit.prevent="run('save')">
       <p class="px-2 text-sm text-ink-muted lg:px-0">Los campos con * son obligatorios.</p>
-      <JobFields v-model="page.form" :errors="page.errors">
+      <!-- Inert while saving: what is written then would not be part of it. -->
+      <JobFields
+        v-model="page.form"
+        :errors="page.errors"
+        :saved="page.job"
+        :inert="page.running !== null || undefined"
+      >
         <!-- Next to the buttons and not on top, which on a phone is off screen when saving. -->
         <FormAlert v-if="page.apiError" :message="page.apiError" class="mt-1" />
         <template #actions>

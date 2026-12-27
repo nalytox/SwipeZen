@@ -67,7 +67,7 @@ export function toJobForm(job: JobOfferForEmployer): JobForm {
     title: job.title,
     companyName: job.companyName,
     modality: job.modality,
-    comuna: COMUNAS.find(({ code }) => code === job.comunaCode)?.name ?? '',
+    comuna: comunaText(COMUNAS.find(({ code }) => code === job.comunaCode)),
     contractType: listed(CONTRACT_TYPES, job.contractType),
     workSchedule: listed(WORK_SCHEDULES, job.workSchedule),
     category: listed(JOB_CATEGORIES, job.category),
@@ -86,25 +86,35 @@ export function toJobForm(job: JobOfferForEmployer): JobForm {
   }
 }
 
+// The fields nobody touched follow the offer, so that saving does not bring back old values.
+export function updateJobForm(form: JobForm, before: JobForm, after: JobForm) {
+  const old = new Map(Object.entries(before))
+  const written = new Map(Object.entries(form))
+  const untouched = Object.entries(after).filter(([key]) => written.get(key) === old.get(key))
+  Object.assign(form, Object.fromEntries(untouched))
+}
+
 // An offer older than D-028 may bring something else, or nothing: then it has to be chosen.
 function listed(list: readonly string[], value: string | null): string {
   return value !== null && list.includes(value) ? value : ''
 }
 
 // What JobOfferInputSchema takes. A comuna that is not on the list goes as an invalid code.
-export function toJobInput(form: JobForm): unknown {
+export function toJobInput(form: JobForm, saved: JobOfferForEmployer | null = null): unknown {
   const comuna = findComuna(form.comuna)
   const hasNoPlace = form.modality === 'REMOTE' && !form.comuna.trim()
   const salaryMin = toAmount(form.salaryMin)
   const salaryMax = toAmount(form.salaryMax)
   const hasSalary = salaryMin !== null || salaryMax !== null
+  const comunaCode = hasNoPlace ? null : (comuna?.code ?? 'unknown')
 
   return {
     ...form,
     // Without text the API would put the name of the profile, and here it is required.
     companyName: form.companyName.trim() ? form.companyName : false,
-    comunaCode: hasNoPlace ? null : (comuna?.code ?? 'unknown'),
-    location: comuna?.name ?? 'Chile',
+    comunaCode,
+    // An older offer may say more than its comuna, like "Quilicura, Santiago".
+    location: saved && comunaCode === saved.comunaCode ? saved.location : (comuna?.name ?? 'Chile'),
     educationLevel: form.educationLevel === NOT_ASKED ? null : form.educationLevel,
     language: form.language === NOT_ASKED ? null : form.language,
     salaryMin,
@@ -113,8 +123,11 @@ export function toJobInput(form: JobForm): unknown {
   }
 }
 
-export function checkJobForm(form: JobForm): { input?: JobOfferInput; errors: FieldErrors } {
-  const { data, error } = JobOfferInputSchema.safeParse(toJobInput(form))
+export function checkJobForm(
+  form: JobForm,
+  saved: JobOfferForEmployer | null = null,
+): { input?: JobOfferInput; errors: FieldErrors } {
+  const { data, error } = JobOfferInputSchema.safeParse(toJobInput(form, saved))
   const errors = error ? fieldErrors(error) : {}
   // Zod compares the salaries only when nothing else is wrong, and here all the errors come at once.
   const min = toAmount(form.salaryMin)
@@ -133,7 +146,16 @@ function toKey(text: string): string {
     .replace(/[^a-z]/g, '')
 }
 
-const COMUNA_BY_KEY = new Map(COMUNAS.map((comuna) => [toKey(comuna.name), comuna]))
+// "San Carlos" alone does not say where it is.
+export function comunaText(comuna: Comuna | undefined): string {
+  return comuna ? `${comuna.name}, ${comuna.region}` : ''
+}
+
+const COMUNA_BY_KEY = new Map(
+  COMUNAS.flatMap((comuna) =>
+    [comuna.name, comunaText(comuna)].map((text) => [toKey(text), comuna] as const),
+  ),
+)
 
 export function findComuna(text: string): Comuna | undefined {
   return COMUNA_BY_KEY.get(toKey(text))

@@ -8,6 +8,7 @@ import {
   MODALITIES,
   WORK_SCHEDULES,
 } from '@swipzen/shared/common'
+import type { JobOfferForEmployer } from '@swipzen/shared/employer'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
@@ -17,7 +18,7 @@ import { MODALITY_LABELS } from '../../candidate/format'
 import ComunaField from './ComunaField.vue'
 import { formatAmount, NOT_ASKED, type JobForm } from './jobForm'
 
-defineProps<{ errors: FieldErrors }>()
+defineProps<{ errors: FieldErrors; saved: JobOfferForEmployer | null }>()
 const form = defineModel<JobForm>({ required: true })
 
 const toOptions = (values: readonly string[]) => values.map((value) => ({ value, label: value }))
@@ -29,6 +30,14 @@ const CATEGORY_OPTIONS = toOptions(JOB_CATEGORIES)
 const EXPERIENCE_OPTIONS = toOptions(EXPERIENCE_LEVELS)
 const EDUCATION_OPTIONS = toOptions([NOT_ASKED, ...EDUCATION_LEVELS])
 const LANGUAGE_OPTIONS = toOptions([NOT_ASKED, ...LANGUAGES])
+
+// An older offer may have something the list does not offer, and it has to be chosen again.
+function droppedHint(list: readonly string[], value: string | null | undefined) {
+  return value && !list.includes(value)
+    ? `Tenías «${value}», que ya no está en la lista.`
+    : undefined
+}
+
 // With the one the offer came with, which stays on the list after trying another.
 const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.salaryCurrency])])
 </script>
@@ -77,6 +86,7 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
           :options="CONTRACT_OPTIONS"
           placeholder="Elige uno"
           required
+          :hint="droppedHint(CONTRACT_TYPES, saved?.contractType)"
           :error="errors.contractType"
         />
         <AppSelect
@@ -85,6 +95,7 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
           :options="SCHEDULE_OPTIONS"
           placeholder="Elige una"
           required
+          :hint="droppedHint(WORK_SCHEDULES, saved?.workSchedule)"
           :error="errors.workSchedule"
         />
       </div>
@@ -95,6 +106,7 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
         placeholder="Elige una"
         required
         class="pr-9!"
+        :hint="droppedHint(JOB_CATEGORIES, saved?.category)"
         :error="errors.category"
       />
       <!-- And three, where an amount of seven digits does. -->
@@ -106,7 +118,7 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
           label="Sueldo desde"
           inputmode="numeric"
           autocomplete="off"
-          class="pr-2.5!"
+          class="pr-2.5! text-ellipsis"
           :error="errors.salaryMin"
           @change="form.salaryMin = formatAmount(form.salaryMin)"
         />
@@ -115,7 +127,7 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
           label="Hasta"
           inputmode="numeric"
           autocomplete="off"
-          class="pr-2.5!"
+          class="pr-2.5! text-ellipsis"
           :error="errors.salaryMax"
           @change="form.salaryMax = formatAmount(form.salaryMax)"
         />
@@ -130,7 +142,6 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
         v-model="form.summary"
         label="Resumen *"
         hint="Lo primero que se lee en la tarjeta. Hasta 300 caracteres."
-        maxlength="300"
         required
         :error="errors.summary"
       />
@@ -178,28 +189,24 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
         <AppTextarea
           v-model="form.sectionExperience"
           label="Experiencia *"
-          maxlength="3000"
           required
           :error="errors.sectionExperience"
         />
         <AppTextarea
           v-model="form.sectionProfile"
           label="Perfil *"
-          maxlength="3000"
           required
           :error="errors.sectionProfile"
         />
         <AppTextarea
           v-model="form.sectionResponsibilities"
           label="Funciones *"
-          maxlength="3000"
           required
           :error="errors.sectionResponsibilities"
         />
         <AppTextarea
           v-model="form.sectionBenefits"
           label="Qué ofrecemos"
-          maxlength="3000"
           :error="errors.sectionBenefits"
         />
         <slot />

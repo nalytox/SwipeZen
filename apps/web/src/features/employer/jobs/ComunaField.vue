@@ -2,7 +2,7 @@
 import { COMUNAS } from '@swipzen/shared/common'
 import { useId } from 'vue'
 import AppInput from '../../../components/ui/AppInput.vue'
-import { findComuna } from './jobForm'
+import { comunaText, findComuna } from './jobForm'
 
 defineProps<{ optional: boolean; error?: string }>()
 const comuna = defineModel<string>({ required: true })
@@ -13,16 +13,15 @@ const listId = useId()
 function onChange(event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return
   const { value } = event.target
-  comuna.value = findComuna(value)?.name ?? value
+  comuna.value = comunaText(findComuna(value)) || value
 }
 </script>
 
 <template>
   <!-- Before the field, because its row gives the last child the padding of the right column. -->
   <datalist :id="listId">
-    <option v-for="{ code, name, region } in COMUNAS" :key="code" :value="name">
-      {{ region }}
-    </option>
+    <!-- All in the value: Firefox shows and filters only the label, when there is one. -->
+    <option v-for="item in COMUNAS" :key="item.code" :value="comunaText(item)" />
   </datalist>
   <AppInput
     v-model="comuna"

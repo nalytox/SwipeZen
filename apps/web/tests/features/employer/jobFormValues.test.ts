@@ -156,6 +156,10 @@ describe('comuna', () => {
     ['ñuñoa', 'Ñuñoa'],
     ['NUNOA', 'Ñuñoa'],
     [' San  Fernando ', 'San Fernando'],
+    ["San Fernando, O'Higgins", 'San Fernando'],
+    ['san fernando ohiggins', 'San Fernando'],
+    ['Florida, Biobio', 'Florida'],
+    ['Florida, Maule', undefined],
     ['o’higgins', "O'Higgins"],
     ['Narnia', undefined],
     ['San', undefined],
@@ -187,6 +191,30 @@ describe('comuna', () => {
         comunaCode: 'Elige una comuna de la lista.',
       })
     }
+  })
+})
+
+describe('lugar guardado', () => {
+  const old = { ...JOB, comunaCode: '13125', location: 'Quilicura, Santiago' }
+
+  it('la comuna se muestra con su región, y se guarda solo su nombre', () => {
+    expect(toJobForm(JOB).comuna).toBe("San Fernando, O'Higgins")
+    expect(inputOf({ comuna: "Rancagua, O'Higgins" })).toMatchObject({ location: 'Rancagua' })
+  })
+
+  it.each([
+    ['la misma comuna escrita de otra forma', 'quilicura', 'Quilicura, Santiago'],
+    ['otra comuna', 'Rancagua', 'Rancagua'],
+  ])('con %s queda %j', (_case, comuna, location) => {
+    expect(toJobInput({ ...toJobForm(old), comuna }, old)).toMatchObject({ location })
+  })
+
+  it('al dejar sin comuna una oferta remota que tenía, queda Chile', () => {
+    const remote = { ...old, modality: 'REMOTE' as const }
+
+    expect(toJobInput({ ...toJobForm(remote), comuna: '' }, remote)).toMatchObject({
+      location: 'Chile',
+    })
   })
 })
 

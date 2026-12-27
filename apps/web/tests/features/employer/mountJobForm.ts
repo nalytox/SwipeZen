@@ -37,6 +37,12 @@ export const JOB: JobOfferForEmployer = {
 export const NEW_PATH = '/empresa/ofertas/nueva'
 export const EDIT_PATH = `/empresa/ofertas/${JOB.id}/editar`
 
+// A browser drops the focus of what gets disabled or inert, and jsdom does not.
+new MutationObserver(() => {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active.matches(':disabled, [inert] *')) active.blur()
+}).observe(document, { subtree: true, attributeFilter: ['disabled', 'inert'] })
+
 export async function mountJobForm(path: string) {
   // From the panel, as a person does, so that going back has somewhere to go.
   const { wrapper, router } = await mountEmployer('/empresa')

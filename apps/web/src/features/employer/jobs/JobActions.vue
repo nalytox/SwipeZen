@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { JobOfferForEmployer } from '@swipzen/shared/employer'
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { changeJobStatus, deleteJob } from '../../../api/employer/jobs'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
@@ -27,6 +27,7 @@ const QUESTIONS = {
 } as const
 
 const toast = useToast()
+const textId = useId()
 
 const asking = ref<keyof typeof QUESTIONS | null>(null)
 const running = ref(false)
@@ -82,11 +83,16 @@ async function confirm() {
 
     <AppModal v-if="asking" :open="true" :title="QUESTIONS[asking].action" @update:open="dismiss">
       <SplitCard tone="soft">
-        <p>{{ QUESTIONS[asking].text }}</p>
+        <p :id="textId">{{ QUESTIONS[asking].text }}</p>
         <FormAlert v-if="apiError" :message="apiError" class="-mx-6 -mb-4" />
         <template #actions>
           <AppButton variant="secondary" :disabled="running" @click="dismiss">Cancelar</AppButton>
-          <AppButton :variant="QUESTIONS[asking].variant" :loading="running" @click="confirm">
+          <AppButton
+            :variant="QUESTIONS[asking].variant"
+            :loading="running"
+            :aria-describedby="textId"
+            @click="confirm"
+          >
             {{ QUESTIONS[asking].action }}
           </AppButton>
         </template>

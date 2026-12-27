@@ -6,6 +6,11 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ApiRequestError && error.code === 'NOT_FOUND'
 }
 
+// The request may have arrived even so.
+export function isNoAnswer(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 0
+}
+
 // The offer is not as this page shows it: another tab changed it or deleted it.
 export function isOutdated(error: unknown): boolean {
   const isWrongStatus = error instanceof ApiRequestError && error.code === 'INVALID_JOB_STATUS'
