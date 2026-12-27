@@ -118,7 +118,7 @@ test('recorre todas las pantallas del menú sin desborde horizontal', async ({ p
     } else if (link === 'Explorar') {
       await expect(page.getByRole('region', { name: 'Ofertas', exact: true })).toBeVisible()
       await expect(page.getByRole('note')).toHaveCount(0)
-    } else if (link === 'Por completar') {
+    } else if (link === 'Por completar' || link === 'Postulaciones') {
       await expect(page.getByRole('note')).toHaveCount(0)
     } else {
       await expect(page.getByRole('note')).toContainText('Datos de ejemplo')

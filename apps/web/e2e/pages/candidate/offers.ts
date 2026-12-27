@@ -281,6 +281,8 @@ interface OwnData {
   signUp: (options?: SignUpOptions) => Promise<void>
   pause: (offer: CreatedOffer) => Promise<void>
   applicationsTo: (offer: CreatedOffer) => Promise<SavedApplication[]>
+  // As the company would, until its screens exist.
+  decide: (offer: CreatedOffer, status: 'ACCEPTED' | 'REJECTED') => Promise<void>
 }
 
 export const test = base.extend<{ own: OwnData }>({
@@ -300,6 +302,12 @@ export const test = base.extend<{ own: OwnData }>({
             await client.query("UPDATE job_offers SET status = 'PAUSED' WHERE id = $1", [id])
           },
           applicationsTo: (offer) => applicationsTo(client, offer),
+          decide: async ({ id }, status) => {
+            await client.query(
+              'UPDATE applications SET status = $2, decided_at = now() WHERE job_offer_id = $1',
+              [id, status],
+            )
+          },
         })
         await removeOwnData(client)
       } finally {
