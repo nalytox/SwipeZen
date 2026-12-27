@@ -193,8 +193,17 @@ describe('decidir en el detalle', () => {
     expect(messages()).toEqual([])
   })
 
+  it('«Descartar» una ya decidida avisa y vuelve a Explorar', async () => {
+    vi.mocked(swipeOffer).mockRejectedValueOnce(ALREADY_SWIPED)
+    const { click, router } = await mountExplore(PATH)
+    await click('Descartar')
+
+    expect(messages()).toEqual(['Ya habías decidido sobre esta oferta.'])
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.home'))
+  })
+
   it.each([
-    ['ya decidida', ALREADY_SWIPED, ['Ya habías decidido sobre esta oferta.'], 'candidate.home'],
+    ['ya decidida, abre el asistente', ALREADY_SWIPED, [], 'candidate.apply'],
     ['pausada', JOB_NOT_OPEN, ['«Cargo 1» ya no está disponible.'], 'candidate.home'],
     ['borrada', NOT_FOUND, ['«Cargo 1» ya no está disponible.'], 'candidate.home'],
     [

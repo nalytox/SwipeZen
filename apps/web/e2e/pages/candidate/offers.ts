@@ -85,9 +85,16 @@ function localClient(): Client {
   return client
 }
 
+// Nothing with an application or a file can be deleted before them.
 async function removeOwnData(client: Client) {
+  const emails = [`${EMAIL_PREFIX}%@example.com`]
+  const ownUsers = 'SELECT id FROM users WHERE email LIKE $1'
+  const ownCandidates = `SELECT id FROM candidate_profiles WHERE user_id IN (${ownUsers})`
+  await client.query(`DELETE FROM applications WHERE candidate_id IN (${ownCandidates})`, emails)
   await client.query('DELETE FROM job_offers WHERE company_name = $1', [COMPANY.name])
-  await client.query('DELETE FROM users WHERE email LIKE $1', [`${EMAIL_PREFIX}%@example.com`])
+  await client.query(`DELETE FROM resumes WHERE candidate_id IN (${ownCandidates})`, emails)
+  await client.query(`DELETE FROM files WHERE owner_user_id IN (${ownUsers})`, emails)
+  await client.query('DELETE FROM users WHERE email LIKE $1', emails)
 }
 
 // An image has only one company and there is no screen to upload it yet, so these offers hang from the
@@ -192,9 +199,27 @@ interface SignUpOptions {
   comunaCode?: string
   // Where they work today.
   company?: string
+  // With all it takes to apply (C-08).
+  isReady?: boolean
 }
 
-async function signUp(page: Page, { withProfile = true, comunaCode, company }: SignUpOptions = {}) {
+export const RESUME_NAME = 'cv-rocio.pdf'
+export const RESUME_FILE = {
+  name: RESUME_NAME,
+  mimeType: 'application/pdf',
+  buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+}
+const CONTACT = {
+  phone: '+56 9 0000 0000',
+  city: 'Curicó',
+  country: 'Chile',
+  profession: 'Tapicera',
+}
+
+async function signUp(
+  page: Page,
+  { withProfile = true, comunaCode, company, isReady = false }: SignUpOptions = {},
+) {
   // Shares its cookies with the page, so the next page.goto() is already signed in.
   const registered = await page.request.post(`${API_URL}/auth/register`, {
     data: {
@@ -209,9 +234,16 @@ async function signUp(page: Page, { withProfile = true, comunaCode, company }: S
   const headers = { Authorization: `Bearer ${accessToken}` }
   const saved = await page.request.put(`${API_URL}/candidates/me`, {
     headers,
-    data: { firstName: 'Rocío', lastName: 'Paredes', comunaCode },
+    data: { firstName: 'Rocío', lastName: 'Paredes', comunaCode, ...(isReady ? CONTACT : {}) },
   })
   expect(saved.ok()).toBe(true)
+  if (isReady) {
+    const uploaded = await page.request.post(`${API_URL}/candidates/me/resume`, {
+      headers,
+      multipart: { file: RESUME_FILE },
+    })
+    expect(uploaded.status()).toBe(201)
+  }
   if (!company) return
   const added = await page.request.post(`${API_URL}/candidates/me/experiences`, {
     headers,
@@ -220,11 +252,35 @@ async function signUp(page: Page, { withProfile = true, comunaCode, company }: S
   expect(added.ok()).toBe(true)
 }
 
+interface SavedApplication {
+  status: string
+  coverLetter: string | null
+  resume: string
+  answers: { text: string; answer: boolean }[]
+}
+
+async function applicationsTo(client: Client, { id }: CreatedOffer): Promise<SavedApplication[]> {
+  const { rows } = await client.query<SavedApplication>(
+    `SELECT a.status, a.cover_letter AS "coverLetter", f.original_name AS resume,
+       (SELECT coalesce(json_agg(json_build_object('text', w.question_text, 'answer', w.answer)
+                                 ORDER BY q.position), '[]')
+        FROM application_answers w JOIN job_questions q ON q.id = w.question_id
+        WHERE w.application_id = a.id) AS answers
+     FROM applications a
+     JOIN resumes r ON r.id = a.resume_id
+     JOIN files f ON f.id = r.file_id
+     WHERE a.job_offer_id = $1`,
+    [id],
+  )
+  return rows
+}
+
 interface OwnData {
   // In the order given: the first one is the newest, and so the one on top.
   createOffers: (offers: OfferInput[], image?: ImageShape) => Promise<CreatedOffer[]>
   signUp: (options?: SignUpOptions) => Promise<void>
   pause: (offer: CreatedOffer) => Promise<void>
+  applicationsTo: (offer: CreatedOffer) => Promise<SavedApplication[]>
 }
 
 export const test = base.extend<{ own: OwnData }>({
@@ -243,6 +299,7 @@ export const test = base.extend<{ own: OwnData }>({
           pause: async ({ id }) => {
             await client.query("UPDATE job_offers SET status = 'PAUSED' WHERE id = $1", [id])
           },
+          applicationsTo: (offer) => applicationsTo(client, offer),
         })
         await removeOwnData(client)
       } finally {

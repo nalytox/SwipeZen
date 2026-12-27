@@ -57,13 +57,16 @@ async function decide(direction: SwipeDirection, event: MouseEvent) {
   // The person may go somewhere else, or to another offer, while waiting.
   const isStillHere = () => !hasLeft && props.id === current.id
   let kind: SwipeFailure['kind'] | null = null
+  let opensWizard = direction === 'RIGHT'
   sending.set(current.id, direction)
   try {
     await swipeOffer(current.id, direction)
   } catch (cause) {
     const failure = swipeFailure(cause, current.title)
     kind = failure.kind
-    toast.show(failure.notice, kind === 'decided' ? 'info' : 'error')
+    // Already decided does not stop them from applying: the application replaces that decision.
+    opensWizard &&= kind === 'decided'
+    if (!opensWizard) toast.show(failure.notice, kind === 'decided' ? 'info' : 'error')
   }
   sending.delete(current.id)
   if (kind === 'unsaved') {
@@ -85,7 +88,7 @@ async function decide(direction: SwipeDirection, event: MouseEvent) {
   }
   // Replaced, so that going back does not open an offer that is already decided.
   await router.replace(
-    !kind && direction === 'RIGHT'
+    opensWizard
       ? { name: 'candidate.apply', params: { id: current.id }, query: route.query }
       : { name: 'candidate.home', query: route.query },
   )
