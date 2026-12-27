@@ -2,6 +2,7 @@
 import type { PendingOffer } from '@swipzen/shared/candidate'
 import type { JobOfferCard } from '@swipzen/shared/common'
 import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { discardPending, getPending } from '../../../api/candidate/feed'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -15,10 +16,9 @@ import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { describePlace } from '../format'
 import { isNotFound } from '../profile/profileItems'
-import { useComingSoon } from '../useComingSoon'
 
 const toast = useToast()
-const comingSoon = useComingSoon()
+const router = useRouter()
 
 const root = useTemplateRef<HTMLElement>('root')
 // null until the API answers.
@@ -135,11 +135,10 @@ void load()
             >
               Descartar
             </AppButton>
-            <!-- Until A3.1 the wizard only knows sample offers. -->
             <AppButton
               :disabled="discarding.has(offer.id)"
               :aria-label="`Postular a ${offer.title}`"
-              @click="comingSoon"
+              @click="router.push({ name: 'candidate.apply', params: { id: offer.id } })"
             >
               Postular
             </AppButton>

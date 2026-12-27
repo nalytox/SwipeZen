@@ -2,11 +2,11 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-26, al abrir el PR de A2.4.
+**Última actualización:** 2026-12-27, al abrir el PR de A3.1.
 
 ## Etapa actual
 
-Etapa 2. A2.1, A2.2 y A2.3 están fusionadas y A2.4 está en revisión. Con ella el carril A termina la etapa y sigue con A3.1, el asistente de postulación.
+Etapa 3. La Etapa 2 está fusionada y A3.1 está en revisión. Siguen A3.2 y A3.3, que dependen de A3.1.
 
 ## Tarjetas
 
@@ -18,8 +18,10 @@ Etapa 2. A2.1, A2.2 y A2.3 están fusionadas y A2.4 está en revisión. Con ella
 | A2.1 | Fusionada | feat/a2.1-perfil-candidato | #13 |
 | A2.2 | Fusionada (API #16, pantallas #19) | feat/a2.2-pantallas | #19 |
 | A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
-| A2.4 | En revisión (PR abierto) | feat/a2.4-por-completar | #23 |
-| A3.1 | Lista cuando se fusione A2.4 | | |
+| A2.4 | Fusionada | feat/a2.4-por-completar | #23 |
+| A3.1 | En revisión (PR abierto) | feat/a3.1-asistente | #24 |
+| A3.2 | Lista cuando se fusione A3.1 | | |
+| A3.3 | Lista cuando se fusione A3.1 | | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -29,6 +31,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 ## Solicitudes al carril B
 
+- B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
   - En escritorio, `ToastHost` tapa el menú y bloquea sus clics mientras dura el aviso.
   - Con letra al 200 %, el texto de `AppTextarea` se encima con su ayuda, y los botones de la tarjeta quedan bajo el menú o cortados.
@@ -47,10 +50,13 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 - **Subida de CV al salir de Perfil (A2.2):** si se sale mientras sube y se vuelve antes de que termine, el CV nuevo no aparece hasta recargar. El archivo sí queda guardado. Resolverlo exige que `useUpload` siga la subida fuera de la pantalla.
 - **Descarga del CV en Android (A2.2):** usa un enlace `blob:` con `download`, que puede no funcionar en el WebView de Capacitor. Hay que probarla en un teléfono.
 
+- **PDF de los E2E (A2.2 y A3.1):** los CV que suben los E2E quedan en la carpeta local de archivos aunque se borren sus filas. Es solo en desarrollo y se puede vaciar a mano.
+
 ## Notas
 
 - Explorar (A2.3): los endpoints están en `docs/api/feed.md`. El feed filtra por modalidad (una o varias), área, sueldo desde con su moneda, con sueldo publicado y fecha de publicación. Felipe pidió adelantar los tres últimos, que la propuesta dejaba para la Etapa 5. La web manda solo los filtros en uso y repite el parámetro para varias modalidades (`modality=HYBRID&modality=REMOTE`). En la web, los filtros viven en la URL de `/candidato`. Los E2E insertan sus ofertas con `e2e/pages/candidate/offers.ts`, solo en localhost, y las borran al terminar. La imagen de la empresa se arma en `OfferCard.vue`, alrededor de `CardFace`: la vista previa de B2.1 puede usar esa misma tarjeta. En pantallas de menos de 640 px de alto no se muestra.
-- Por completar (A2.4): `GET /feed/pending` trae las ofertas con interés y sin ninguna postulación, tampoco retirada. "Postular" avisa que viene pronto: A3.1 tiene que enlazarlo al asistente, junto con "Me interesa" del detalle.
+- Por completar (A2.4): `GET /feed/pending` trae las ofertas con interés y sin ninguna postulación, tampoco retirada. "Postular" abre el asistente.
+- Asistente (A3.1): `POST /applications` está en `docs/api/applications-candidate.md`. El borrador vive en `applyDraft.ts`, por cuenta y por oferta, en `sessionStorage`. Al enviar muestra "Postulación enviada" y no lleva a Postulaciones: A3.2 tiene que agregar ese enlace cuando la pantalla use datos reales. En los E2E, `own.signUp({ isReady: true })` crea una cuenta con perfil y CV.
 - Perfil del candidato (A2.1): los endpoints están en `docs/api/candidates.md`. `CandidateProfile` es `CandidateForEmployer` más `phone` y `comunaCode`, que la empresa no recibe, y el email de la cuenta viene de `auth.user`. Las fotos y los CV exigen la sesión, así que la web los pide con `fetchFile` (`api/candidate/files.ts`), no con un `<img>` ni un enlace directo.
 - La web arranca con `npm run dev -w @swipzen/web`. La demo del mazo está en `/demo/explorar`, solo en desarrollo.
 - `SwipeDeck` es común: el carril B lo puede usar para el mazo de postulantes cambiando `acceptLabel` y `rejectLabel` ("Aceptar" y "Rechazar").

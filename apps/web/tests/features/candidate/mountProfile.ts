@@ -53,7 +53,7 @@ export const PROFILE: CandidateProfile = {
 export const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
 export const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 
-export async function mountProfile() {
+export async function mountProfile(path = '/candidato/perfil') {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().user = {
@@ -62,7 +62,7 @@ export async function mountProfile() {
     role: 'CANDIDATE',
   }
   const router = createRouter({ history: createMemoryHistory(), routes })
-  await router.push('/candidato/perfil')
+  await router.push(path)
   const wrapper = mount(RouterView, {
     attachTo: document.body,
     global: { plugins: [router, pinia] },

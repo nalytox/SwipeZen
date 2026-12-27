@@ -235,7 +235,7 @@ test('sin resultados, «Quitar filtros» recupera todas las ofertas', async ({ p
   await expectTopCard(page, items[0]!.title)
 })
 
-test('el detalle muestra todo y decidir ahí vuelve a Explorar sin esa oferta', async ({
+test('el detalle muestra todo, y decidir ahí abre el asistente o vuelve a Explorar', async ({
   page,
   isMobile,
   own,
@@ -249,7 +249,7 @@ test('el detalle muestra todo y decidir ahí vuelve a Explorar sin esa oferta', 
     { title: 'Barnizador' },
     { title: 'Tapicera' },
   ])
-  await own.signUp()
+  await own.signUp({ isReady: true })
   await page.goto(OWN_DECK)
   await expectTopCard(page, first!.title)
   await openDetail(page, first!, isMobile)
@@ -275,10 +275,10 @@ test('el detalle muestra todo y decidir ahí vuelve a Explorar sin esa oferta', 
   await expectNoHorizontalOverflow(page)
 
   await decideAndSave(page, () => decision(page, 'Me interesa').click())
-  await expect(page.getByText(`«${first!.title}» quedó en Por completar.`)).toBeVisible()
-  await expect(page).toHaveURL(OWN_DECK)
-  await expectTopCard(page, second!.title)
+  await expect(page).toHaveURL(`/candidato/ofertas/${first!.id}/postular?${OWN_FILTERS}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dos preguntas')
 
+  // Not to the detail, which is already decided.
   await page.goBack()
   await expect(page).toHaveURL(OWN_DECK)
   await expectTopCard(page, second!.title)
