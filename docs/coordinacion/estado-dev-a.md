@@ -20,7 +20,7 @@ Etapa 3. La Etapa 2 está fusionada y las tres tarjetas de la Etapa 3 están en 
 | A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
 | A2.4 | Fusionada | feat/a2.4-por-completar | #23 |
 | A3.1 | En revisión (PR abierto) | feat/a3.1-asistente | #24 |
-| A3.2 | En revisión (PR abierto) | feat/a3.2-postulaciones | |
+| A3.2 | En revisión (PR abierto) | feat/a3.2-postulaciones | #28 |
 | A3.3 | En revisión (PR abierto) | feat/a3.3-archivos-empresa | #27 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
