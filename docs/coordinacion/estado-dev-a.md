@@ -6,7 +6,7 @@ Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archi
 
 ## Etapa actual
 
-Etapa 3. La Etapa 2 está fusionada y las tres tarjetas de la Etapa 3 están en revisión. A3.2 va encima de A3.1; A3.3 sale de `main`. Después sigue A4.1, que depende de B4.3.
+Etapa 3. La Etapa 2 y A3.1 están fusionadas; A3.2 y A3.3 están en revisión. Después sigue A4.1, que depende de B4.3.
 
 ## Tarjetas
 
@@ -19,7 +19,7 @@ Etapa 3. La Etapa 2 está fusionada y las tres tarjetas de la Etapa 3 están en 
 | A2.2 | Fusionada (API #16, pantallas #19) | feat/a2.2-pantallas | #19 |
 | A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
 | A2.4 | Fusionada | feat/a2.4-por-completar | #23 |
-| A3.1 | En revisión (PR abierto) | feat/a3.1-asistente | #24 |
+| A3.1 | Fusionada | feat/a3.1-asistente | #24 |
 | A3.2 | En revisión (PR abierto) | feat/a3.2-postulaciones | #28 |
 | A3.3 | En revisión (PR abierto) | feat/a3.3-archivos-empresa | #27 |
 
