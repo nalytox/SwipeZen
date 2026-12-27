@@ -1,0 +1,690 @@
+import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
+import type { ApplicationForCandidate, ErrorCode, JobOfferPublic } from '@swipzen/shared/common'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apply } from '../../../src/api/candidate/applications'
+import { getFeed, getOffer, getPending } from '../../../src/api/candidate/feed'
+import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
+import { ApiRequestError } from '../../../src/api/client'
+import { useToast } from '../../../src/composables/useToast'
+import { useAuthStore } from '../../../src/stores/auth'
+import { deferred } from '../../deferred'
+import {
+  mountExplore,
+  NOT_FOUND,
+  offerCard,
+  OFFLINE,
+  page,
+  publicOffer,
+  stubScreen,
+} from './mountExplore'
+import { PROFILE } from './mountProfile'
+
+vi.mock('../../../src/api/candidate/applications')
+vi.mock('../../../src/api/candidate/feed')
+vi.mock('../../../src/api/candidate/profile')
+
+const TRAVEL = '11111111-aaaa-4aaa-8aaa-111111111111'
+const PORTFOLIO = '22222222-aaaa-4aaa-8aaa-222222222222'
+const SHIFTS = '33333333-aaaa-4aaa-8aaa-333333333333'
+const QUESTIONS = [
+  { id: PORTFOLIO, text: '¿Tienes portafolio?', position: 2, isRequired: false },
+  { id: TRAVEL, text: '¿Puedes viajar?', position: 1, isRequired: true },
+  { id: SHIFTS, text: '¿Puedes hacer turnos?', position: 3, isRequired: true },
+]
+const OFFER = publicOffer(1, { questions: QUESTIONS })
+const pathOf = (offer: JobOfferPublic) => `/candidato/ofertas/${offer.id}/postular`
+const PATH = pathOf(OFFER)
+const RESUME: Resume = {
+  id: '88888888-8888-4888-8888-888888888888',
+  fileId: '99999999-9999-4999-8999-999999999999',
+  originalName: 'cv-rocio.pdf',
+  size: 48213,
+  isCurrent: true,
+  createdAt: '2026-12-20T15:30:00.000Z',
+}
+const APPLICATION: ApplicationForCandidate = {
+  id: '5d19b1f7-12c5-4533-83cf-9508df22dec9',
+  status: 'PENDING',
+  submittedAt: '2026-12-27T12:00:00.000Z',
+  decidedAt: null,
+  jobOffer: offerCard(1),
+}
+const failure = (status: number, code: ErrorCode, message = 'Mensaje de la API.') =>
+  new ApiRequestError(status, code, message)
+
+const { toasts, dismiss } = useToast()
+const messages = () => toasts.value.map(({ message }) => message)
+const focused = () => document.activeElement?.textContent?.trim()
+const STORAGE_KEY = 'swipzen.applyDrafts'
+const draftKeys = () =>
+  Object.keys(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{"drafts":{}}').drafts)
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  sessionStorage.clear()
+  stubScreen()
+  vi.mocked(getOffer).mockResolvedValue(OFFER)
+  vi.mocked(getOwnProfile).mockResolvedValue(PROFILE)
+  vi.mocked(getResumes).mockResolvedValue([
+    {
+      ...RESUME,
+      id: '77777777-7777-4777-8777-777777777777',
+      originalName: 'viejo.pdf',
+      isCurrent: false,
+    },
+    RESUME,
+  ])
+  vi.mocked(getFeed).mockResolvedValue(page([]))
+  vi.mocked(getPending).mockResolvedValue([])
+  vi.mocked(apply).mockResolvedValue(APPLICATION)
+})
+
+enableAutoUnmount(afterEach)
+
+afterEach(() => {
+  for (const { id } of [...toasts.value]) dismiss(id)
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+async function open(path = PATH, options?: Parameters<typeof mountExplore>[1]) {
+  const screen = await mountExplore(path, options)
+  const { main } = screen
+  const submit = async () => {
+    await main.get('form').trigger('submit')
+    await flushPromises()
+  }
+  const answer = async (question: string, value: 'Sí' | 'No') => {
+    const group = main.findAll('fieldset').find((item) => item.get('legend').text() === question)
+    if (!group) throw new Error(`No está la pregunta «${question}»`)
+    const label = group.findAll('label').find((item) => item.text() === value)!
+    await label.get('input').setValue(true)
+  }
+  return {
+    ...screen,
+    submit,
+    answer,
+    checked: () =>
+      main
+        .findAll<HTMLInputElement>('fieldset input')
+        .filter(({ element }) => element.checked)
+        .map(({ element }) => element.closest('label')!.textContent!.trim()),
+    toLastStep: async () => {
+      await answer('¿Puedes viajar?', 'Sí')
+      await answer('¿Puedes hacer turnos?', 'No')
+      for (let step = 1; step < 5; step++) await submit()
+      expect(screen.titles()).toEqual(['Confirma tu postulación'])
+    },
+  }
+}
+
+describe('abrir el asistente', () => {
+  it('avisa que carga y no muestra datos de ejemplo', async () => {
+    const offer = deferred<JobOfferPublic>()
+    vi.mocked(getOffer).mockReturnValueOnce(offer.promise)
+    const { main, titles } = await open()
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu postulación')
+    expect(titles()).toEqual(['Postular'])
+
+    offer.resolve(OFFER)
+    await flushPromises()
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(main.find('[role="status"], [role="note"]').exists()).toBe(false)
+  })
+
+  it('el menú tiene encendida «Explorar»', async () => {
+    const { wrapper } = await open()
+    const lit = wrapper.get('nav').findAll('[aria-current]')
+    expect(lit.map((link) => link.text())).toEqual(['Explorar'])
+  })
+
+  it('una oferta que no está lo dice y vuelve con los filtros', async () => {
+    vi.mocked(getOffer).mockRejectedValue(NOT_FOUND)
+    const { main, link } = await open(`${PATH}?area=Salud`)
+
+    expect(main.text()).toContain('No encontramos esta oferta')
+    expect(link('Volver a explorar')!.attributes('href')).toBe('/candidato?area=Salud')
+  })
+
+  it.each([
+    ['la oferta', getOffer],
+    ['el perfil', getOwnProfile],
+    ['los CV', getResumes],
+  ])('si falla %s deja reintentar y el foco llega al título', async (_name, request) => {
+    vi.mocked(request).mockRejectedValueOnce(OFFLINE)
+    const { main, click, titles } = await open()
+    expect(main.get('[role="alert"]').text()).toContain(OFFLINE.message)
+
+    await click('Reintentar')
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(focused()).toBe('Tres preguntas')
+  })
+
+  it('no le quita el foco a lo que la persona eligió mientras cargaba', async () => {
+    const offer = deferred<JobOfferPublic>()
+    vi.mocked(getOffer).mockReturnValueOnce(offer.promise)
+    const { wrapper } = await open()
+    const link = wrapper.get<HTMLElement>('nav a').element
+    link.focus()
+
+    offer.resolve(OFFER)
+    await flushPromises()
+    expect(document.activeElement).toBe(link)
+  })
+})
+
+describe('lo que falta para postular', () => {
+  const toProfile = `/candidato/perfil?postular=${OFFER.id}`
+
+  it.each<[string, Partial<CandidateProfile>, Resume[], string]>([
+    [
+      'datos',
+      { phone: null, profession: ' ' },
+      [RESUME],
+      'Para postular te falta completar: Teléfono y Profesión.',
+    ],
+    ['el CV', {}, [], 'Para postular solo te falta subir tu CV.'],
+    [
+      'un CV vigente',
+      {},
+      [{ ...RESUME, isCurrent: false }],
+      'Para postular solo te falta subir tu CV.',
+    ],
+    [
+      'las dos cosas',
+      { city: null },
+      [],
+      'Para postular te falta completar: Ciudad. También te falta subir tu CV.',
+    ],
+  ])(
+    'sin %s lo dice antes de las preguntas y lleva a Perfil',
+    async (_n, changes, resumes, text) => {
+      vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, ...changes })
+      vi.mocked(getResumes).mockResolvedValue(resumes)
+      const { main, titles, link } = await open()
+
+      expect(titles()).toEqual(['Antes de postular'])
+      expect(focused()).toBe('Antes de postular')
+      expect(main.text()).toContain(text)
+      expect(main.find('form').exists()).toBe(false)
+      expect(link('Ir a Perfil')!.attributes('href')).toBe(toProfile)
+    },
+  )
+
+  it('una cuenta sin perfil ve todo lo que falta', async () => {
+    vi.mocked(getOwnProfile).mockRejectedValue(NOT_FOUND)
+    vi.mocked(getResumes).mockResolvedValue([])
+    const { main } = await open()
+
+    expect(main.text()).toContain(
+      'Para postular te falta completar: Nombre, Apellido, Teléfono, Ciudad, País y Profesión. También te falta subir tu CV.',
+    )
+  })
+
+  it('al volver de Perfil sigue donde iba y el foco llega al título', async () => {
+    const screen = await open()
+    await screen.toLastStep()
+    vi.mocked(apply).mockRejectedValueOnce(failure(422, 'RESUME_REQUIRED'))
+    vi.mocked(getResumes).mockResolvedValueOnce([])
+    await screen.submit()
+    expect(screen.titles()).toEqual(['Antes de postular'])
+    expect(focused()).toBe('Antes de postular')
+
+    await screen.follow('Ir a Perfil')
+    await vi.waitFor(() => expect(screen.link('Seguir con tu postulación')).toBeDefined())
+    await screen.follow('Seguir con tu postulación')
+    await vi.waitFor(() => expect(screen.titles()).toEqual(['Confirma tu postulación']))
+    expect(focused()).toBe('Confirma tu postulación')
+  })
+
+  it('si la API dice que falta algo y ya no falta, muestra su mensaje y conserva el paso', async () => {
+    const screen = await open()
+    await screen.toLastStep()
+    vi.mocked(apply).mockRejectedValueOnce(failure(422, 'PROFILE_INCOMPLETE'))
+    await screen.submit()
+
+    expect(screen.titles()).toEqual(['Confirma tu postulación'])
+    expect(messages()).toEqual(['Mensaje de la API.'])
+  })
+})
+
+describe('preguntas', () => {
+  it('van por posición, dicen quién las hace y cuáles son opcionales', async () => {
+    const { main, link } = await open()
+
+    expect(main.findAll('legend').map((legend) => legend.text())).toEqual([
+      '¿Puedes viajar?',
+      '¿Tienes portafolio? (opcional)',
+      '¿Puedes hacer turnos?',
+    ])
+    expect(main.get('header').text()).toContain('Las hace Nube Canela Software.')
+    expect(link('Más tarde')!.attributes('href')).toBe('/candidato/por-completar')
+  })
+
+  it('con una sola lo dice en singular', async () => {
+    vi.mocked(getOffer).mockResolvedValue(publicOffer(1, { questions: [QUESTIONS[1]!] }))
+    const { main, titles } = await open()
+
+    expect(titles()).toEqual(['Una pregunta'])
+    expect(main.get('header').text()).toContain('La hace Nube Canela Software.')
+  })
+
+  it('sin preguntas lo dice, deja avanzar y se envía sin respuestas', async () => {
+    vi.mocked(getOffer).mockResolvedValue(publicOffer(1, { questions: [] }))
+    const { main, titles, submit } = await open()
+    expect(titles()).toEqual(['Sin preguntas'])
+    expect(main.text()).toContain('Esta oferta no tiene preguntas')
+    expect(main.get('header').text()).not.toContain('hace')
+
+    for (let step = 1; step < 5; step++) await submit()
+    expect(main.text()).toContain('podrá ver tu perfil y tu CV.')
+    await submit()
+    expect(apply).toHaveBeenCalledExactlyOnceWith({
+      jobOfferId: OFFER.id,
+      answers: [],
+      coverLetter: null,
+    })
+  })
+
+  it('el botón cuenta las obligatorias que faltan y lleva el foco a la primera', async () => {
+    const { main, answer, click, titles, button } = await open()
+    const submit = () => main.get('button[type="submit"]')
+    expect(submit().text()).toBe('Te faltan 2 respuestas')
+    expect(submit().attributes('disabled')).toBeUndefined()
+
+    await answer('¿Puedes viajar?', 'No')
+    expect(submit().text()).toBe('Te falta una respuesta')
+
+    await main.get('form').trigger('submit')
+    await flushPromises()
+    expect(titles()).toEqual(['Tres preguntas'])
+    const missing = main.findAll('fieldset')[2]!
+    expect(missing.element.contains(document.activeElement)).toBe(true)
+    expect(missing.text()).toContain('Responde esta pregunta para continuar.')
+    expect(main.findAll('fieldset')[1]!.text()).not.toContain('Responde esta')
+
+    await answer('¿Puedes hacer turnos?', 'Sí')
+    expect(button('Siguiente')).toBeDefined()
+    expect(main.text()).not.toContain('Responde esta')
+    await click('Siguiente')
+    expect(titles()).toEqual(['Revisa tus respuestas'])
+  })
+})
+
+describe('los cinco pasos', () => {
+  it('cada uno dice cuál es, enfoca su título y muestra lo propio', async () => {
+    const { main, answer, submit, titles, field } = await open()
+    await answer('¿Puedes viajar?', 'Sí')
+    await answer('¿Puedes hacer turnos?', 'No')
+
+    await submit()
+    expect(titles()).toEqual(['Revisa tus respuestas'])
+    expect(focused()).toBe('Revisa tus respuestas')
+    expect(main.get('header').text()).toContain('Paso 2 de 5')
+    expect(main.text()).toContain('¿Puedes viajar?Sí')
+    expect(main.text()).toContain('¿Tienes portafolio?Sin responder')
+    expect(main.text()).toContain('¿Puedes hacer turnos?No')
+
+    await submit()
+    expect(titles()).toEqual(['Carta de interés'])
+    expect(focused()).toBe('Carta de interés')
+    expect(main.get('header').text()).toContain('Paso 3 de 5')
+    const letter = field('Cuenta por qué te interesa esta oferta (opcional)')
+    expect(letter.attributes('maxlength')).toBe('2000')
+    await letter.setValue('Me gusta el equipo.')
+    expect(main.text()).toContain('19 de 2000')
+
+    await submit()
+    expect(titles()).toEqual(['Resumen'])
+    expect(main.get('header').text()).toContain('Paso 4 de 5')
+    for (const text of ['Cargo 1', 'Nube Canela Software', 'Me gusta el equipo.', 'cv-rocio.pdf']) {
+      expect(main.text()).toContain(text)
+    }
+    expect(main.text()).not.toContain('viejo.pdf')
+
+    await submit()
+    expect(titles()).toEqual(['Confirma tu postulación'])
+    expect(focused()).toBe('Confirma tu postulación')
+    expect(main.get('header').text()).toContain('Paso 5 de 5')
+    expect(main.text()).toContain(
+      'Nube Canela Software podrá ver tu perfil, tu CV, tus respuestas y tu carta.',
+    )
+    expect(apply).not.toHaveBeenCalled()
+
+    await submit()
+    expect(apply).toHaveBeenCalledExactlyOnceWith({
+      jobOfferId: OFFER.id,
+      answers: [
+        { questionId: TRAVEL, answer: true },
+        { questionId: SHIFTS, answer: false },
+      ],
+      coverLetter: 'Me gusta el equipo.',
+    })
+  })
+
+  it('«Anterior» conserva las respuestas y la carta', async () => {
+    const { click, checked, submit, answer, titles, field, button } = await open()
+    expect(button('Anterior')).toBeUndefined()
+    await answer('¿Puedes viajar?', 'No')
+    await answer('¿Puedes hacer turnos?', 'No')
+    await submit()
+    await submit()
+    await field('Cuenta por qué te interesa esta oferta (opcional)').setValue('Hola')
+    await click('Anterior')
+    await click('Anterior')
+
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(focused()).toBe('Tres preguntas')
+    expect(checked()).toEqual(['No', 'No'])
+    await submit()
+    await submit()
+    expect(field('Cuenta por qué te interesa esta oferta (opcional)').element.value).toBe('Hola')
+  })
+
+  it('un doble clic avanza un solo paso', async () => {
+    const { main, answer, titles } = await open()
+    await answer('¿Puedes viajar?', 'Sí')
+    await answer('¿Puedes hacer turnos?', 'Sí')
+    const button = main.get('button[type="submit"]').element
+    for (const detail of [1, 2]) {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+      await flushPromises()
+    }
+
+    expect(titles()).toEqual(['Revisa tus respuestas'])
+  })
+})
+
+describe('borrador', () => {
+  it('recargar conserva el paso, las respuestas y la carta', async () => {
+    const first = await open()
+    await first.answer('¿Puedes viajar?', 'Sí')
+    await first.answer('¿Puedes hacer turnos?', 'No')
+    await first.submit()
+    await first.submit()
+    await first.field('Cuenta por qué te interesa esta oferta (opcional)').setValue('Hola')
+    first.wrapper.unmount()
+
+    const second = await open()
+    expect(second.titles()).toEqual(['Carta de interés'])
+    expect(second.field('Cuenta por qué te interesa esta oferta (opcional)').element.value).toBe(
+      'Hola',
+    )
+    await second.click('Anterior')
+    await second.click('Anterior')
+    expect(second.checked()).toEqual(['Sí', 'No'])
+  })
+
+  it('cada oferta tiene el suyo, también al cambiar solo la dirección', async () => {
+    const other = publicOffer(2, { questions: QUESTIONS })
+    vi.mocked(getOffer).mockImplementation(async (id) => (id === other.id ? other : OFFER))
+    const { answer, checked, router } = await open()
+    await answer('¿Puedes viajar?', 'Sí')
+
+    await router.push(pathOf(other))
+    await flushPromises()
+    expect(checked()).toEqual([])
+
+    await router.push(PATH)
+    await flushPromises()
+    expect(checked()).toEqual(['Sí'])
+  })
+
+  it('otra cuenta empieza desde cero', async () => {
+    const first = await open()
+    await first.answer('¿Puedes viajar?', 'Sí')
+    first.wrapper.unmount()
+
+    const { checked } = await open(PATH, { userId: '00000000-0000-4000-8000-0000000000aa' })
+    expect(checked()).toEqual([])
+  })
+
+  it('un paso guardado no se salta una obligatoria, y lo que ya no se pregunta no se envía', async () => {
+    const first = await open()
+    await first.toLastStep()
+    first.wrapper.unmount()
+    vi.mocked(getOffer).mockResolvedValue(
+      publicOffer(1, {
+        questions: [
+          QUESTIONS[1]!,
+          {
+            id: '44444444-aaaa-4aaa-8aaa-444444444444',
+            text: '¿Conduces?',
+            position: 2,
+            isRequired: true,
+          },
+        ],
+      }),
+    )
+
+    const { titles, checked, answer, submit } = await open()
+    expect(titles()).toEqual(['Dos preguntas'])
+    expect(checked()).toEqual(['Sí'])
+    await answer('¿Conduces?', 'No')
+    for (let step = 1; step <= 5; step++) await submit()
+    expect(vi.mocked(apply).mock.calls[0]![0].answers).toEqual([
+      { questionId: TRAVEL, answer: true },
+      { questionId: '44444444-aaaa-4aaa-8aaa-444444444444', answer: false },
+    ])
+  })
+
+  it.each([
+    ['no es JSON', () => '{'],
+    ['tiene otra forma', () => '{"userId":3}'],
+    ['trae un paso que no existe', (saved: string) => saved.replace('"step":4', '"step":9')],
+    [
+      'trae una respuesta que no es Sí o No',
+      (saved: string) => saved.replace(':true', ':"quizás"'),
+    ],
+  ])('si lo guardado %s empieza desde cero', async (_name, damage) => {
+    const first = await open()
+    await first.toLastStep()
+    first.wrapper.unmount()
+    const saved = sessionStorage.getItem(STORAGE_KEY)!
+    expect(damage(saved)).not.toBe(saved)
+    sessionStorage.setItem(STORAGE_KEY, damage(saved))
+
+    const { titles, checked, toLastStep, submit } = await open()
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(checked()).toEqual([])
+    await toLastStep()
+    await submit()
+    expect(titles()).toEqual(['Postulación enviada'])
+  })
+
+  it.each(['lleno', 'bloqueado'])('con sessionStorage %s funciona igual', async (state) => {
+    const refuse = () => {
+      throw new DOMException('No.', state === 'lleno' ? 'QuotaExceededError' : 'SecurityError')
+    }
+    const storage =
+      state === 'lleno'
+        ? vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse)
+        : vi.spyOn(globalThis, 'sessionStorage', 'get').mockImplementation(refuse)
+
+    const { toLastStep, submit, titles, router } = await open()
+    await toLastStep()
+    expect(storage).toHaveBeenCalled()
+    // Without leaving the app it is still there.
+    await router.push('/candidato/matches')
+    await flushPromises()
+    await router.push(PATH)
+    await flushPromises()
+    expect(titles()).toEqual(['Confirma tu postulación'])
+    await submit()
+    expect(titles()).toEqual(['Postulación enviada'])
+  })
+})
+
+describe('enviar', () => {
+  it('espera la respuesta, se envía una sola vez y termina con un enlace a Explorar', async () => {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const { main, toLastStep, button, titles, link } = await open()
+    await toLastStep()
+    const form = main.get('form')
+    // Both in the same tick, before the button is shown as disabled.
+    void form.trigger('submit')
+    void form.trigger('submit')
+    await flushPromises()
+    await form.trigger('submit')
+
+    expect(apply).toHaveBeenCalledOnce()
+    expect(button('Confirmar postulación')).toBeUndefined()
+    const sending = main.get('button[type="submit"]')
+    expect(sending.attributes('aria-busy')).toBe('true')
+    expect(button('Anterior')!.attributes('disabled')).toBeDefined()
+    expect(draftKeys()).toEqual([OFFER.id])
+
+    answer.resolve(APPLICATION)
+    await flushPromises()
+    expect(titles()).toEqual(['Postulación enviada'])
+    expect(focused()).toBe('Postulación enviada')
+    expect(main.text()).toContain('Cargo 1')
+    expect(link('Ir a Explorar')!.attributes('href')).toBe('/candidato')
+    expect(main.find('a[href="/candidato/postulaciones"]').exists()).toBe(false)
+    expect(draftKeys()).toEqual([])
+  })
+
+  it.each([
+    ['ya enviada', 409, 'APPLICATION_DUPLICATE', 'Ya postulaste', 'ya está enviada'],
+    ['pausada', 409, 'JOB_NOT_OPEN', 'Ya no está disponible', 'ya no está abierta'],
+    ['borrada', 404, 'NOT_FOUND', 'Ya no está disponible', 'ya no está abierta'],
+  ] as const)('%s: lo dice y borra el borrador', async (_name, status, code, title, text) => {
+    vi.mocked(apply).mockRejectedValueOnce(failure(status, code))
+    const { main, toLastStep, submit, titles, link } = await open()
+    await toLastStep()
+    await submit()
+
+    expect(titles()).toEqual([title])
+    expect(focused()).toBe(title)
+    expect(main.text()).toContain(text)
+    expect(main.find('form').exists()).toBe(false)
+    expect(link('Ir a Explorar')).toBeDefined()
+    expect(draftKeys()).toEqual([])
+  })
+
+  it('si la empresa cambió las preguntas las recarga, avisa y conserva lo que sirve', async () => {
+    const { main, toLastStep, submit, titles, checked, answer, field, click } = await open()
+    await toLastStep()
+    await click('Anterior')
+    await click('Anterior')
+    await field('Cuenta por qué te interesa esta oferta (opcional)').setValue('Hola')
+    await submit()
+    await submit()
+    vi.mocked(apply).mockRejectedValueOnce(failure(400, 'VALIDATION_ERROR'))
+    vi.mocked(getOffer).mockResolvedValue(
+      publicOffer(1, {
+        questions: [
+          QUESTIONS[1]!,
+          {
+            id: '44444444-aaaa-4aaa-8aaa-444444444444',
+            text: '¿Conduces?',
+            position: 2,
+            isRequired: false,
+          },
+        ],
+      }),
+    )
+    await submit()
+
+    expect(titles()).toEqual(['Dos preguntas'])
+    expect(focused()).toBe('Dos preguntas')
+    expect(main.get('[role="alert"]').text()).toBe(
+      'La empresa cambió las preguntas. Revisa tus respuestas.',
+    )
+    expect(checked()).toEqual(['Sí'])
+
+    await answer('¿Conduces? (opcional)', 'Sí')
+    await submit()
+    expect(main.find('[role="alert"]').exists()).toBe(false)
+    for (let step = 2; step <= 5; step++) await submit()
+    expect(vi.mocked(apply).mock.calls[1]![0]).toMatchObject({
+      answers: [{ answer: true }, { answer: true }],
+      coverLetter: 'Hola',
+    })
+    expect(titles()).toEqual(['Postulación enviada'])
+  })
+
+  it.each([
+    ['sin conexión', OFFLINE],
+    ['con un error del servidor', failure(500, 'INTERNAL')],
+  ])('%s queda en el paso, avisa y deja reintentar desde el mismo botón', async (_name, error) => {
+    vi.mocked(apply).mockRejectedValueOnce(error)
+    const { main, toLastStep, click, titles, button } = await open()
+    await toLastStep()
+    await click('Confirmar postulación')
+
+    expect(titles()).toEqual(['Confirma tu postulación'])
+    expect(main.get('[role="alert"]').text()).toBe(
+      `No pudimos enviar tu postulación. ${error.message}`,
+    )
+    expect(document.activeElement).toBe(button('Confirmar postulación')!.element)
+    expect(draftKeys()).toEqual([OFFER.id])
+
+    await click('Confirmar postulación')
+    expect(titles()).toEqual(['Postulación enviada'])
+  })
+})
+
+describe('irse mientras se envía', () => {
+  const OTHER = publicOffer(2, { questions: QUESTIONS })
+
+  async function leaveWhileSending() {
+    vi.mocked(getOffer).mockImplementation(async (id) => (id === OTHER.id ? OTHER : OFFER))
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const screen = await open()
+    await screen.toLastStep()
+    await screen.submit()
+    await screen.router.push(pathOf(OTHER))
+    await flushPromises()
+    await screen.answer('¿Puedes viajar?', 'No')
+    return { ...screen, response: answer }
+  }
+
+  it('si se envía avisa, y no la mueve ni toca el borrador de la otra oferta', async () => {
+    const { response, router, titles, checked } = await leaveWhileSending()
+    response.resolve(APPLICATION)
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe(pathOf(OTHER))
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(checked()).toEqual(['No'])
+    expect(draftKeys()).toEqual([OTHER.id])
+    expect(messages()).toEqual(['Enviamos tu postulación a «Cargo 1».'])
+  })
+
+  it.each<[ErrorCode, string, string[]]>([
+    ['APPLICATION_DUPLICATE', 'Tu postulación a «Cargo 1» ya estaba enviada.', [OTHER.id]],
+    ['JOB_NOT_OPEN', '«Cargo 1» ya no está disponible.', [OTHER.id]],
+    ['VALIDATION_ERROR', 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id, OTHER.id]],
+    ['PROFILE_INCOMPLETE', 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id, OTHER.id]],
+    ['INTERNAL', 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id, OTHER.id]],
+  ])('si falla con %s solo avisa', async (code, notice, drafts) => {
+    const { response, titles, main } = await leaveWhileSending()
+    const calls = vi.mocked(getOffer).mock.calls.length
+    response.reject(failure(400, code))
+    await flushPromises()
+
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(main.find('[role="alert"]').exists()).toBe(false)
+    expect(getOffer).toHaveBeenCalledTimes(calls)
+    expect(messages()).toEqual([notice])
+    expect(draftKeys().sort()).toEqual(drafts.sort())
+  })
+
+  it('con otra cuenta adentro no le cuenta nada', async () => {
+    const { response, router } = await leaveWhileSending()
+    await router.push('/candidato/matches')
+    useAuthStore().user = {
+      id: '00000000-0000-4000-8000-0000000000aa',
+      email: 'otra@example.com',
+      role: 'CANDIDATE',
+    }
+    response.resolve(APPLICATION)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
+  })
+})

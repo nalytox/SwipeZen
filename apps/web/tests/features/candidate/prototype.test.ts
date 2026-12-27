@@ -7,15 +7,9 @@ import {
 import { afterEach, describe, expect, it } from 'vitest'
 import { RouterView } from 'vue-router'
 import { useToast } from '../../../src/composables/useToast'
-import {
-  SAMPLE_APPLICATIONS,
-  SAMPLE_MATCHES,
-  SAMPLE_OFFERS,
-} from '../../../src/features/candidate/sample'
+import { SAMPLE_APPLICATIONS, SAMPLE_MATCHES } from '../../../src/features/candidate/sample'
 import { mountView } from '../auth/mountView'
-
-const OFFER = SAMPLE_OFFERS[0]!
-const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000'
+import { SAMPLE_OFFERS } from './sampleOffers'
 
 const open = (path: string) => mountView(RouterView, path)
 
@@ -59,7 +53,6 @@ describe('datos de ejemplo', () => {
 
 describe('pantallas del candidato', () => {
   it.each([
-    [`/candidato/ofertas/${OFFER.id}/postular`, 'candidate.apply', 'Postular'],
     ['/candidato/postulaciones', 'candidate.applications', 'Postulaciones'],
     ['/candidato/matches', 'candidate.matches', 'Matches'],
   ])('%s muestra su título y el aviso de datos de ejemplo', async (path, name, title) => {
@@ -79,24 +72,6 @@ describe('pantallas del candidato', () => {
         .findAll('a')
         .map((link) => link.text()),
     ).toEqual(['Explorar', 'Por completar', 'Postulaciones', 'Matches', 'Perfil'])
-  })
-
-  it('al postular el menú tiene encendida "Explorar"', async () => {
-    const { wrapper } = await open(`/candidato/ofertas/${OFFER.id}/postular`)
-
-    const lit = wrapper.get('nav').findAll('[aria-current]')
-    expect(lit.map((link) => [link.text(), link.attributes('aria-current')])).toEqual([
-      ['Explorar', 'true'],
-    ])
-  })
-
-  it('postular a una oferta desconocida ofrece volver a explorar', async () => {
-    const { wrapper } = await open(`/candidato/ofertas/${UNKNOWN_ID}/postular`)
-
-    expect(wrapper.text()).toContain('No encontramos esta oferta')
-    const back = wrapper.get('main').get('a')
-    expect(back.text()).toBe('Volver a explorar')
-    expect(back.attributes('href')).toBe('/candidato')
   })
 })
 

@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
+import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import {
@@ -14,6 +15,7 @@ import {
   publicOffer,
   stubScreen,
 } from './mountExplore'
+import { PROFILE } from './mountProfile'
 
 vi.mock('../../../src/api/candidate/feed')
 vi.mock('../../../src/api/candidate/profile')
@@ -30,6 +32,8 @@ beforeEach(() => {
   vi.mocked(getOffer).mockResolvedValue(OFFER)
   vi.mocked(getFeed).mockResolvedValue(page([]))
   vi.mocked(swipeOffer).mockResolvedValue(undefined)
+  vi.mocked(getOwnProfile).mockResolvedValue(PROFILE)
+  vi.mocked(getResumes).mockResolvedValue([])
 })
 
 enableAutoUnmount(afterEach)
@@ -135,7 +139,7 @@ describe('detalle de la oferta', () => {
 })
 
 describe('decidir en el detalle', () => {
-  it('espera la respuesta, no se envía dos veces y vuelve con los filtros', async () => {
+  it('espera la respuesta, no se envía dos veces y abre el asistente con los filtros', async () => {
     const answer = deferred<void>()
     vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
 
@@ -155,16 +159,37 @@ describe('decidir en el detalle', () => {
 
     answer.resolve()
     await flushPromises()
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/candidato?area=Salud'))
-    expect(messages()).toEqual(['«Cargo 1» quedó en Por completar.'])
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.fullPath).toBe(`${PATH}/postular?area=Salud`),
+    )
+    expect(messages()).toEqual([])
   })
 
-  it('«Descartar» vuelve sin aviso', async () => {
+  it('volver atrás desde el asistente no abre la oferta ya decidida', async () => {
+    const { click, router, go } = await mountExplore(PATH, { before: '/candidato' })
+    await click('Me interesa')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.apply'))
+    await go(-1)
+
+    expect(router.currentRoute.value.name).toBe('candidate.home')
+  })
+
+  it('sin perfil, «Me interesa» lleva a completarlo para seguir con la postulación', async () => {
+    vi.mocked(swipeOffer).mockRejectedValueOnce(PROFILE_INCOMPLETE)
     const { click, router } = await mountExplore(PATH)
+    await click('Me interesa')
+
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.fullPath).toBe(`/candidato/perfil?postular=${OFFER.id}`),
+    )
+  })
+
+  it('«Descartar» vuelve con los filtros y sin aviso', async () => {
+    const { click, router } = await mountExplore(`${PATH}?area=Salud`)
     await click('Descartar')
 
     expect(swipeOffer).toHaveBeenCalledExactlyOnceWith(OFFER.id, 'LEFT')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/candidato'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/candidato?area=Salud'))
     expect(messages()).toEqual([])
   })
 
@@ -198,7 +223,7 @@ describe('decidir en el detalle', () => {
     expect(document.activeElement).toBe(button('Me interesa')!.element)
 
     await click('Me interesa')
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.home'))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.apply'))
   })
 
   it('la decisión de una oferta no pasa a la siguiente', async () => {
@@ -234,5 +259,6 @@ describe('decidir en el detalle', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.name).toBe('candidate.matches')
+    expect(messages()).toEqual(['«Cargo 1» quedó en Por completar.'])
   })
 })

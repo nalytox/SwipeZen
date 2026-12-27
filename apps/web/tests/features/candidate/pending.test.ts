@@ -8,6 +8,7 @@ import { deferred } from '../../deferred'
 import { mountExplore, NOT_FOUND, offerCard, OFFLINE } from './mountExplore'
 
 vi.mock('../../../src/api/candidate/feed')
+vi.mock('../../../src/api/candidate/profile')
 
 const pending = (number: number, isOpen = true): PendingOffer => ({
   offer: offerCard(number),
@@ -52,7 +53,7 @@ describe('por completar', () => {
   })
 
   it('una abierta muestra la empresa y el lugar, y se puede postular o descartar', async () => {
-    const { main, click } = await open()
+    const { main, click, router } = await open()
     const card = main.findAll('article')[0]!
 
     expect(card.text()).toContain('Nube Canela Software')
@@ -60,7 +61,10 @@ describe('por completar', () => {
     expect(card.findAll('button').map((item) => item.text())).toEqual(['Descartar', 'Postular'])
 
     await click('Postular a Cargo 1')
-    expect(messages()).toEqual(['Disponible pronto'])
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.path).toBe(`/candidato/ofertas/${idOf(1)}/postular`),
+    )
+    expect(messages()).toEqual([])
   })
 
   it('una que ya no está disponible lo dice y solo se puede quitar', async () => {

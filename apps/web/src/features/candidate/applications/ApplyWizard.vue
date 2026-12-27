@@ -1,40 +1,58 @@
 <script setup lang="ts">
+import { COVER_LETTER_MAX } from '@swipzen/shared/candidate'
 import type { JobOfferPublic } from '@swipzen/shared/common'
-import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { apply } from '../../../api/candidate/applications'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppCard from '../../../components/ui/AppCard.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
 import ChoiceGroup from '../../../components/ui/ChoiceGroup.vue'
+import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
-import { SAMPLE_PROFILE } from '../sample'
-import { useComingSoon } from '../useComingSoon'
+import { useToast } from '../../../composables/useToast'
+import FormAlert from '../../auth/FormAlert.vue'
+import { apiErrorMessage } from '../../auth/formErrors'
+import { LAST_STEP, useApplyDraftStore } from './applyDraft'
+import { applyFailure, type ApplyFailure } from './applyFailure'
 
-const props = defineProps<{ offer: JobOfferPublic }>()
+const props = defineProps<{
+  offer: JobOfferPublic
+  resumeName: string
+  questionsChanged: boolean
+}>()
+const emit = defineEmits<{
+  sent: []
+  // The failures that this screen cannot solve. The message is the one of the API.
+  failed: [failure: Exclude<ApplyFailure, 'unsent'>, message: string]
+}>()
 
 const STEPS = [
-  { id: 'questions', title: 'Preguntas' },
+  { id: 'questions' },
   { id: 'review', title: 'Revisa tus respuestas' },
   { id: 'letter', title: 'Carta de interés' },
   { id: 'summary', title: 'Resumen' },
   { id: 'confirm', title: 'Confirma tu postulación' },
 ] as const
-const LETTER_MAX = 2000
+// Up to the limit of D-011.
+const NUMBERS = 'Dos Tres Cuatro Cinco Seis Siete Ocho Nueve Diez'.split(' ')
 const ANSWERS: { value: 'no' | 'yes'; label: string }[] = [
   { value: 'no', label: 'No' },
   { value: 'yes', label: 'Sí' },
 ]
+const listFormat = new Intl.ListFormat('es')
 
-const comingSoon = useComingSoon()
-const form = useTemplateRef<HTMLFormElement>('form')
-const heading = useTemplateRef<HTMLElement>('heading')
+const toast = useToast()
+const root = useTemplateRef<HTMLElement>('root')
 
-const stepIndex = shallowRef(0)
-const answers = ref<Record<string, boolean>>({})
-const coverLetter = shallowRef('')
+const draft = useApplyDraftStore().open(props.offer.id)
+
+const answers = ref<Record<string, boolean>>({ ...draft.initial?.answers })
+const coverLetter = shallowRef(draft.initial?.coverLetter ?? '')
 const showMissing = shallowRef(false)
-
-const step = computed(() => STEPS[stepIndex.value]!)
-const isLastStep = computed(() => stepIndex.value === STEPS.length - 1)
+const showChanged = shallowRef(props.questionsChanged)
+const sending = shallowRef(false)
+const sendError = shallowRef<string | null>(null)
+let hasLeft = false
 
 const questions = computed(() =>
   props.offer.questions
@@ -43,18 +61,74 @@ const questions = computed(() =>
       const answer = answers.value[question.id]
       return {
         ...question,
+        answer,
         choice: answer === undefined ? null : answer ? ('yes' as const) : ('no' as const),
         answerText: answer === undefined ? 'Sin responder' : answer ? 'Sí' : 'No',
         isMissing: question.isRequired && answer === undefined,
       }
     }),
 )
+const missingCount = computed(() => questions.value.filter(({ isMissing }) => isMissing).length)
+
+// The company may have added a required question since the draft was saved.
+const stepIndex = shallowRef(missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0))
+const step = computed(() => STEPS[stepIndex.value]!)
+const isLastStep = computed(() => stepIndex.value === LAST_STEP)
+
+const header = computed(() => {
+  if (step.value.id !== 'questions') {
+    return {
+      title: step.value.title,
+      description: `Paso ${stepIndex.value + 1} de ${STEPS.length}`,
+    }
+  }
+  const count = questions.value.length
+  if (count === 0) return { title: 'Sin preguntas' }
+  const { companyName } = props.offer
+  if (count === 1) return { title: 'Una pregunta', description: `La hace ${companyName}.` }
+  return {
+    title: `${NUMBERS[count - 2] ?? count} preguntas`,
+    description: `Las hace ${companyName}.`,
+  }
+})
+
+const submitLabel = computed(() => {
+  if (isLastStep.value) return 'Confirmar postulación'
+  if (missingCount.value === 0) return 'Siguiente'
+  return missingCount.value === 1
+    ? 'Te falta una respuesta'
+    : `Te faltan ${missingCount.value} respuestas`
+})
+
+const shared = computed(() =>
+  listFormat.format([
+    'tu perfil',
+    'tu CV',
+    ...(questions.value.some(({ answer }) => answer !== undefined) ? ['tus respuestas'] : []),
+    ...(coverLetter.value.trim() ? ['tu carta'] : []),
+  ]),
+)
+
+function save() {
+  draft.save({
+    step: stepIndex.value,
+    answers: { ...answers.value },
+    coverLetter: coverLetter.value,
+  })
+}
+watch([stepIndex, answers, coverLetter], save, { deep: true })
+
+async function focus(selector: string) {
+  await nextTick()
+  root.value?.querySelector<HTMLElement>(selector)?.focus()
+}
 
 async function goTo(index: number) {
   stepIndex.value = index
-  await nextTick()
+  showChanged.value = false
+  sendError.value = null
   // Focus on the title makes a screen reader announce the new step.
-  heading.value?.focus()
+  await focus('h1')
 }
 
 // The button stays in place between steps, so a double click would also confirm the next one.
@@ -63,120 +137,204 @@ function ignoreDoubleClick(event: MouseEvent) {
 }
 
 async function next() {
-  if (step.value.id === 'questions' && questions.value.some((question) => question.isMissing)) {
+  if (missingCount.value > 0) {
     showMissing.value = true
-    await nextTick()
-    form.value?.querySelector<HTMLElement>('[data-missing] input')?.focus()
+    await focus('[data-missing] input')
+  } else if (isLastStep.value) {
+    await send()
+  } else {
+    await goTo(stepIndex.value + 1)
+  }
+}
+
+async function send() {
+  if (sending.value) return
+  sending.value = true
+  sendError.value = null
+  try {
+    // Built from the questions of the offer: the draft may answer one that is no longer there.
+    await apply({
+      jobOfferId: props.offer.id,
+      answers: questions.value.flatMap(({ id, answer }) =>
+        answer === undefined ? [] : [{ questionId: id, answer }],
+      ),
+      coverLetter: coverLetter.value.trim() || null,
+    })
+  } catch (error) {
+    await onFailure(error)
     return
   }
-  if (isLastStep.value) comingSoon()
-  else await goTo(stepIndex.value + 1)
+  draft.remove()
+  if (hasLeft) notify(`Enviamos tu postulación a «${props.offer.title}».`, 'success')
+  else emit('sent')
 }
+
+async function onFailure(error: unknown) {
+  const failure = applyFailure(error)
+  if (failure === 'duplicate' || failure === 'unavailable') draft.remove()
+  if (hasLeft) {
+    notifyFailure(failure)
+    return
+  }
+  if (failure === 'unsent') {
+    sending.value = false
+    sendError.value = `No pudimos enviar tu postulación. ${apiErrorMessage(error)}`
+    // The button lost the focus while it was disabled.
+    await focus('[type="submit"]')
+    return
+  }
+  if (failure === 'questions') {
+    stepIndex.value = 0
+    // Now and not with the watcher, because the offer is about to load again without this screen.
+    save()
+  }
+  emit('failed', failure, apiErrorMessage(error))
+}
+
+// The person is already somewhere else in the app.
+function notify(message: string, kind: 'success' | 'error') {
+  if (draft.isSameAccount()) toast.show(message, kind)
+}
+
+function notifyFailure(failure: ApplyFailure) {
+  const title = `«${props.offer.title}»`
+  if (failure === 'duplicate') notify(`Tu postulación a ${title} ya estaba enviada.`, 'success')
+  else if (failure === 'unavailable') notify(`${title} ya no está disponible.`, 'error')
+  else notify(`No pudimos enviar tu postulación a ${title}.`, 'error')
+}
+
+onBeforeUnmount(() => {
+  hasLeft = true
+})
 </script>
 
 <template>
-  <form ref="form" class="flex flex-col gap-3.5" novalidate @submit.prevent="next">
-    <div class="px-2 pb-1.5 lg:px-0">
-      <div class="flex gap-1" aria-hidden="true">
-        <span
-          v-for="(item, index) in STEPS"
-          :key="item.id"
-          class="h-1 flex-1"
-          :class="index <= stepIndex ? 'bg-ink' : 'bg-lilac-100'"
-        />
-      </div>
-      <h2 ref="heading" tabindex="-1" class="mt-4 text-lg font-semibold outline-none">
-        <span class="block font-sans text-sm font-normal tracking-normal text-ink-muted"
-          >Paso {{ stepIndex + 1 }} de {{ STEPS.length }}<span class="sr-only">: </span></span
-        >{{ step.title }}
-      </h2>
-    </div>
+  <div ref="root" class="flex grow flex-col">
+    <PageHeader v-bind="header">
+      <RouterLink
+        v-if="step.id === 'questions'"
+        :to="{ name: 'candidate.pending' }"
+        class="link-quiet"
+      >
+        Más tarde
+      </RouterLink>
+    </PageHeader>
 
-    <template v-if="step.id === 'questions'">
-      <AppCard v-if="questions.length === 0" as="p">
-        Esta oferta no tiene preguntas. Puedes continuar.
-      </AppCard>
-      <ChoiceGroup
-        v-for="question in questions"
-        :key="question.id"
-        :model-value="question.choice"
-        :legend="question.isRequired ? question.text : `${question.text} (opcional)`"
-        :options="ANSWERS"
-        :error="
-          showMissing && question.isMissing ? 'Responde esta pregunta para continuar.' : undefined
-        "
-        :data-missing="(showMissing && question.isMissing) || undefined"
-        @update:model-value="answers[question.id] = $event === 'yes'"
-      />
-    </template>
-
-    <template v-else-if="step.id === 'review'">
-      <AppCard v-if="questions.length === 0" as="p">No hay respuestas que revisar.</AppCard>
-      <AppCard v-else>
-        <p class="text-ink-muted">Si algo no está bien, vuelve al paso anterior.</p>
-        <dl class="mt-4 flex flex-col gap-3">
-          <div
-            v-for="question in questions"
-            :key="question.id"
-            class="flex flex-wrap justify-between gap-x-7 gap-y-1"
-          >
-            <dt class="flex-1 basis-44">{{ question.text }}</dt>
-            <dd class="font-bold">{{ question.answerText }}</dd>
-          </div>
-        </dl>
-      </AppCard>
-    </template>
-
-    <SplitCard v-else-if="step.id === 'letter'" tone="fields">
-      <AppTextarea
-        v-model="coverLetter"
-        label="Cuenta por qué te interesa esta oferta (opcional)"
-        :hint="`${coverLetter.length} de ${LETTER_MAX} caracteres`"
-        :maxlength="LETTER_MAX"
-        :rows="8"
-      />
-    </SplitCard>
-
-    <AppCard
-      v-else-if="step.id === 'summary'"
-      as="dl"
-      class="flex flex-col gap-4 [&_dt]:text-xs [&_dt]:text-ink-muted"
+    <!-- The sides of the blocks are in px: with a large text, in rem they would leave no room for a
+         word like "experiencia". -->
+    <form
+      class="flex grow flex-col gap-3.5 [&_legend]:px-[24px]!"
+      novalidate
+      @submit.prevent="next"
     >
-      <div>
-        <dt>Oferta</dt>
-        <dd class="font-semibold">{{ offer.title }}</dd>
-        <dd>{{ offer.companyName }}</dd>
-      </div>
-      <div v-if="questions.length > 0">
-        <dt>Respuestas</dt>
-        <dd v-for="question in questions" :key="question.id">
-          {{ question.text }} <strong class="font-semibold">{{ question.answerText }}</strong>
-        </dd>
-      </div>
-      <div>
-        <dt>Carta de interés</dt>
-        <dd class="wrap-anywhere whitespace-pre-line">{{ coverLetter.trim() || 'Sin carta' }}</dd>
-      </div>
-      <div>
-        <dt>CV</dt>
-        <dd class="wrap-anywhere">
-          {{ SAMPLE_PROFILE.resume?.originalName ?? 'Aún no subes tu CV' }}
-        </dd>
-      </div>
-    </AppCard>
+      <template v-if="step.id === 'questions'">
+        <FormAlert
+          v-if="showChanged"
+          class="rounded-block px-[24px]!"
+          message="La empresa cambió las preguntas. Revisa tus respuestas."
+        />
+        <AppCard v-if="questions.length === 0" as="p" class="px-[24px]!">
+          Esta oferta no tiene preguntas. Puedes continuar.
+        </AppCard>
+        <ChoiceGroup
+          v-for="question in questions"
+          :key="question.id"
+          :model-value="question.choice"
+          :legend="question.isRequired ? question.text : `${question.text} (opcional)`"
+          :options="ANSWERS"
+          :error="
+            showMissing && question.isMissing ? 'Responde esta pregunta para continuar.' : undefined
+          "
+          :data-missing="question.isMissing || undefined"
+          @update:model-value="answers[question.id] = $event === 'yes'"
+        />
+      </template>
 
-    <AppCard v-else as="p">
-      Al confirmar, {{ offer.companyName }} podrá ver tu perfil, tu CV, tus respuestas y tu carta.
-      Tu email y tu teléfono solo se comparten si hay un Match.
-    </AppCard>
+      <template v-else-if="step.id === 'review'">
+        <AppCard v-if="questions.length === 0" as="p" class="px-[24px]!"
+          >No hay respuestas que revisar.</AppCard
+        >
+        <AppCard v-else class="px-[24px]!">
+          <p class="text-ink-muted">Si algo no está bien, vuelve al paso anterior.</p>
+          <dl class="mt-4 flex flex-col gap-3">
+            <div
+              v-for="question in questions"
+              :key="question.id"
+              class="flex flex-wrap justify-between gap-x-7 gap-y-1"
+            >
+              <dt class="min-w-0 flex-1 basis-44">{{ question.text }}</dt>
+              <dd class="font-bold">{{ question.answerText }}</dd>
+            </div>
+          </dl>
+        </AppCard>
+      </template>
 
-    <div class="flex flex-wrap gap-3.5 *:flex-1 *:px-2.5">
-      <AppButton v-if="stepIndex > 0" variant="secondary" @click="goTo(stepIndex - 1)">
-        Anterior
-      </AppButton>
-      <AppButton type="submit" class="grow-[1.7]!" @click="ignoreDoubleClick">
-        {{ isLastStep ? 'Confirmar postulación' : 'Siguiente' }}
-      </AppButton>
-    </div>
-  </form>
+      <SplitCard v-else-if="step.id === 'letter'" tone="fields">
+        <!-- Without its negative margin, the text would scroll over the hint. -->
+        <AppTextarea
+          v-model="coverLetter"
+          class="mb-0!"
+          label="Cuenta por qué te interesa esta oferta (opcional)"
+          :hint="`${coverLetter.length} de ${COVER_LETTER_MAX} caracteres`"
+          :maxlength="COVER_LETTER_MAX"
+          :rows="8"
+        />
+      </SplitCard>
+
+      <AppCard
+        v-else-if="step.id === 'summary'"
+        as="dl"
+        class="flex flex-col gap-4 px-[24px]! [&_dt]:text-xs [&_dt]:text-ink-muted"
+      >
+        <div>
+          <dt>Oferta</dt>
+          <dd class="font-semibold">{{ offer.title }}</dd>
+          <dd>{{ offer.companyName }}</dd>
+        </div>
+        <div v-if="questions.length > 0">
+          <dt>Respuestas</dt>
+          <dd v-for="question in questions" :key="question.id">
+            {{ question.text }} <strong class="font-semibold">{{ question.answerText }}</strong>
+          </dd>
+        </div>
+        <div>
+          <dt>Carta de interés</dt>
+          <dd class="wrap-anywhere whitespace-pre-line">{{ coverLetter.trim() || 'Sin carta' }}</dd>
+        </div>
+        <div>
+          <dt>CV</dt>
+          <dd class="wrap-anywhere">{{ resumeName }}</dd>
+        </div>
+      </AppCard>
+
+      <AppCard v-else as="p" class="px-[24px]!">
+        Al confirmar, {{ offer.companyName }} podrá ver {{ shared }}. Tu email y tu teléfono solo se
+        comparten si hay un Match.
+      </AppCard>
+
+      <FormAlert v-if="sendError" class="rounded-block px-[24px]!" :message="sendError" />
+
+      <!-- At the end of the screen on a phone, as in the design. -->
+      <div class="flex flex-wrap gap-3.5 *:flex-1 *:px-2.5 max-lg:mt-auto">
+        <AppButton
+          v-if="stepIndex > 0"
+          variant="secondary"
+          :disabled="sending"
+          @click="goTo(stepIndex - 1)"
+        >
+          Anterior
+        </AppButton>
+        <AppButton
+          type="submit"
+          class="grow-[1.7]!"
+          :class="{ 'text-ink-muted!': missingCount > 0 }"
+          :variant="missingCount > 0 ? 'secondary' : 'primary'"
+          :loading="sending"
+          @click="ignoreDoubleClick"
+        >
+          {{ submitLabel }}
+        </AppButton>
+      </div>
+    </form>
+  </div>
 </template>

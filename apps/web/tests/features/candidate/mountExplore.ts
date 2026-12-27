@@ -4,8 +4,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { vi } from 'vitest'
 import { createRouter, createWebHistory, RouterView, type RouterHistory } from 'vue-router'
 import { ApiRequestError } from '../../../src/api/client'
-import { SAMPLE_OFFERS } from '../../../src/features/candidate/sample'
 import { routes } from '../../../src/router'
+import { useAuthStore } from '../../../src/stores/auth'
+import { SAMPLE_OFFERS } from './sampleOffers'
 
 // Under each fixture, for the fields that these screens do not use.
 const SAMPLE = SAMPLE_OFFERS[0]!
@@ -86,15 +87,21 @@ export function stubScreen({ desktop = false, short = false } = {}) {
   }))
 }
 
+export const USER_ID = '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13'
+
 let history: RouterHistory | undefined
 
 // With the history of the browser, because the one in memory drops what is ahead on every replace.
-export async function mountExplore(path = '/candidato', { before }: { before?: string } = {}) {
+export async function mountExplore(
+  path = '/candidato',
+  { before, userId = USER_ID }: { before?: string; userId?: string } = {},
+) {
   history?.destroy()
   window.history.replaceState(null, '', '/')
   history = createWebHistory()
   const pinia = createPinia()
   setActivePinia(pinia)
+  useAuthStore().user = { id: userId, email: 'rocio@example.com', role: 'CANDIDATE' }
   const router = createRouter({ history, routes })
   if (before) await router.push(before)
   await router.push(path)

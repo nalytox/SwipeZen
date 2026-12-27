@@ -12,7 +12,7 @@ import { useToast } from '../../../composables/useToast'
 import { describePlace, formatSalary } from '../format'
 import OfferNotFound from './OfferNotFound.vue'
 import OfferSections from './OfferSections.vue'
-import { swipeFailure } from './swipeFailure'
+import { swipeFailure, type SwipeFailure } from './swipeFailure'
 import { useOffer } from './useOffer'
 
 const props = defineProps<{ id: string }>()
@@ -56,31 +56,39 @@ async function decide(direction: SwipeDirection, event: MouseEvent) {
   const button = event.currentTarget as HTMLElement | null
   // The person may go somewhere else, or to another offer, while waiting.
   const isStillHere = () => !hasLeft && props.id === current.id
-  let destination = 'candidate.home'
+  let kind: SwipeFailure['kind'] | null = null
   sending.set(current.id, direction)
   try {
     await swipeOffer(current.id, direction)
-    if (direction === 'RIGHT') toast.show(`«${current.title}» quedó en Por completar.`, 'success')
   } catch (cause) {
-    const { kind, notice } = swipeFailure(cause, current.title)
-    toast.show(notice, kind === 'decided' ? 'info' : 'error')
-    if (kind === 'profile') destination = 'candidate.profile'
-    if (kind === 'unsaved') {
-      sending.delete(current.id)
-      await nextTick()
-      // It lost the focus while it was disabled.
-      button?.focus()
-      return
-    }
+    const failure = swipeFailure(cause, current.title)
+    kind = failure.kind
+    toast.show(failure.notice, kind === 'decided' ? 'info' : 'error')
   }
   sending.delete(current.id)
-  if (!isStillHere()) return
-  if (destination === 'candidate.home') {
-    // Replaced, so that going back does not open an offer that is already decided.
-    await router.replace({ name: destination, query: route.query })
-  } else {
-    await router.push({ name: destination })
+  if (kind === 'unsaved') {
+    await nextTick()
+    // It lost the focus while it was disabled.
+    button?.focus()
+    return
   }
+  if (!isStillHere()) {
+    if (!kind && direction === 'RIGHT') {
+      toast.show(`«${current.title}» quedó en Por completar.`, 'success')
+    }
+    return
+  }
+  if (kind === 'profile') {
+    const postular = direction === 'RIGHT' ? current.id : undefined
+    await router.push({ name: 'candidate.profile', query: { postular } })
+    return
+  }
+  // Replaced, so that going back does not open an offer that is already decided.
+  await router.replace(
+    !kind && direction === 'RIGHT'
+      ? { name: 'candidate.apply', params: { id: current.id }, query: route.query }
+      : { name: 'candidate.home', query: route.query },
+  )
 }
 
 onBeforeUnmount(() => {

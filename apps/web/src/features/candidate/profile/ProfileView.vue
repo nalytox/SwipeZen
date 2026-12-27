@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
-import { isProfileComplete, type ProfileFields } from '@swipzen/shared/common'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
+import { z } from 'zod'
 import { getOwnProfile } from '../../../api/candidate/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
+import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
@@ -17,18 +19,8 @@ import ExperienceSection from './ExperienceSection.vue'
 import PhotoField from './PhotoField.vue'
 import ProfileForm from './ProfileForm.vue'
 import { isNotFound } from './profileItems'
+import { describeMissing } from './requirements'
 import ResumeSection from './ResumeSection.vue'
-
-// The names the form uses, for every field of the minimum (C-08).
-const MINIMUM_LABELS: Record<keyof ProfileFields, string> = {
-  firstName: 'Nombre',
-  lastName: 'Apellido',
-  phone: 'Teléfono',
-  city: 'Ciudad',
-  country: 'País',
-  profession: 'Profesión',
-}
-const listFormat = new Intl.ListFormat('es')
 
 const profile = ref<CandidateProfile | null>(null)
 // Apart from the profile, so that an answer about its data that left before the upload does not bring
@@ -39,6 +31,7 @@ const loading = ref(false)
 const loadError = ref<string | null>(null)
 const editing = ref(false)
 
+const route = useRoute()
 const auth = useAuthStore()
 const toast = useToast()
 const root = useTemplateRef<HTMLElement>('root')
@@ -58,23 +51,16 @@ const nameSize = computed(() => {
   return `min(var(--text-3xl), (100cqw - 3rem) / ${Math.max(6.2, longest * 0.6)})`
 })
 
-const missing = computed(() => {
-  const current = profile.value
-  if (!current || isProfileComplete(current)) return null
-  const keys = Object.keys(MINIMUM_LABELS) as (keyof ProfileFields)[]
-  return listFormat.format(
-    keys.filter((key) => !current[key]?.trim()).map((key) => MINIMUM_LABELS[key]),
-  )
-})
+const toComplete = computed(() => describeMissing(profile.value, resumes.value))
 
-// What applying takes (C-08): the fields above and a CV. Until the list of CVs answers, nothing is
-// known about it.
-const toComplete = computed(() => {
-  const needsResume = resumes.value?.length === 0
-  if (!missing.value) return needsResume ? 'Para postular solo te falta subir tu CV.' : null
-  const sentence = `Para postular te falta completar: ${missing.value}.`
-  return needsResume ? `${sentence} También te falta subir tu CV.` : sentence
+// The offer that sent here to complete what was missing.
+const applyingTo = computed(() => {
+  const { success, data } = z.uuid().safeParse(route.query.postular)
+  return success ? data : null
 })
+const canContinue = computed(
+  () => isSheetShown.value && applyingTo.value && resumes.value && !toComplete.value,
+)
 
 const facts = computed(() => [
   { label: 'Correo', value: auth.user?.email },
@@ -222,6 +208,16 @@ void load()
         <ExperienceSection v-model="profile.experiences" class="max-lg:order-2" @gone="onGone" />
         <EducationSection v-model="profile.educations" class="max-lg:order-2" @gone="onGone" />
       </div>
+    </div>
+    <!-- Always in sight, because the CV is far from the top of the page. White, because the page
+         passes under it, as in the filters. -->
+    <div v-if="canContinue" class="bottom-menu z-10 mt-2 bg-white py-2.5 lg:bottom-0 tall:sticky">
+      <LinkButton
+        class="w-full lg:w-auto"
+        :to="{ name: 'candidate.apply', params: { id: applyingTo! } }"
+      >
+        Seguir con tu postulación
+      </LinkButton>
     </div>
   </div>
 </template>

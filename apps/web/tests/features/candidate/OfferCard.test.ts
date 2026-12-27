@@ -3,8 +3,8 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileUrl } from '../../../src/api/client'
 import OfferCard from '../../../src/features/candidate/deck/OfferCard.vue'
-import { SAMPLE_OFFERS } from '../../../src/features/candidate/sample'
 import { offerCard, stubScreen } from './mountExplore'
+import { SAMPLE_OFFERS } from './sampleOffers'
 
 beforeEach(() => stubScreen())
 afterEach(() => vi.unstubAllGlobals())

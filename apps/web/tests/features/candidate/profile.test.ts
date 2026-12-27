@@ -123,6 +123,54 @@ describe('ficha del candidato', () => {
   })
 })
 
+describe('seguir con la postulación', () => {
+  const OFFER_ID = '00000000-0000-4000-8000-000000000001'
+  const LINK = 'Seguir con tu postulación'
+  const links = ({ main }: Awaited<ReturnType<typeof mountProfile>>) =>
+    main.findAll('a').filter((link) => link.text() === LINK)
+  const open = (value: string) => mountProfile(`/candidato/perfil?postular=${value}`)
+
+  it('con todo completo lleva de vuelta a la oferta', async () => {
+    vi.mocked(getResumes).mockResolvedValue([RESUME])
+    const screen = await open(OFFER_ID)
+
+    expect(links(screen).map((link) => link.attributes('href'))).toEqual([
+      `/candidato/ofertas/${OFFER_ID}/postular`,
+    ])
+  })
+
+  it('aparece recién al completar lo que faltaba, y no mientras se edita', async () => {
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, phone: null })
+    vi.mocked(getResumes).mockResolvedValue([RESUME])
+    vi.mocked(saveOwnProfile).mockResolvedValue(PROFILE)
+    const screen = await open(OFFER_ID)
+    expect(links(screen)).toHaveLength(0)
+
+    await screen.click('Editar perfil')
+    expect(links(screen)).toHaveLength(0)
+    await screen.submit()
+    expect(links(screen)).toHaveLength(1)
+  })
+
+  it('no aparece sin CV ni mientras no se sabe si lo hay', async () => {
+    expect(links(await open(OFFER_ID))).toHaveLength(0)
+
+    vi.mocked(getResumes).mockReturnValue(deferred<Resume[]>().promise)
+    expect(links(await open(OFFER_ID))).toHaveLength(0)
+  })
+
+  it.each(['', 'abc', '../matches', `${OFFER_ID}&postular=${OFFER_ID}`])(
+    'ignora «?postular=%s»',
+    async (value) => {
+      vi.mocked(getResumes).mockResolvedValue([RESUME])
+      const screen = await open(value)
+
+      expect(links(screen)).toHaveLength(0)
+      expect(screen.main.text()).toContain('Tienes todo para postular.')
+    },
+  )
+})
+
 describe('Cerrar sesión', () => {
   it('está junto al título mientras carga, con error, en la ficha y al editar', async () => {
     const answer = deferred<CandidateProfile>()

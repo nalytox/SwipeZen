@@ -1,6 +1,6 @@
 import { ApiRequestError } from '../../../api/client'
 
-interface SwipeFailure {
+export interface SwipeFailure {
   kind: 'decided' | 'unavailable' | 'profile' | 'unsaved'
   notice: string
 }
