@@ -1,7 +1,11 @@
 import type { ApplicationInput } from '@swipzen/shared/candidate'
 import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { apply } from '../../../src/api/candidate/applications'
+import {
+  apply,
+  getApplications,
+  withdrawApplication,
+} from '../../../src/api/candidate/applications'
 import { offerCard } from './mountExplore'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -41,4 +45,25 @@ it('rechaza con el código del error', async () => {
   fetchMock.mockResolvedValue(Response.json({ error }, { status: 409 }))
 
   await expect(apply(INPUT)).rejects.toMatchObject(error)
+})
+
+it('pide las postulaciones propias y se puede cancelar', async () => {
+  fetchMock.mockResolvedValue(Response.json([APPLICATION]))
+  const { signal } = new AbortController()
+
+  await expect(getApplications(signal)).resolves.toEqual([APPLICATION])
+  const [url, init] = fetchMock.mock.calls[0]!
+  expect(new URL(String(url)).pathname).toBe('/api/v1/applications/mine')
+  expect(init?.method).toBe('GET')
+  expect(init?.signal).toBe(signal)
+})
+
+it('retira una postulación y devuelve cómo quedó', async () => {
+  const withdrawn = { ...APPLICATION, status: 'WITHDRAWN' }
+  fetchMock.mockResolvedValue(Response.json(withdrawn))
+
+  await expect(withdrawApplication(APPLICATION.id)).resolves.toEqual(withdrawn)
+  const [url, init] = fetchMock.mock.calls[0]!
+  expect(new URL(String(url)).pathname).toBe(`/api/v1/applications/${APPLICATION.id}/withdraw`)
+  expect(init?.method).toBe('POST')
 })

@@ -1,4 +1,8 @@
-import type { ApplicationAnswer, ApplicationInput } from '@swipzen/shared/candidate'
+import type {
+  ApplicationAnswer,
+  ApplicationInput,
+  ApplicationsQuery,
+} from '@swipzen/shared/candidate'
 import {
   isProfileComplete,
   type ApplicationForCandidate,
@@ -8,6 +12,7 @@ import { Prisma } from '../../../generated/prisma/client'
 import { AppError } from '../../../lib/errors'
 import { prisma } from '../../../lib/prisma'
 import { cardFields, toCard } from '../../feed/feed.service'
+import { applyTransition } from '../application-status'
 
 // Con select, una columna nueva o interna no llega a la respuesta.
 const applicationFields = {
@@ -118,5 +123,43 @@ export async function apply(
       update: { direction: 'RIGHT' },
     })
     return toApplication(application)
+  })
+}
+
+export async function listMine(
+  userId: string,
+  { status }: ApplicationsQuery,
+): Promise<ApplicationForCandidate[]> {
+  const applications = await prisma.application.findMany({
+    where: { candidate: { userId }, status },
+    select: applicationFields,
+    orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+  })
+  return applications.map(toApplication)
+}
+
+async function ownApplication(
+  db: Prisma.TransactionClient,
+  userId: string,
+  id: string,
+): Promise<ApplicationForCandidate> {
+  const application = await db.application.findFirst({
+    where: { id, candidate: { userId } },
+    select: applicationFields,
+  })
+  if (!application) throw new AppError('NOT_FOUND')
+  return toApplication(application)
+}
+
+export async function getMine(userId: string, id: string): Promise<ApplicationForCandidate> {
+  return ownApplication(prisma, userId, id)
+}
+
+export async function withdraw(userId: string, id: string): Promise<ApplicationForCandidate> {
+  return prisma.$transaction(async (tx) => {
+    // applyTransition no revisa de quién es (C-01).
+    await ownApplication(tx, userId, id)
+    await applyTransition(tx, id, 'WITHDRAW')
+    return ownApplication(tx, userId, id)
   })
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ApplicationStatusSchema } from '../common'
 import { optionalText } from '../employer/fields'
 
 export const COVER_LETTER_MAX = 2000
@@ -19,3 +20,6 @@ export const ApplicationInputSchema = z.object({
   coverLetter: optionalText(COVER_LETTER_MAX),
 })
 export type ApplicationInput = z.infer<typeof ApplicationInputSchema>
+
+export const ApplicationsQuerySchema = z.object({ status: ApplicationStatusSchema.optional() })
+export type ApplicationsQuery = z.infer<typeof ApplicationsQuerySchema>

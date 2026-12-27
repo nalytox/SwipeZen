@@ -186,6 +186,13 @@ void loadCandidate()
         <p>{{ offer.companyName }}</p>
         <p class="mt-3.5">{{ OUTCOMES[outcome].text }}</p>
         <template #actions>
+          <LinkButton
+            v-if="outcome !== 'unavailable'"
+            variant="secondary"
+            :to="{ name: 'candidate.applications' }"
+          >
+            Ver postulaciones
+          </LinkButton>
           <LinkButton :to="{ name: 'candidate.home', query: $route.query }">
             Ir a Explorar
           </LinkButton>
