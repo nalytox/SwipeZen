@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ApplicationForCandidate } from '@swipzen/shared/common'
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { withdrawApplication } from '../../../api/candidate/applications'
 import { ApiRequestError } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -13,9 +13,11 @@ const props = defineProps<{ application: ApplicationForCandidate }>()
 const emit = defineEmits<{
   withdrawn: [application: ApplicationForCandidate]
   changed: []
-  close: []
+  // After an error the withdrawal may have arrived anyway: only the API knows.
+  close: [isUncertain: boolean]
 }>()
 
+const warningId = useId()
 const confirmButton = useTemplateRef('confirmButton')
 const apiError = ref<string | null>(null)
 const sending = ref(false)
@@ -27,7 +29,7 @@ const words = computed(() =>
 )
 
 function close() {
-  if (!sending.value) emit('close')
+  if (!sending.value) emit('close', apiError.value !== null)
 }
 
 function hasChanged(error: unknown) {
@@ -60,7 +62,7 @@ async function confirm() {
 <template>
   <AppModal :open="true" :title="words.title" @update:open="close">
     <SplitCard tone="soft" class="*:first:px-[24px]!">
-      <p class="wrap-anywhere">
+      <p :id="warningId" class="wrap-anywhere">
         Vas a retirar tu postulación a
         <strong class="font-semibold">{{ application.jobOffer.title }}</strong> de
         {{ application.jobOffer.companyName }} y no podrás volver a postular a esta oferta.
@@ -68,7 +70,12 @@ async function confirm() {
       <FormAlert v-if="apiError" :message="apiError" class="-mx-[24px] -mb-4 px-[24px]!" />
       <template #actions>
         <AppButton variant="secondary" :disabled="sending" @click="close">Cancelar</AppButton>
-        <AppButton ref="confirmButton" :loading="sending" @click="confirm">
+        <AppButton
+          ref="confirmButton"
+          :aria-describedby="warningId"
+          :loading="sending"
+          @click="confirm"
+        >
           {{ words.action }}
         </AppButton>
       </template>

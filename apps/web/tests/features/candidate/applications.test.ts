@@ -220,12 +220,43 @@ describe('retirar', () => {
     expect(dialog()).toBeNull()
     expect(main.findAll('li')).toHaveLength(0)
     expect(focused()).toBe('Postulaciones')
-    expect(messages()).toEqual([CHANGED])
 
     reload.resolve([application(1, 'REJECTED')])
     await flushPromises()
+    expect(messages()).toEqual([CHANGED])
     expect(row('Cargo 1').text()).toContain('Empresa 1 no siguió contigo')
     expect(focused()).toBe('Postulaciones')
+  })
+
+  it('si el retiro anterior sí llegó, reintentar dice que ya está retirada', async () => {
+    vi.mocked(withdrawApplication).mockRejectedValueOnce(OFFLINE).mockRejectedValueOnce(TRANSITION)
+    const { click, row } = await open()
+    await click(RETIRE_1)
+    await press('Retirar')
+    vi.mocked(getApplications).mockResolvedValueOnce([application(1, 'WITHDRAWN')])
+    await press('Retirar')
+    expect(messages()).toEqual(['Tu postulación a «Cargo 1» ya está retirada.'])
+    expect(row('Cargo 1').text()).toContain('Te retiraste de Empresa 1')
+  })
+
+  it('cancelar después de un error recarga la lista, por si el retiro sí llegó', async () => {
+    vi.mocked(withdrawApplication).mockRejectedValueOnce(OFFLINE)
+    const { click, row } = await open()
+    await click(RETIRE_1)
+    await press('Retirar')
+    vi.mocked(getApplications).mockResolvedValueOnce([application(1, 'WITHDRAWN')])
+    await press('Cancelar')
+    expect(dialog()).toBeNull()
+    expect(row('Cargo 1').text()).toContain('Te retiraste de Empresa 1')
+    expect(focused()).toBe('Postulaciones')
+    expect(messages()).toEqual([])
+  })
+
+  it('el botón de confirmar describe que es definitivo', async () => {
+    const { click } = await open()
+    await click(RETIRE_1)
+    const description = dialogButton('Retirar').getAttribute('aria-describedby')!
+    expect(document.getElementById(description)!.textContent).toContain('no podrás volver')
   })
 
   it('si esa recarga falla deja reintentar', async () => {

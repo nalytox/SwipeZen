@@ -61,12 +61,30 @@ async function onWithdrawn(withdrawn: ApplicationForCandidate) {
   root.value?.querySelector<HTMLElement>(`[data-application="${withdrawn.id}"] h2`)?.focus()
 }
 
-async function onChanged({ jobOffer }: ApplicationForCandidate) {
+// The button that opened the dialog goes with the list, so the focus waits in the title.
+async function reload() {
   withdrawing.value = null
-  void load()
-  toast.show(`Tu postulación a «${jobOffer.title}» ya había cambiado.`, 'error')
+  const loaded = load()
   await nextTick()
   root.value?.querySelector('h1')?.focus()
+  await loaded
+}
+
+async function onChanged({ id, jobOffer }: ApplicationForCandidate) {
+  await reload()
+  if (loading.signal.aborted) return
+  const name = `Tu postulación a «${jobOffer.title}»`
+  // An earlier try may have arrived without its answer.
+  if (applications.value?.find((item) => item.id === id)?.status === 'WITHDRAWN') {
+    toast.show(`${name} ya está retirada.`, 'success')
+  } else {
+    toast.show(`${name} ya había cambiado.`, 'error')
+  }
+}
+
+function onClose(isUncertain: boolean) {
+  if (isUncertain) void reload()
+  else withdrawing.value = null
 }
 
 // The same title may be in two companies.
@@ -187,7 +205,7 @@ void load()
       :application="withdrawing"
       @withdrawn="onWithdrawn"
       @changed="onChanged(withdrawing)"
-      @close="withdrawing = null"
+      @close="onClose"
     />
   </div>
 </template>

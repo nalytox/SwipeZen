@@ -260,6 +260,13 @@ describe.each([
     }
     expect(await storedApplication(application.id)).toEqual(application)
   })
+
+  // Un 409 revelaría que existe.
+  it('ajena que ya no se puede retirar también da 404', async () => {
+    const { application } = await applicationIn('REJECTED')
+    const { headers } = await loginAs('CANDIDATE')
+    expect((await call(headers, application.id)).status).toBe(404)
+  })
 })
 
 describe.each([
