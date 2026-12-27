@@ -65,6 +65,19 @@ async function loadCandidate() {
   }
 }
 
+// The API sends the CV in use when confirming, which may have changed in another tab.
+async function refreshResumes() {
+  if (document.visibilityState !== 'visible' || !candidate.value) return
+  try {
+    const resumes = await getResumes()
+    if (candidate.value && currentResume(resumes)) candidate.value = { ...candidate.value, resumes }
+  } catch {
+    // The one already loaded is still the best answer.
+  }
+}
+document.addEventListener('visibilitychange', refreshResumes)
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshResumes))
+
 const loadError = computed(() => offerError.value ?? candidateError.value)
 const missing = computed(
   () => candidate.value && describeMissing(candidate.value.profile, candidate.value.resumes),

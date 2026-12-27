@@ -249,7 +249,7 @@ test('el detalle muestra todo, y decidir ahí abre el asistente o vuelve a Explo
     { title: 'Barnizador' },
     { title: 'Tapicera' },
   ])
-  await own.signUp()
+  await own.signUp({ isReady: true })
   await page.goto(OWN_DECK)
   await expectTopCard(page, first!.title)
   await openDetail(page, first!, isMobile)

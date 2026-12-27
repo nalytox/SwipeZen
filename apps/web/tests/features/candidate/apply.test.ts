@@ -3,13 +3,15 @@ import type { ApplicationForCandidate, ErrorCode, JobOfferPublic } from '@swipze
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../../../src/api/candidate/applications'
-import { getFeed, getOffer, getPending } from '../../../src/api/candidate/feed'
+import { getFeed, getOffer, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
 import { ApiRequestError } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
 import {
+  ALREADY_SWIPED,
+  JOB_NOT_OPEN,
   mountExplore,
   NOT_FOUND,
   offerCard,
@@ -251,7 +253,7 @@ describe('lo que falta para postular', () => {
 
 describe('preguntas', () => {
   it('van por posición, dicen quién las hace y cuáles son opcionales', async () => {
-    const { main, link } = await open()
+    const { main } = await open()
 
     expect(main.findAll('legend').map((legend) => legend.text())).toEqual([
       '¿Puedes viajar?',
@@ -259,7 +261,6 @@ describe('preguntas', () => {
       '¿Puedes hacer turnos?',
     ])
     expect(main.get('header').text()).toContain('Las hace Nube Canela Software.')
-    expect(link('Más tarde')!.attributes('href')).toBe('/candidato/por-completar')
   })
 
   it('con una sola lo dice en singular', async () => {
@@ -309,6 +310,53 @@ describe('preguntas', () => {
     expect(main.text()).not.toContain('Responde esta')
     await click('Siguiente')
     expect(titles()).toEqual(['Revisa tus respuestas'])
+  })
+})
+
+describe('más tarde', () => {
+  it('la deja en Por completar aunque todavía no estuviera ahí', async () => {
+    const saved = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(saved.promise)
+    const { click, router } = await open()
+    await click('Más tarde')
+    await click('Más tarde')
+    expect(swipeOffer).toHaveBeenCalledExactlyOnceWith(OFFER.id, 'RIGHT')
+
+    saved.resolve()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
+    expect(messages()).toEqual([])
+  })
+
+  it('si ya estaba, va directo', async () => {
+    vi.mocked(getPending).mockResolvedValue([{ offer: offerCard(1), isOpen: true }])
+    const { click, router } = await open()
+    await click('Más tarde')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
+    expect(swipeOffer).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ya descartada', ALREADY_SWIPED, 'Ya habías decidido sobre esta oferta.'],
+    ['pausada', JOB_NOT_OPEN, '«Cargo 1» ya no está disponible.'],
+  ])('una %s avisa y vuelve a Explorar, porque ahí no va a estar', async (_name, error, notice) => {
+    vi.mocked(swipeOffer).mockRejectedValueOnce(error)
+    const { click, router } = await open(`${PATH}?area=Salud`)
+    await click('Más tarde')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/candidato?area=Salud'))
+    expect(messages()).toEqual([notice])
+  })
+
+  it('sin conexión avisa, se queda y deja reintentar', async () => {
+    vi.mocked(getPending).mockRejectedValueOnce(OFFLINE)
+    const { click, router, titles } = await open()
+    await click('Más tarde')
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
+
+    await click('Más tarde')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
 })
 
@@ -380,6 +428,24 @@ describe('los cinco pasos', () => {
     await submit()
     await submit()
     expect(field('Cuenta por qué te interesa esta oferta (opcional)').element.value).toBe('Hola')
+  })
+
+  it('al volver a la pestaña muestra el CV vigente, sin perder el paso', async () => {
+    const { main, answer, submit } = await open()
+    await answer('¿Puedes viajar?', 'Sí')
+    await answer('¿Puedes hacer turnos?', 'No')
+    for (let step = 1; step < 4; step++) await submit()
+    expect(main.text()).toContain('cv-rocio.pdf')
+
+    vi.mocked(getResumes).mockResolvedValueOnce([{ ...RESUME, originalName: 'cv-nuevo.pdf' }])
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(main.text()).toContain('cv-nuevo.pdf')
+
+    vi.mocked(getResumes).mockRejectedValueOnce(OFFLINE)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(main.text()).toContain('cv-nuevo.pdf')
   })
 
   it('un doble clic avanza un solo paso', async () => {
@@ -467,6 +533,36 @@ describe('borrador', () => {
       { questionId: TRAVEL, answer: true },
       { questionId: '44444444-aaaa-4aaa-8aaa-444444444444', answer: false },
     ])
+  })
+
+  it('una pregunta con otro texto se vuelve a responder, aunque conserve su id', async () => {
+    const first = await open()
+    await first.toLastStep()
+    first.wrapper.unmount()
+    const [portfolio, travel, shifts] = QUESTIONS
+    vi.mocked(getOffer).mockResolvedValue(
+      publicOffer(1, {
+        questions: [portfolio!, { ...travel!, text: '¿Puedes mudarte?' }, shifts!],
+      }),
+    )
+
+    const { main, titles, checked } = await open()
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(checked()).toEqual(['No'])
+    expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+  })
+
+  it('si las preguntas cambiaron vuelve al primer paso, aunque las nuevas sean opcionales', async () => {
+    const first = await open()
+    await first.toLastStep()
+    first.wrapper.unmount()
+    vi.mocked(getOffer).mockResolvedValue(
+      publicOffer(1, { questions: [{ ...QUESTIONS[0]!, text: '¿Conduces?' }] }),
+    )
+
+    const { main, titles } = await open()
+    expect(titles()).toEqual(['Una pregunta'])
+    expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
   })
 
   it.each([

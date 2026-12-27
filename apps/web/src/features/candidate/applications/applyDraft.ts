@@ -10,6 +10,8 @@ const DraftSchema = z.object({
   step: z.int().min(0).max(LAST_STEP),
   answers: z.record(z.string(), z.boolean()),
   coverLetter: z.string().max(COVER_LETTER_MAX),
+  // The texts that were answered, by id, to notice when the company changes them.
+  questions: z.record(z.string(), z.string()),
 })
 export type ApplyDraft = z.infer<typeof DraftSchema>
 

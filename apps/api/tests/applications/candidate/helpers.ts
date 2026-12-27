@@ -1,11 +1,11 @@
 import request from 'supertest'
-import type { Prisma } from '../../src/generated/prisma/client'
-import type { AuthHeaders } from '../candidates/helpers'
-import { createJobs, type JobChanges } from '../feed/helpers'
-import { testApp } from '../helpers/app'
-import { loginAs } from '../helpers/auth'
-import { testPrisma } from '../helpers/db'
-import { createResume } from '../helpers/factories'
+import type { Prisma } from '../../../src/generated/prisma/client'
+import type { AuthHeaders } from '../../candidates/helpers'
+import { createJobs, type JobChanges } from '../../feed/helpers'
+import { testApp } from '../../helpers/app'
+import { loginAs } from '../../helpers/auth'
+import { testPrisma } from '../../helpers/db'
+import { createResume } from '../../helpers/factories'
 
 export const app = testApp()
 export const APPLICATIONS = '/api/v1/applications'

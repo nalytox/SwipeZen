@@ -100,7 +100,7 @@ test('«Más tarde» la deja en Por completar, y desde ahí se postula una sola 
   await page.goto(`/candidato/ofertas/${offer!.id}`)
   await button(page, 'Me interesa').click()
   await expect(title(page)).toHaveText('Sin preguntas')
-  await page.getByRole('link', { name: 'Más tarde' }).click()
+  await button(page, 'Más tarde').click()
 
   await expect(title(page)).toHaveText('Por completar')
   await button(page, 'Postular a Tapicera').click()
@@ -145,6 +145,8 @@ test('sin perfil ni CV lleva a completarlos y vuelve a la postulación', async (
   await expectNoHorizontalOverflow(page)
   await back.click()
   await expect(title(page)).toHaveText('Dos preguntas')
+  await button(page, 'Más tarde').click()
+  await expect(button(page, 'Postular a Tapicera')).toBeVisible()
 })
 
 test('si la pausan mientras confirma, lo dice y no guarda nada', async ({ page, own }) => {

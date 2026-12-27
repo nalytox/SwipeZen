@@ -2,7 +2,9 @@
 import { COVER_LETTER_MAX } from '@swipzen/shared/candidate'
 import type { JobOfferPublic } from '@swipzen/shared/common'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { apply } from '../../../api/candidate/applications'
+import { getPending, swipeOffer } from '../../../api/candidate/feed'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppCard from '../../../components/ui/AppCard.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
@@ -12,6 +14,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { swipeFailure } from '../deck/swipeFailure'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, type ApplyFailure } from './applyFailure'
 
@@ -41,18 +44,32 @@ const ANSWERS: { value: 'no' | 'yes'; label: string }[] = [
 ]
 const listFormat = new Intl.ListFormat('es')
 
+const route = useRoute()
+const router = useRouter()
 const toast = useToast()
 const root = useTemplateRef<HTMLElement>('root')
 
 const draft = useApplyDraftStore().open(props.offer.id)
 
-const answers = ref<Record<string, boolean>>({ ...draft.initial?.answers })
+const texts = Object.fromEntries(props.offer.questions.map(({ id, text }) => [id, text]))
+const answeredTexts = draft.initial?.questions ?? texts
+const haveTextsChanged = [...new Set([...Object.keys(texts), ...Object.keys(answeredTexts)])].some(
+  (id) => texts[id] !== answeredTexts[id],
+)
+
+// An answer to another text says nothing about this one, even if the question kept its id.
+const answers = ref<Record<string, boolean>>(
+  Object.fromEntries(
+    Object.entries(draft.initial?.answers ?? {}).filter(([id]) => texts[id] === answeredTexts[id]),
+  ),
+)
 const coverLetter = shallowRef(draft.initial?.coverLetter ?? '')
 const showMissing = shallowRef(false)
-const showChanged = shallowRef(props.questionsChanged)
+const showChanged = shallowRef(props.questionsChanged || haveTextsChanged)
 const sending = shallowRef(false)
 const sendError = shallowRef<string | null>(null)
 let hasLeft = false
+let isLeaving = false
 
 const questions = computed(() =>
   props.offer.questions
@@ -70,8 +87,10 @@ const questions = computed(() =>
 )
 const missingCount = computed(() => questions.value.filter(({ isMissing }) => isMissing).length)
 
-// The company may have added a required question since the draft was saved.
-const stepIndex = shallowRef(missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0))
+// The company may have changed the questions since the draft was saved.
+const stepIndex = shallowRef(
+  haveTextsChanged || missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0),
+)
 const step = computed(() => STEPS[stepIndex.value]!)
 const isLastStep = computed(() => stepIndex.value === LAST_STEP)
 
@@ -114,6 +133,7 @@ function save() {
     step: stepIndex.value,
     answers: { ...answers.value },
     coverLetter: coverLetter.value,
+    questions: texts,
   })
 }
 watch([stepIndex, answers, coverLetter], save, { deep: true })
@@ -145,6 +165,29 @@ async function next() {
   } else {
     await goTo(stepIndex.value + 1)
   }
+}
+
+// The offer may not be in that list yet: someone who comes from Perfil, or straight from the address,
+// has not saved it.
+async function later() {
+  if (isLeaving) return
+  isLeaving = true
+  const { id, title } = props.offer
+  let destination = { name: 'candidate.pending', query: {} }
+  try {
+    const pending = await getPending()
+    if (!pending.some(({ offer }) => offer.id === id)) await swipeOffer(id, 'RIGHT')
+  } catch (error) {
+    const { kind, notice } = swipeFailure(error, title)
+    if (hasLeft) return
+    toast.show(notice, kind === 'decided' ? 'info' : 'error')
+    if (kind === 'unsaved') {
+      isLeaving = false
+      return
+    }
+    destination = { name: 'candidate.home', query: route.query }
+  }
+  if (!hasLeft) await router.push(destination)
 }
 
 async function send() {
@@ -211,13 +254,9 @@ onBeforeUnmount(() => {
 <template>
   <div ref="root" class="flex grow flex-col">
     <PageHeader v-bind="header">
-      <RouterLink
-        v-if="step.id === 'questions'"
-        :to="{ name: 'candidate.pending' }"
-        class="link-quiet"
-      >
+      <button v-if="step.id === 'questions'" type="button" class="link-quiet" @click="later">
         Más tarde
-      </RouterLink>
+      </button>
     </PageHeader>
 
     <!-- The sides of the blocks are in px: with a large text, in rem they would leave no room for a
