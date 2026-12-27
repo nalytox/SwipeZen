@@ -1,0 +1,102 @@
+<script setup lang="ts">
+import type { JobOfferForEmployer } from '@swipzen/shared/employer'
+import { computed, ref, useId } from 'vue'
+import { changeJobStatus, deleteJob } from '../../../api/employer/jobs'
+import AppButton from '../../../components/ui/AppButton.vue'
+import AppModal from '../../../components/ui/AppModal.vue'
+import SplitCard from '../../../components/ui/SplitCard.vue'
+import { useToast } from '../../../composables/useToast'
+import FormAlert from '../../auth/FormAlert.vue'
+import { apiErrorMessage } from '../../auth/formErrors'
+import { isOutdated } from './jobErrors'
+
+const props = defineProps<{ job: JobOfferForEmployer; disabled: boolean }>()
+const emit = defineEmits<{ closed: [job: JobOfferForEmployer]; deleted: []; outdated: [] }>()
+
+const QUESTIONS = {
+  close: {
+    action: 'Cerrar oferta',
+    text: 'Dejará de aparecer en Explorar y no se puede volver a abrir.',
+    variant: 'primary',
+  },
+  delete: {
+    action: 'Eliminar oferta',
+    text: 'Desaparece de tus ofertas y de Explorar. No se puede deshacer.',
+    variant: 'danger',
+  },
+} as const
+
+const toast = useToast()
+const textId = useId()
+
+const asking = ref<keyof typeof QUESTIONS | null>(null)
+const running = ref(false)
+const apiError = ref<string | null>(null)
+
+const canClose = computed(() => ['ACTIVE', 'PAUSED'].includes(props.job.status))
+
+function ask(question: keyof typeof QUESTIONS) {
+  apiError.value = null
+  asking.value = question
+}
+
+function dismiss() {
+  if (!running.value) asking.value = null
+}
+
+async function confirm() {
+  if (running.value) return
+  apiError.value = null
+  running.value = true
+  try {
+    if (asking.value === 'close') {
+      const closed = await changeJobStatus(props.job.id, 'CLOSED')
+      toast.show('Cerramos la oferta.', 'success')
+      emit('closed', closed)
+    } else {
+      await deleteJob(props.job.id)
+      toast.show('Eliminamos la oferta.', 'success')
+      emit('deleted')
+    }
+    asking.value = null
+  } catch (error) {
+    if (isOutdated(error)) {
+      asking.value = null
+      emit('outdated')
+    } else {
+      apiError.value = apiErrorMessage(error)
+    }
+  } finally {
+    running.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-wrap gap-x-6 gap-y-3.5">
+    <AppButton v-if="canClose" variant="ghost" :disabled="disabled" @click="ask('close')">
+      Cerrar oferta
+    </AppButton>
+    <AppButton variant="ghost" :disabled="disabled" @click="ask('delete')">
+      Eliminar oferta
+    </AppButton>
+
+    <AppModal v-if="asking" :open="true" :title="QUESTIONS[asking].action" @update:open="dismiss">
+      <SplitCard tone="soft">
+        <p :id="textId">{{ QUESTIONS[asking].text }}</p>
+        <FormAlert v-if="apiError" :message="apiError" class="-mx-6 -mb-4" />
+        <template #actions>
+          <AppButton variant="secondary" :disabled="running" @click="dismiss">Cancelar</AppButton>
+          <AppButton
+            :variant="QUESTIONS[asking].variant"
+            :loading="running"
+            :aria-describedby="textId"
+            @click="confirm"
+          >
+            {{ QUESTIONS[asking].action }}
+          </AppButton>
+        </template>
+      </SplitCard>
+    </AppModal>
+  </div>
+</template>

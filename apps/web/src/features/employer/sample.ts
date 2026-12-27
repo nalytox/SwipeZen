@@ -4,7 +4,6 @@ import type {
   JobStatus,
   MatchDetail,
 } from '@swipzen/shared/common'
-import type { EmployerProfile } from '@swipzen/shared/employer'
 
 // Invented people and companies. Each screen drops its import when its card connects the API.
 
@@ -13,21 +12,6 @@ export type JobPanelItem = {
   title: string
   status: JobStatus
   counts: Record<ApplicationStatus, number>
-}
-
-export const SAMPLE_COMPANY: EmployerProfile = {
-  id: 'ecbd9c6a-62e9-4167-a220-ffad88cd5c34',
-  companyName: 'Nubetrigo Software',
-  description:
-    'Hacemos aplicaciones de reservas para hoteles pequeños y albergues. Somos un equipo de 24 personas que trabaja en ciclos cortos y conversa a diario con sus clientes.',
-  city: 'Ciudad Arcilla',
-  country: 'Costa Lumbre',
-  website: 'https://nubetrigo.example.com',
-  logoFileId: null,
-  imageFileId: null,
-  imageShape: null,
-  contactEmail: 'talento@example.com',
-  phone: '+1 202 555 0100',
 }
 
 const FRONTEND_JOB = {

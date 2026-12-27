@@ -1,110 +1,340 @@
 <script setup lang="ts">
-import { JOB_CATEGORIES, type Modality } from '@swipzen/shared/common'
-import { ref } from 'vue'
+import type { JobStatus } from '@swipzen/shared/common'
+import type { JobOfferForEmployer, JobOfferInput } from '@swipzen/shared/employer'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { changeJobStatus, createJob, getJob, updateJob } from '../../../api/employer/jobs'
+import { getOwnProfile } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
-import AppInput from '../../../components/ui/AppInput.vue'
-import AppSelect from '../../../components/ui/AppSelect.vue'
-import AppTextarea from '../../../components/ui/AppTextarea.vue'
+import AppSpinner from '../../../components/ui/AppSpinner.vue'
+import EmptyState from '../../../components/ui/EmptyState.vue'
+import ErrorState from '../../../components/ui/ErrorState.vue'
+import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
-import SampleNotice from '../../../components/ui/SampleNotice.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
-import { SAMPLE_COMPANY } from '../sample'
-import JobQuestionsEditor, { type DraftQuestion } from './JobQuestionsEditor.vue'
+import FormAlert from '../../auth/FormAlert.vue'
+import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
+import { describeStatus } from '../format'
+import JobActions from './JobActions.vue'
+import { apiFieldErrors, isNoAnswer, isNotFound, isOutdated } from './jobErrors'
+import JobFields from './JobFields.vue'
+import { checkJobForm, emptyJobForm, toJobForm, updateJobForm, type JobForm } from './jobForm'
 
-const MODALITY_OPTIONS: { value: Modality; label: string }[] = [
-  { value: 'ONSITE', label: 'Presencial' },
-  { value: 'HYBRID', label: 'Híbrido' },
-  { value: 'REMOTE', label: 'Remoto' },
-]
-const CATEGORY_OPTIONS = JOB_CATEGORIES.map((category) => ({ value: category, label: category }))
+type Action = 'save' | 'publish' | 'pause'
 
-const { show } = useToast()
+// The secondary one goes first.
+const ACTIONS: Record<JobStatus | 'NEW', { action: Action; label: string }[]> = {
+  NEW: [
+    { action: 'save', label: 'Borrador' },
+    { action: 'publish', label: 'Publicar' },
+  ],
+  DRAFT: [
+    { action: 'save', label: 'Guardar borrador' },
+    { action: 'publish', label: 'Publicar' },
+  ],
+  ACTIVE: [
+    { action: 'pause', label: 'Pausar' },
+    { action: 'save', label: 'Guardar cambios' },
+  ],
+  PAUSED: [
+    { action: 'save', label: 'Guardar cambios' },
+    { action: 'publish', label: 'Volver a publicar' },
+  ],
+  CLOSED: [],
+}
 
-const form = ref({
-  title: '',
-  companyName: SAMPLE_COMPANY.companyName,
-  location: '',
-  modality: '',
-  contractType: '',
-  category: '',
-  salaryMin: '',
-  salaryMax: '',
-  salaryCurrency: '',
-  summary: '',
-  sectionExperience: '',
-  sectionProfile: '',
-  sectionResponsibilities: '',
-  sectionBenefits: '',
+type Page = {
+  // Null until the first save.
+  job: JobOfferForEmployer | null
+  form: JobForm | null
+  missing: 'job' | 'profile' | null
+  loadError: string | null
+  errors: FieldErrors
+  apiError: string | null
+  running: Action | null
+  // On the way to another screen.
+  leaving: boolean
+}
+
+function emptyPage(): Page {
+  return reactive<Page>({
+    job: null,
+    form: null,
+    missing: null,
+    loadError: null,
+    errors: {},
+    apiError: null,
+    running: null,
+    leaving: false,
+  })
+}
+
+const props = defineProps<{ id?: string }>()
+
+const router = useRouter()
+const toast = useToast()
+
+// Each offer that is opened gets a new one, so a late answer about another does not end up in it.
+const page = shallowRef(emptyPage())
+const root = useTemplateRef<HTMLElement>('root')
+
+const jobStatus = computed(() => page.value.job?.status)
+const actions = computed(() => ACTIONS[jobStatus.value ?? 'NEW'])
+const heading = computed(() => {
+  if (jobStatus.value === 'CLOSED') return { title: 'Oferta cerrada' }
+  return {
+    title: props.id ? 'Editar oferta' : 'Nueva oferta',
+    description: jobStatus.value && describeStatus(jobStatus.value),
+  }
 })
-const questions = ref<DraftQuestion[]>([])
+
+async function load() {
+  const { id } = props
+  const current = (page.value = emptyPage())
+  try {
+    const job = id ? await getJob(id) : null
+    current.form = job ? toJobForm(job) : emptyJobForm((await getOwnProfile()).companyName)
+    current.job = job
+  } catch (error) {
+    if (isNotFound(error)) current.missing = id ? 'job' : 'profile'
+    else current.loadError = apiErrorMessage(error)
+  }
+}
+
+async function run(action: Action) {
+  const current = page.value
+  if (current.running || !current.form) return
+  const { input, errors } = checkJobForm(current.form, current.job)
+  const isPause = action === 'pause'
+  const statusBefore = current.job?.status
+  const focused = document.activeElement
+  current.leaving = false
+  current.apiError = null
+  current.errors = isPause ? {} : errors
+
+  if (isPause || input) {
+    current.running = action
+    await send(current, action, isPause ? undefined : input)
+    current.running = null
+  }
+  if (current !== page.value) return
+
+  await nextTick()
+  if (focus('[aria-invalid="true"]')) return
+  // Disabled and inert lose the focus. If it is elsewhere, the person took it there.
+  if (document.activeElement && document.activeElement !== document.body) return
+  // A new status is told under the title.
+  const isNews = !current.apiError && current.job?.status !== statusBefore
+  if (!isNews && (refocus(focused) || focus(`[data-action="${action}"]`))) return
+  focus('h1')
+}
+
+async function send(current: Page, action: Action, input?: JobOfferInput) {
+  const statusBefore = current.job?.status
+  let saved = current.job
+  let context = ''
+  try {
+    if (input) {
+      saved = await (saved ? updateJob(saved.id, input) : createJob(input))
+      // All that is written is in it, as the API keeps it.
+      current.form = toJobForm(saved)
+      await show(current, saved)
+      context = 'Tu oferta quedó guardada, pero sin publicar. '
+    }
+    if (saved && action !== 'save') {
+      const status = action === 'publish' ? 'ACTIVE' : 'PAUSED'
+      await show(current, await changeJobStatus(saved.id, status))
+    }
+    toast.show(doneNotice(action, statusBefore, current.job?.status), 'success')
+  } catch (error) {
+    if (context && isNoAnswer(error)) {
+      context = 'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó. '
+    }
+    if (current === page.value) return explain(current, error, context)
+    // On another screen, the notice has to say what it is about.
+    const failed = action === 'pause' ? 'No pudimos pausar' : 'No guardamos'
+    toast.show((context || `${failed} tu oferta. `) + apiErrorMessage(error), 'error')
+  }
+}
+
+function doneNotice(action: Action, before?: JobStatus, after?: JobStatus): string {
+  if (action === 'publish') return 'Publicamos tu oferta.'
+  if (action === 'pause') return 'Pausamos la oferta.'
+  if (after === 'DRAFT') return 'Guardamos el borrador.'
+  const notice = 'Guardamos los cambios.'
+  // Another tab may have paused or closed it meanwhile.
+  if (!before || !after || before === after) return notice
+  return `${notice} Esta oferta ahora está ${describeStatus(after).toLowerCase()}`
+}
+
+function receive(current: Page, job: JobOfferForEmployer) {
+  if (current.job && current.form) {
+    updateJobForm(current.form, toJobForm(current.job), toJobForm(job))
+  }
+  current.job = job
+}
+
+async function show(current: Page, job: JobOfferForEmployer) {
+  receive(current, job)
+  if (current !== page.value || current.leaving || props.id === job.id) return
+  // Replaced, so that going back does not open the empty form again.
+  await router.replace({ name: 'employer.job.edit', params: { id: job.id } })
+}
+
+async function explain(current: Page, error: unknown, context: string) {
+  if (current.job && isOutdated(error)) return reload(current, current.job.id)
+  current.errors = apiFieldErrors(error)
+  await nextTick()
+  if (!root.value?.querySelector('[aria-invalid="true"]')) {
+    current.apiError = context + apiErrorMessage(error)
+  }
+}
+
+// Another tab changed the offer or deleted it. What is written stays.
+async function reload(current: Page, id: string) {
+  try {
+    const job = await getJob(id)
+    receive(current, job)
+    const status = describeStatus(job.status).toLowerCase()
+    toast.show(`Esta oferta ya había cambiado. Ahora está ${status}`)
+  } catch (error) {
+    if (isNotFound(error)) {
+      current.job = null
+      current.missing = 'job'
+    } else {
+      toast.show(apiErrorMessage(error), 'error')
+    }
+  }
+}
+
+// False when it is gone or cannot take the focus.
+function refocus(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement) || element === document.body) return false
+  element.focus()
+  return document.activeElement === element
+}
+
+function focus(selector: string): boolean {
+  const element = root.value?.querySelector<HTMLElement>(selector)
+  element?.focus()
+  return Boolean(element)
+}
+
+async function focusTitle() {
+  await nextTick()
+  focus('h1')
+}
+
+async function onClosed(job: JobOfferForEmployer) {
+  receive(page.value, job)
+  await focusTitle()
+}
+
+async function onOutdated({ id }: JobOfferForEmployer) {
+  await reload(page.value, id)
+  await focusTitle()
+}
+
+watch(
+  () => props.id,
+  (id) => {
+    // After the first save, the offer of the new address is already here.
+    if (!id || id !== page.value.job?.id) void load()
+  },
+  { immediate: true },
+)
+// Replacing the address after that would bring the person back.
+onBeforeRouteLeave(() => {
+  page.value.leaving = true
+})
+onBeforeUnmount(() => {
+  page.value = emptyPage()
+})
 </script>
 
 <template>
-  <div class="max-w-3xl pb-8">
-    <PageHeader title="Nueva oferta" />
-    <SampleNotice class="-mt-2 mb-4.5 lg:-mt-4.5 lg:mb-7.5" />
+  <div ref="root" class="max-w-3xl pb-8">
+    <PageHeader v-bind="heading" />
 
-    <form class="flex flex-col gap-3.5" @submit.prevent="show('Disponible pronto')">
-      <p class="px-2 text-sm text-ink-muted lg:px-0">Los campos con * son obligatorios.</p>
+    <EmptyState
+      v-if="page.missing === 'job'"
+      title="No encontramos esa oferta"
+      description="Puede que ya no exista o que el enlace esté mal."
+    >
+      <LinkButton :to="{ name: 'employer.home' }">Volver a mis ofertas</LinkButton>
+    </EmptyState>
+    <EmptyState
+      v-else-if="page.missing === 'profile'"
+      title="Completa el perfil de tu empresa"
+      description="Lo necesitas para publicar ofertas."
+    >
+      <LinkButton :to="{ name: 'employer.profile' }">Completar perfil</LinkButton>
+    </EmptyState>
+    <ErrorState
+      v-else-if="page.loadError"
+      :title="id ? 'No pudimos cargar la oferta' : 'No pudimos abrir el formulario'"
+      :description="page.loadError"
+      @retry="load"
+    />
+    <AppSpinner v-else-if="!page.form" size="lg" class="w-full justify-center py-16" />
 
-      <SplitCard tone="fields">
-        <AppInput v-model="form.title" label="Título *" required />
-        <AppInput v-model="form.companyName" label="Empresa *" required />
-        <!-- Two fields share a row only where the longest option fits in half of it. -->
-        <div class="grid gap-x-1 @min-[20rem]:grid-cols-2">
-          <AppInput v-model="form.location" label="Ubicación *" required />
-          <AppSelect
-            v-model="form.modality"
-            label="Modalidad *"
-            :options="MODALITY_OPTIONS"
-            placeholder="Elige una"
-            required
-          />
-        </div>
-        <div class="grid gap-x-1 @min-[32rem]:grid-cols-2">
-          <AppInput v-model="form.contractType" label="Contrato *" required />
-          <AppSelect
-            v-model="form.category"
-            label="Categoría *"
-            :options="CATEGORY_OPTIONS"
-            placeholder="Elige una"
-            required
-          />
-        </div>
-        <!-- And three, where an amount of seven digits does. -->
-        <div
-          class="grid gap-x-1 @min-[18rem]:grid-cols-2 @min-[18rem]:*:last:col-span-2 @min-[21rem]:grid-cols-[1.45fr_1.25fr_1fr] @min-[21rem]:*:not-first:pl-4.5 @min-[21rem]:*:last:col-span-1"
-        >
-          <AppInput v-model="form.salaryMin" label="Sueldo desde" type="number" min="0" />
-          <AppInput v-model="form.salaryMax" label="Hasta" type="number" min="0" />
-          <AppInput v-model="form.salaryCurrency" label="Moneda" placeholder="USD" maxlength="3" />
-        </div>
-        <AppTextarea v-model="form.summary" label="Resumen *" :rows="3" required />
+    <template v-else-if="page.job?.status === 'CLOSED'">
+      <SplitCard tone="soft">
+        <h2 class="text-xl text-[length:min(var(--text-xl),(100cqw-3rem)/7)] font-bold">
+          {{ page.job.title }}
+        </h2>
+        <p class="mt-3 whitespace-pre-line">{{ page.job.summary }}</p>
       </SplitCard>
-
-      <section class="pt-3">
-        <h2 class="mb-3 px-6 text-lg font-semibold lg:px-0">Descripción</h2>
-        <SplitCard tone="fields">
-          <AppTextarea v-model="form.sectionExperience" label="Experiencia *" required />
-          <AppTextarea v-model="form.sectionProfile" label="Perfil *" required />
-          <AppTextarea v-model="form.sectionResponsibilities" label="Funciones *" required />
-          <AppTextarea v-model="form.sectionBenefits" label="Qué ofrecemos" />
-        </SplitCard>
-      </section>
-
-      <section class="pt-3 pb-3">
-        <h2 class="px-6 text-lg font-semibold lg:px-0">Preguntas Sí/No</h2>
-        <p class="mt-1 mb-3 px-6 text-ink-muted lg:px-0">
-          Quien postule las responderá antes de enviar. Puedes agregar hasta 10.
-        </p>
-        <JobQuestionsEditor v-model="questions" />
-      </section>
-
-      <div class="flex flex-wrap gap-3.5 *:flex-1 *:px-2.5">
-        <AppButton type="submit" variant="secondary">Borrador</AppButton>
-        <AppButton type="submit" class="grow-[1.7]!">Publicar</AppButton>
-      </div>
+      <p class="px-6 pt-4.5 lg:px-0">
+        Esta oferta ya no recibe postulaciones ni se puede volver a publicar.
+      </p>
+    </template>
+    <form v-else class="flex flex-col gap-3.5" novalidate @submit.prevent="run('save')">
+      <p class="px-2 text-sm text-ink-muted lg:px-0">Los campos con * son obligatorios.</p>
+      <!-- Inert while saving: what is written then would not be part of it. -->
+      <JobFields
+        v-model="page.form"
+        :errors="page.errors"
+        :saved="page.job"
+        :inert="page.running !== null || undefined"
+      >
+        <!-- Next to the buttons and not on top, which on a phone is off screen when saving. -->
+        <FormAlert v-if="page.apiError" :message="page.apiError" class="mt-1" />
+        <template #actions>
+          <!-- Enter sends the form, and that has to save it and never publish or pause it. -->
+          <AppButton
+            v-for="({ action, label }, index) in actions"
+            :key="action"
+            :type="action === 'save' ? 'submit' : 'button'"
+            :variant="index === 0 ? 'secondary' : 'primary'"
+            :data-action="action"
+            :loading="page.running === action"
+            :disabled="page.running !== null"
+            @click="action !== 'save' && run(action)"
+          >
+            {{ label }}
+          </AppButton>
+        </template>
+      </JobFields>
     </form>
+
+    <JobActions
+      v-if="page.job"
+      class="px-6 pt-6 lg:px-0"
+      :job="page.job"
+      :disabled="page.running !== null"
+      @closed="onClosed"
+      @outdated="onOutdated(page.job)"
+      @deleted="router.replace({ name: 'employer.home' })"
+    />
   </div>
 </template>
