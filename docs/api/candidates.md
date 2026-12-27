@@ -37,7 +37,7 @@ Las listas van de `startDate` más reciente a más antigua y, si empatan, primer
 
 ## Foto y CV
 
-El formato de una subida, los límites y sus errores están en [files.md](files.md). Los archivos se descargan con `GET /files/:id`, y por ahora solo los ve su dueño: el acceso de la empresa lo agrega A3.3.
+El formato de una subida, los límites y sus errores están en [files.md](files.md). Los archivos se descargan con `GET /files/:id`, y quién los ve está en `files.md`.
 
 - La foto es una sola: al subir otra, la anterior se borra.
 - El CV guarda sus versiones. La última que se sube queda vigente (`isCurrent`) y las demás se conservan, porque una postulación apunta a la que estaba vigente al enviarla.
