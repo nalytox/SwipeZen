@@ -43,7 +43,9 @@ async function submit() {
   apiError.value = null
   const parsed = EmployerProfileInputSchema.safeParse(form)
   if (!parsed.success) {
-    errors.value = fieldErrors(parsed.error, { contactEmail: 'Ingresa un correo válido.' })
+    // An empty one only fails for lack of a contact, and for that the schema has its own message.
+    const messages = form.contactEmail.trim() ? { contactEmail: 'Ingresa un correo válido.' } : {}
+    errors.value = fieldErrors(parsed.error, messages)
     await nextTick()
     focus('[aria-invalid]')
     return
@@ -140,7 +142,7 @@ async function submit() {
       </SplitCard>
     </section>
     <p v-if="!profile" class="px-6 text-sm text-ink-muted lg:px-0">
-      Al guardar podrás subir el logo.
+      Al guardar podrás subir tu logo y una imagen.
     </p>
   </form>
 </template>

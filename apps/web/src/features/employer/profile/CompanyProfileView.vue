@@ -7,18 +7,19 @@ import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
-import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import LogoutButton from '../../auth/LogoutButton.vue'
-import { formatPlace } from '../format'
-import CompanyLogo from './CompanyLogo.vue'
+import CompanyCard from './CompanyCard.vue'
+import CompanyImageEditor from './CompanyImageEditor.vue'
 import CompanyProfileForm from './CompanyProfileForm.vue'
 
 const profile = ref<EmployerProfile | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
-const editing = ref(false)
+// What takes the place of the sheet.
+const editing = ref<'profile' | 'image' | null>(null)
+const newPhoto = ref<File | null>(null)
 
 const toast = useToast()
 const sheet = useTemplateRef<HTMLElement>('sheet')
@@ -42,19 +43,34 @@ async function load() {
   }
 }
 
-async function closeForm() {
-  editing.value = false
+async function backToSheet(link: 'edit-profile' | 'image-link') {
+  editing.value = null
   await nextTick()
-  sheet.value?.querySelector('button')?.focus()
+  sheet.value?.querySelector<HTMLElement>(`[data-${link}]`)?.focus()
 }
 
 function onSaved(saved: EmployerProfile) {
   profile.value = saved
-  void closeForm()
+  void backToSheet('edit-profile')
+}
+
+function editImage(file: File | null) {
+  newPhoto.value = file
+  editing.value = 'image'
+}
+
+// Only what changed: the logo and the image can be uploading at once, and either answer can come last.
+function update(changes: Partial<EmployerProfile>) {
+  if (profile.value) profile.value = { ...profile.value, ...changes }
+}
+
+function onImageUpdated({ imageFileId, imageShape }: EmployerProfile) {
+  update({ imageFileId, imageShape })
+  void backToSheet('image-link')
 }
 
 function onLogoFailed() {
-  // The reason is on the sheet, which is hidden while the form is open.
+  // The reason is on the sheet, which is hidden while something is being edited.
   if (editing.value) toast.show('No pudimos actualizar el logo.', 'error')
 }
 
@@ -63,7 +79,7 @@ void load()
 
 <template>
   <div class="pb-8">
-    <PageHeader title="Tu empresa">
+    <PageHeader v-if="editing !== 'image'" title="Tu empresa">
       <LogoutButton class="lg:hidden" />
     </PageHeader>
 
@@ -81,10 +97,17 @@ void load()
       @retry="load"
     />
     <CompanyProfileForm
-      v-else-if="!profile || editing"
+      v-else-if="!profile || editing === 'profile'"
       :profile="profile"
       @saved="onSaved"
-      @cancel="closeForm"
+      @cancel="backToSheet('edit-profile')"
+    />
+    <CompanyImageEditor
+      v-else-if="editing === 'image'"
+      :profile="profile"
+      :new-photo="newPhoto"
+      @updated="onImageUpdated"
+      @cancel="backToSheet('image-link')"
     />
     <!-- Hidden and not removed while editing: a logo that is still uploading has to end up here. -->
     <div
@@ -93,21 +116,20 @@ void load()
       ref="sheet"
       class="lg:grid lg:grid-cols-[28.5rem_minmax(0,1fr)] lg:items-start lg:gap-20"
     >
-      <CompanyLogo :profile="profile" @updated="profile = $event" @failed="onLogoFailed">
-        <h2 class="text-3xl text-[length:min(var(--text-3xl),(100cqw-3rem)/6.2)] font-bold">
-          {{ profile.companyName }}
-        </h2>
-        <p class="mt-3">
-          {{ formatPlace(profile.city, profile.country) || 'Ciudad y país sin completar' }}
-        </p>
+      <CompanyCard
+        :profile="profile"
+        @logo-updated="update({ logoFileId: $event.logoFileId })"
+        @logo-failed="onLogoFailed"
+        @edit-image="editImage"
+      >
         <template #actions>
           <!-- The focus comes here after saving, and the margin brings the title into view. -->
-          <AppButton class="scroll-mt-[50dvh]" @click="editing = true">
+          <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="editing = 'profile'">
             <!-- In one span, because the button leaves a gap between its children. -->
             <span>Editar<span class="sr-only"> perfil</span></span>
           </AppButton>
         </template>
-      </CompanyLogo>
+      </CompanyCard>
 
       <div class="px-6 pt-6.5 lg:px-0 lg:pt-6">
         <p v-if="profile.description" class="max-w-prose whitespace-pre-line">
@@ -134,14 +156,6 @@ void load()
           <p class="mt-1 text-ink-muted">
             El correo y el teléfono solo los ven las personas con las que haces Match.
           </p>
-          <SplitCard
-            v-if="!profile.contactEmail && !profile.phone"
-            class="-mx-6 mt-3.5 w-auto! lg:mx-0"
-          >
-            <p>
-              Completa al menos uno. Sin ellos, quien haga Match contigo no tendrá cómo contactarte.
-            </p>
-          </SplitCard>
           <dl class="mt-4 flex flex-col gap-4">
             <div v-for="{ label, value } in contact" :key="label">
               <dt class="text-xs text-ink-muted">{{ label }}</dt>

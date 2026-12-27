@@ -1,4 +1,4 @@
-import type { EmployerPublic } from '@swipzen/shared/common'
+import type { EmployerPublic, ImageShape } from '@swipzen/shared/common'
 import type { EmployerProfile, EmployerProfileInput } from '@swipzen/shared/employer'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
@@ -42,41 +42,62 @@ export async function saveOwnProfile(
   })
 }
 
-export async function replaceLogo(
+async function saveFile(
   userId: string,
-  file: Express.Multer.File,
-): Promise<EmployerProfile> {
+  kind: 'LOGO' | 'COMPANY_IMAGE',
+  { buffer, mimetype: mime, originalname: originalName }: Express.Multer.File,
+): Promise<string> {
   // Antes de guardar el archivo: sin perfil quedaría huérfano.
   await getOwnProfile(userId)
-  const { id: logoFileId } = await saveUpload({
-    ownerUserId: userId,
-    kind: 'LOGO',
-    buffer: file.buffer,
-    mime: file.mimetype,
-    originalName: file.originalname,
-  })
+  const { id } = await saveUpload({ ownerUserId: userId, kind, buffer, mime, originalName })
+  return id
+}
+
+async function changeFile(
+  userId: string,
+  relation: 'logoFile' | 'imageFile',
+  data: Prisma.EmployerProfileUncheckedUpdateInput,
+): Promise<EmployerProfile> {
   const { profile, previous } = await prisma.$transaction(async (tx) => {
-    // Sin el bloqueo, dos subidas a la vez leen el mismo logo anterior y una queda huérfana.
+    // Sin el bloqueo, dos subidas a la vez leen el mismo archivo anterior y una queda huérfana.
     await tx.$queryRaw`SELECT 1 FROM employer_profiles WHERE user_id = ${userId}::uuid FOR UPDATE`
-    const { logoFile: previous } = await tx.employerProfile.findUniqueOrThrow({
+    const { [relation]: previous } = await tx.employerProfile.findUniqueOrThrow({
       where: { userId },
-      select: { logoFile: true },
+      select: { logoFile: true, imageFile: true },
     })
-    const profile = await tx.employerProfile.update({
-      where: { userId },
-      data: { logoFileId },
-      select: ownFields,
-    })
+    const profile = await tx.employerProfile.update({ where: { userId }, data, select: ownFields })
     if (previous) await tx.file.delete({ where: { id: previous.id } })
     return { profile, previous }
   })
   if (previous) {
     const { storageKey } = previous
     await storage.delete(storageKey).catch((err: unknown) => {
-      logger.error({ err, storageKey }, 'No se pudo borrar el archivo del logo anterior')
+      logger.error({ err, storageKey }, 'No se pudo borrar el archivo anterior de una empresa')
     })
   }
   return profile
+}
+
+export async function replaceLogo(
+  userId: string,
+  file: Express.Multer.File,
+): Promise<EmployerProfile> {
+  const logoFileId = await saveFile(userId, 'LOGO', file)
+  return changeFile(userId, 'logoFile', { logoFileId })
+}
+
+export async function replaceImage(
+  userId: string,
+  file: Express.Multer.File,
+  imageShape: ImageShape,
+): Promise<EmployerProfile> {
+  const imageFileId = await saveFile(userId, 'COMPANY_IMAGE', file)
+  return changeFile(userId, 'imageFile', { imageFileId, imageShape })
+}
+
+export async function removeImage(userId: string): Promise<EmployerProfile> {
+  await getOwnProfile(userId)
+  return changeFile(userId, 'imageFile', { imageFileId: null, imageShape: null })
 }
 
 export async function getPublicProfile(id: string): Promise<EmployerPublic> {

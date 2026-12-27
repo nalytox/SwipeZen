@@ -1,4 +1,4 @@
-import { EmployerProfileInputSchema } from '@swipzen/shared/employer'
+import { CompanyImageQuerySchema, EmployerProfileInputSchema } from '@swipzen/shared/employer'
 import { Router } from 'express'
 import { requireRole } from '../../middleware/auth'
 import { upload } from '../../middleware/upload'
@@ -16,5 +16,13 @@ employersRouter.put(
   controller.saveOwnProfile,
 )
 employersRouter.post('/me/logo', ...upload('LOGO'), controller.replaceLogo)
+employersRouter.post(
+  '/me/image',
+  // Antes de upload, para no leer el archivo de un pedido malo.
+  validate({ query: CompanyImageQuerySchema }),
+  ...upload('COMPANY_IMAGE'),
+  controller.replaceImage,
+)
+employersRouter.delete('/me/image', controller.removeImage)
 
 employersRouter.get('/:id', validate({ params: idParams }), controller.getPublicProfile)

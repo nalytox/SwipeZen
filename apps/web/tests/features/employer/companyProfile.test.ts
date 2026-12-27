@@ -7,6 +7,7 @@ import { getOwnProfile, saveOwnProfile } from '../../../src/api/employer/profile
 import { useToast } from '../../../src/composables/useToast'
 import { useUpload } from '../../../src/composables/useUpload'
 import { deferred } from '../../deferred'
+import { filePicker } from './filePicker'
 import { mountEmployer } from './mountEmployer'
 
 vi.mock('../../../src/api/employer/profile')
@@ -132,18 +133,6 @@ describe('ficha de la empresa', () => {
     expect(value('Sitio web')).toBe('https://treshornos.example')
   })
 
-  it.each([
-    ['sin correo ni teléfono avisa', { contactEmail: null, phone: null }, true],
-    ['con solo el correo no avisa', { phone: null }, false],
-    ['con solo el teléfono no avisa', { contactEmail: null }, false],
-  ])('%s que un Match no podría contactarla', async (_case, missing, warns) => {
-    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, ...missing })
-
-    const { main } = await mountProfile()
-
-    expect(main.text().includes('no tendrá cómo contactarte')).toBe(warns)
-  })
-
   it('con solo el nombre, dice qué falta y no deja un enlace vacío', async () => {
     vi.mocked(getOwnProfile).mockResolvedValue({
       ...PROFILE,
@@ -175,6 +164,42 @@ describe('ficha de la empresa', () => {
     expect(getOwnProfile).toHaveBeenCalledTimes(2)
     expect(main.find('[role="alert"]').exists()).toBe(false)
     expect(main.get('h2').text()).toBe('Panadería Tres Hornos')
+  })
+})
+
+describe('imagen de la empresa', () => {
+  const IMAGE_ID = '3e9d5c80-2b1f-4a6d-9c37-8f4e1b0a7d52'
+  const NAME = 'Panadería Tres Hornos'
+  const PLACE = 'San Fernando, Chile'
+
+  it.each([
+    ['horizontal', 'WIDE', [NAME, PLACE, 'Cambiar imagen', 'Subir logo']],
+    // The place and the link go beside the image.
+    ['cuadrada', 'SQUARE', [PLACE, 'Cambiar imagen', NAME, 'Subir logo']],
+  ] as const)('%s: va arriba y lo demás sigue en su orden', async (_case, imageShape, order) => {
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, imageFileId: IMAGE_ID, imageShape })
+
+    const { main } = await mountProfile()
+
+    const image = main.get('img')
+    expect(image.attributes('src')).toMatch(new RegExp(`/api/v1/files/${IMAGE_ID}$`))
+    expect(image.attributes('alt')).toBe('Imagen de Panadería Tres Hornos')
+    expect(main.get('h2').element.compareDocumentPosition(image.element)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    )
+    const places = order.map((text) => main.text().indexOf(text))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual(places.toSorted((a, b) => a - b))
+    expect(main.text().split(PLACE)).toHaveLength(2)
+  })
+
+  it('sin imagen, la tarjeta de siempre', async () => {
+    const { main } = await mountProfile()
+
+    expect(main.find('img').exists()).toBe(false)
+    expect(main.text()).toMatch(
+      /Panadería Tres Hornos\s*San Fernando, Chile\s*Agregar imagen\s*Subir logo/,
+    )
   })
 })
 
@@ -219,7 +244,7 @@ describe('completar el perfil por primera vez', () => {
 
     expect(main.find('[role="alert"]').exists()).toBe(false)
     expect(main.text()).toContain('Cuéntales quiénes son a las personas que buscan trabajo.')
-    expect(main.text()).toContain('Al guardar podrás subir el logo.')
+    expect(main.text()).toContain('Al guardar podrás subir tu logo y una imagen.')
     for (const label of [
       'Nombre de la empresa *',
       'Descripción',
@@ -295,6 +320,36 @@ describe('completar el perfil por primera vez', () => {
     expect(document.activeElement).toBe(field('Correo de contacto').element)
   })
 
+  it('sin correo ni teléfono no guarda, y lo dice en el correo', async () => {
+    const { field, description, submit } = await mountProfile()
+
+    await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await field('Correo de contacto').setValue(' ')
+    await submit()
+
+    expect(saveOwnProfile).not.toHaveBeenCalled()
+    expect(description('Correo de contacto')).toBe(
+      'Deja un correo o un teléfono, para que puedan contactarte.',
+    )
+    expect(field('Teléfono').attributes('aria-invalid')).toBeUndefined()
+    expect(document.activeElement).toBe(field('Correo de contacto').element)
+  })
+
+  it('con el teléfono basta', async () => {
+    vi.mocked(saveOwnProfile).mockResolvedValue({ ...PROFILE, contactEmail: null })
+    const { main, field, submit } = await mountProfile()
+
+    await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await submit()
+    await field('Teléfono').setValue('+56 9 0000 0000')
+    await submit()
+
+    expect(vi.mocked(saveOwnProfile).mock.calls).toMatchObject([
+      [{ contactEmail: null, phone: '+56 9 0000 0000' }],
+    ])
+    expect(main.find('form').exists()).toBe(false)
+  })
+
   it('si la API falla, muestra el mensaje y conserva lo escrito', async () => {
     vi.mocked(saveOwnProfile).mockRejectedValueOnce(
       new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.'),
@@ -303,6 +358,7 @@ describe('completar el perfil por primera vez', () => {
 
     await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
     await field('Descripción').setValue('Pan de masa madre.')
+    await field('Teléfono').setValue('+56 9 0000 0000')
     await submit()
 
     expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
@@ -322,6 +378,7 @@ describe('completar el perfil por primera vez', () => {
       .mockReturnValueOnce(deferred<EmployerProfile>().promise)
     const { main, field, submit } = await mountProfile()
     await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await field('Teléfono').setValue('+56 9 0000 0000')
 
     await submit()
     expect(main.find('[role="alert"]').exists()).toBe(true)
@@ -334,6 +391,7 @@ describe('completar el perfil por primera vez', () => {
     vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
     const { button, field } = await mountProfile()
     await field('Nombre de la empresa *').setValue('Panadería Tres Hornos')
+    await field('Teléfono').setValue('+56 9 0000 0000')
 
     const save = button('Guardar perfil').element
     for (const detail of [1, 2]) {
@@ -427,26 +485,8 @@ describe('logo', () => {
   async function mountLogo(profile: EmployerProfile = PROFILE) {
     vi.mocked(getOwnProfile).mockResolvedValue(profile)
     const mounted = await mountProfile()
-    const input = mounted.main.get<HTMLInputElement>('input[type="file"]')
-
-    // jsdom has no file dialog. As in a browser, choosing the file that is already there fires
-    // nothing, and clearing the value forgets it.
-    let chosen: File[] = []
-    Object.defineProperties(input.element, {
-      files: { get: () => chosen },
-      value: { get: () => chosen[0]?.name ?? '', set: () => (chosen = []) },
-    })
-    return {
-      ...mounted,
-      input,
-      control: () => input.element.closest('label')?.textContent?.trim(),
-      choose: async (file: File) => {
-        if (chosen[0] === file) return
-        chosen = [file]
-        await input.trigger('change')
-        await flushPromises()
-      },
-    }
+    const { input, label, choose } = filePicker(mounted.main, /logo/)
+    return { ...mounted, input, control: label, choose }
   }
 
   // The real one leaves the reason in `error` and rejects with it.
