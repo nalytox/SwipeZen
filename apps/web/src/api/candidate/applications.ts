@@ -9,3 +9,14 @@ export function apply(input: ApplicationInput): Promise<ApplicationForCandidate>
     schema: ApplicationForCandidateSchema,
   })
 }
+
+export function getApplications(signal?: AbortSignal): Promise<ApplicationForCandidate[]> {
+  return apiFetch('/applications/mine', { schema: ApplicationForCandidateSchema.array(), signal })
+}
+
+export function withdrawApplication(id: string): Promise<ApplicationForCandidate> {
+  return apiFetch(`/applications/${encodeURIComponent(id)}/withdraw`, {
+    method: 'POST',
+    schema: ApplicationForCandidateSchema,
+  })
+}

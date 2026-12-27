@@ -613,7 +613,7 @@ describe('borrador', () => {
 })
 
 describe('enviar', () => {
-  it('espera la respuesta, se envía una sola vez y termina con un enlace a Explorar', async () => {
+  it('espera la respuesta, se envía una sola vez y termina con enlaces a Postulaciones y Explorar', async () => {
     const answer = deferred<ApplicationForCandidate>()
     vi.mocked(apply).mockReturnValueOnce(answer.promise)
     const { main, toLastStep, button, titles, link } = await open()
@@ -638,7 +638,7 @@ describe('enviar', () => {
     expect(focused()).toBe('Postulación enviada')
     expect(main.text()).toContain('Cargo 1')
     expect(link('Ir a Explorar')!.attributes('href')).toBe('/candidato')
-    expect(main.find('a[href="/candidato/postulaciones"]').exists()).toBe(false)
+    expect(link('Ver postulaciones')!.attributes('href')).toBe('/candidato/postulaciones')
     expect(draftKeys()).toEqual([])
   })
 
@@ -657,6 +657,7 @@ describe('enviar', () => {
     expect(main.text()).toContain(text)
     expect(main.find('form').exists()).toBe(false)
     expect(link('Ir a Explorar')).toBeDefined()
+    expect(link('Ver postulaciones') !== undefined).toBe(code === 'APPLICATION_DUPLICATE')
     expect(draftKeys()).toEqual([])
   })
 
