@@ -6,7 +6,7 @@ Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archi
 
 ## Etapa actual
 
-Etapa 3. A2.4 y A3.1 están en revisión; A3.1 va encima de A2.4, así que se fusiona después. Siguen A3.2 y A3.3, que dependen de A3.1.
+Etapa 3. La Etapa 2 está fusionada y A3.1 está en revisión. Siguen A3.2 y A3.3, que dependen de A3.1.
 
 ## Tarjetas
 
@@ -18,8 +18,8 @@ Etapa 3. A2.4 y A3.1 están en revisión; A3.1 va encima de A2.4, así que se fu
 | A2.1 | Fusionada | feat/a2.1-perfil-candidato | #13 |
 | A2.2 | Fusionada (API #16, pantallas #19) | feat/a2.2-pantallas | #19 |
 | A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
-| A2.4 | En revisión (PR abierto) | feat/a2.4-por-completar | #23 |
-| A3.1 | En revisión (PR abierto), encima del #23 | feat/a3.1-asistente | #24 |
+| A2.4 | Fusionada | feat/a2.4-por-completar | #23 |
+| A3.1 | En revisión (PR abierto) | feat/a3.1-asistente | #24 |
 | A3.2 | Lista cuando se fusione A3.1 | | |
 | A3.3 | Lista cuando se fusione A3.1 | | |
 
