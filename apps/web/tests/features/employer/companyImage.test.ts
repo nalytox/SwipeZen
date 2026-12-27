@@ -161,12 +161,12 @@ describe('agregar la imagen', () => {
   })
 
   it.each([
-    ['una vertical', bitmap(900, 1600), 'SQUARE', 'vertical'],
-    ['una casi cuadrada', bitmap(1200, 900), 'SQUARE', 'horizontal'],
-    ['una apaisada', bitmap(1920, 1080), 'WIDE', 'vertical'],
-    ['una muy ancha', bitmap(4000, 500), 'WIDE', 'horizontal'],
+    ['una vertical', bitmap(900, 1600), 'SQUARE', 'vertical', '50 % desde arriba'],
+    ['una casi cuadrada', bitmap(1200, 900), 'SQUARE', 'horizontal', '50 % desde la izquierda'],
+    ['una apaisada', bitmap(1920, 1080), 'WIDE', 'vertical', '50 % desde arriba'],
+    ['una muy ancha', bitmap(4000, 500), 'WIDE', 'horizontal', '50 % desde la izquierda'],
   ] as const)('%s ya viene con su forma y se mueve por lo que sobra', async (...photo) => {
-    const [, size, expected, orientation] = photo
+    const [, size, expected, orientation, spoken] = photo
     const { shape, slider } = await mountPhoto(size)
 
     expect(shape()).toBe(expected)
@@ -175,6 +175,7 @@ describe('agregar la imagen', () => {
       'aria-valuemin': '0',
       'aria-valuemax': '100',
       'aria-valuenow': '50',
+      'aria-valuetext': spoken,
       'aria-orientation': orientation,
       tabindex: '0',
     })
@@ -191,6 +192,14 @@ describe('agregar la imagen', () => {
 
     await choose('SQUARE')
     expect(value()).toBe('55')
+  })
+
+  it('lo transparente se ve blanco, que es como se guarda', async () => {
+    const { main, slider, choose } = await mountPhoto(bitmap(1368, 456))
+    expect(main.get('img').classes()).toContain('bg-white')
+
+    await choose('SQUARE')
+    expect(slider().classes()).toContain('bg-white')
   })
 
   it('si no sobra nada que mover, no pide arrastrarla', async () => {
@@ -495,13 +504,15 @@ describe('con una imagen ya guardada', () => {
   })
 
   it('al cambiarla por otra se puede encuadrar y guardar', async () => {
-    const { main, picker, slider, click, title, picture } = await mountSaved()
+    const { main, picker, slider, button, click, title, picture } = await mountSaved()
     vi.mocked(openPhoto).mockResolvedValueOnce(bitmap(1920, 1080))
 
     await picker(/Cambiar/).choose(OVEN)
     expect(main.text()).toContain('horno.png')
     expect(main.text()).not.toContain('Tu imagen actual')
     expect(slider().exists()).toBe(true)
+    // It would delete the saved one, which is not on screen.
+    expect(button('Quitar')).toBeUndefined()
 
     await click('Guardar')
     expect(upload).toHaveBeenCalledExactlyOnceWith('/employers/me/image?shape=WIDE', CROP, {

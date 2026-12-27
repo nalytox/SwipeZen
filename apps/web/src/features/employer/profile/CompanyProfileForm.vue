@@ -142,7 +142,7 @@ async function submit() {
       </SplitCard>
     </section>
     <p v-if="!profile" class="px-6 text-sm text-ink-muted lg:px-0">
-      Al guardar podrás subir el logo.
+      Al guardar podrás subir tu logo y una imagen.
     </p>
   </form>
 </template>

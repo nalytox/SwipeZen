@@ -51,16 +51,18 @@ async function uploadLogo(file: File) {
   <SplitCard tone="fields">
     <!-- One above the other with a very large text, which does not fit beside the square. -->
     <div v-if="profile.imageFileId" class="mb-1 flex gap-1 @max-2xs:flex-col">
-      <img
-        :src="fileUrl(profile.imageFileId)"
-        :alt="`Imagen de ${profile.companyName}`"
-        class="bg-lilac-100 object-cover"
-        :class="
-          isSquare
-            ? 'aspect-square w-[min(50%-2px,11.875rem)] @max-2xs:w-full'
-            : 'aspect-3/1 w-full'
-        "
-      />
+      <!-- The cell stretches with the one beside it, and the image keeps its shape. -->
+      <div
+        class="bg-lilac"
+        :class="isSquare ? 'w-[min(50%-2px,11.875rem)] @max-2xs:w-full' : 'w-full'"
+      >
+        <img
+          :src="fileUrl(profile.imageFileId)"
+          :alt="`Imagen de ${profile.companyName}`"
+          class="w-full bg-lilac-100 object-cover"
+          :class="isSquare ? 'aspect-square' : 'aspect-3/1'"
+        />
+      </div>
       <div
         v-if="isSquare"
         class="flex min-w-0 flex-1 flex-col items-start justify-between gap-3 bg-lilac pt-5.5 pr-2.5 pb-5 pl-5"

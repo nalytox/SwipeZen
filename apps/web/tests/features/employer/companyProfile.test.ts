@@ -244,7 +244,7 @@ describe('completar el perfil por primera vez', () => {
 
     expect(main.find('[role="alert"]').exists()).toBe(false)
     expect(main.text()).toContain('Cuéntales quiénes son a las personas que buscan trabajo.')
-    expect(main.text()).toContain('Al guardar podrás subir el logo.')
+    expect(main.text()).toContain('Al guardar podrás subir tu logo y una imagen.')
     for (const label of [
       'Nombre de la empresa *',
       'Descripción',

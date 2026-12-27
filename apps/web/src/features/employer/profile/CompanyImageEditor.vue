@@ -191,8 +191,8 @@ onBeforeUnmount(() => {
               v-else
               :src="imageUrl"
               :alt="`Imagen de ${profile.companyName}`"
-              class="bg-lilac-100 object-cover"
-              :class="frame"
+              class="object-cover"
+              :class="[frame, photo ? 'bg-white' : 'bg-lilac-100']"
             />
             <div
               v-if="isSquare"
@@ -246,15 +246,6 @@ onBeforeUnmount(() => {
         <FormAlert v-if="error" :message="error" class="mt-1" />
         <template v-if="photo || profile.imageFileId" #actions>
           <AppButton
-            v-if="profile.imageFileId"
-            variant="secondary"
-            :loading="sending === 'remove'"
-            :disabled="opening || sending !== null"
-            @click="send('remove', removeCompanyImage)"
-          >
-            Quitar
-          </AppButton>
-          <AppButton
             v-if="photo"
             class="tabular-nums"
             :loading="sending === 'save'"
@@ -262,6 +253,16 @@ onBeforeUnmount(() => {
             @click="save"
           >
             {{ sending === 'save' ? `Subiendo, ${progress} %` : 'Guardar' }}
+          </AppButton>
+          <!-- Never beside a new photo: it deletes the saved image, which is not on screen then. -->
+          <AppButton
+            v-else
+            variant="secondary"
+            :loading="sending === 'remove'"
+            :disabled="opening || sending !== null"
+            @click="send('remove', removeCompanyImage)"
+          >
+            Quitar
           </AppButton>
         </template>
       </SplitCard>

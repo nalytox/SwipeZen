@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ImageShape } from '@swipzen/shared/common'
-import { useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { cropArea, type Size } from './imageCrop'
 
 const props = defineProps<{
@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 // From 0 (left or top) to 1 (right or bottom).
 const position = defineModel<number>({ required: true })
+const percent = computed(() => Math.round(position.value * 100))
 
 // Below this, in any direction, the finger is still touching a point.
 const DRAG_START_PX = 8
@@ -94,9 +95,10 @@ function onPointerCancel(event: PointerEvent) {
     :aria-orientation="axis === 'x' ? 'horizontal' : 'vertical'"
     aria-valuemin="0"
     aria-valuemax="100"
-    :aria-valuenow="Math.round(position * 100)"
+    :aria-valuenow="percent"
+    :aria-valuetext="`${percent} % desde ${axis === 'x' ? 'la izquierda' : 'arriba'}`"
     :aria-disabled="disabled"
-    class="relative cursor-grab touch-none overflow-clip select-none focus-visible:z-10 active:cursor-grabbing"
+    class="relative cursor-grab touch-none overflow-clip bg-white select-none focus-visible:z-10 active:cursor-grabbing"
     @keydown.exact="onKeydown"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
