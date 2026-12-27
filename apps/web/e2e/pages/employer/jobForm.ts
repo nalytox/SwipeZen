@@ -27,7 +27,7 @@ export function completeJob() {
     'Título *': `Analista de datos ${randomUUID().slice(0, 8)}`,
     'Empresa *': 'Tres Hornos Colchagua',
     'Modalidad *': 'Híbrido',
-    'Comuna *': 'San Fernando',
+    'Comuna *': "San Fernando, O'Higgins",
     'Contrato *': 'Plazo fijo',
     'Jornada *': 'Por turnos',
     'Categoría *': 'Tecnología y datos',

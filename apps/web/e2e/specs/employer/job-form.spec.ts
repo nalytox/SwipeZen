@@ -121,7 +121,7 @@ async function chooseWithArrows(list: Locator, option: string) {
 
 test('se escribe y se publica solo con el teclado', async ({ page, company }) => {
   const job = completeJob()
-  // Written in a hurry: the form puts the capital letters and the dots.
+  // Written in a hurry: the form puts the capital letters, the region and the dots.
   const typed = {
     ...job,
     'Comuna *': 'san fernando',
@@ -201,6 +201,22 @@ test('los errores salen todos juntos, el foco va al primero y al corregirlos se 
   await expect(page).toHaveURL(EDIT_JOB)
 })
 
+test('guardar con Enter deja el foco y la página donde estaban', async ({ page, company }) => {
+  await company.signUp()
+  await page.goto(NEW_JOB)
+  await writeJob(page, requiredJob())
+  await button(page, 'Borrador').click()
+  await expect(page).toHaveURL(EDIT_JOB)
+
+  await page.goto(page.url())
+  const title = field(page, 'Título *')
+  await title.fill('Analista de ventas')
+  await title.press('Enter')
+  await expect(page.getByText('Guardamos el borrador.')).toBeVisible()
+  await expect(title).toBeFocused()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
+
 test('una oferta remota se publica sin comuna', async ({ page, company }) => {
   const job: JobText = { ...requiredJob(), 'Modalidad *': 'Remoto' }
   delete job['Comuna *']
@@ -231,7 +247,7 @@ test('si no se pudo publicar, la oferta queda guardada y reintentar no crea otra
 
   const alert = page.getByRole('alert')
   await expect(alert).toHaveText(
-    'Tu oferta quedó guardada, pero sin publicar. No pudimos conectar con el servidor.',
+    'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó. No pudimos conectar con el servidor.',
   )
   await expect(alert).toBeInViewport({ ratio: 1 })
   await expect(page).toHaveURL(EDIT_JOB)
