@@ -1,6 +1,6 @@
 # Postulaciones del candidato
 
-Rutas bajo `/api/v1/applications`, todas con rol CANDIDATE. `ApplicationInput` está en `@swipzen/shared/candidate`; `ApplicationForCandidate`, en `@swipzen/shared/common`.
+Rutas bajo `/api/v1/applications`, todas con rol CANDIDATE. `ApplicationInput` y `ApplicationsQuery` están en `@swipzen/shared/candidate`; `ApplicationForCandidate`, en `@swipzen/shared/common`.
 
 ## Endpoints
 
@@ -72,6 +72,134 @@ HTTP/1.1 400 Bad Request
     "code": "VALIDATION_ERROR",
     "message": "Los datos enviados no son válidos.",
     "details": [{ "path": "answers", "message": "Falta responder: ¿Tienes experiencia con SQL?" }]
+  }
+}
+```
+
+### GET /applications/mine
+- Rol: CANDIDATE
+- Query: `ApplicationsQuery`. `status` es opcional: `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN` o `MATCH`. Se manda una sola vez
+- 200: `ApplicationForCandidate[]`, solo las propias, de la más reciente a la más antigua y sin paginar. Sin perfil, lista vacía
+- Errores: 400 VALIDATION_ERROR (`status` vacío, repetido o que no existe) · 401 UNAUTHENTICATED · 403 FORBIDDEN
+- Incluye las de ofertas pausadas, cerradas o borradas.
+- Ejemplo:
+
+```http
+GET /api/v1/applications/mine?status=PENDING
+Authorization: Bearer <accessToken>
+```
+
+```http
+HTTP/1.1 200 OK
+
+[
+  {
+    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "status": "PENDING",
+    "submittedAt": "2026-12-27T15:04:05.000Z",
+    "decidedAt": null,
+    "jobOffer": {
+      "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69",
+      "title": "Analista de datos",
+      "companyName": "Nube Canela Software",
+      "logoFileId": null,
+      "companyImageFileId": "5e8b1c2d-7a6f-4c3b-9d2e-8f1a0b9c7d6e",
+      "companyImageShape": "WIDE",
+      "imageFileId": null,
+      "location": "Rancagua",
+      "modality": "HYBRID",
+      "contractType": "Indefinido",
+      "category": "Tecnología y datos",
+      "salaryMin": 1200000,
+      "salaryMax": 1500000,
+      "salaryCurrency": "CLP",
+      "summary": "Vas a ordenar los datos de reservas y convertirlos en reportes.",
+      "publishedAt": "2026-12-24T15:04:05.000Z"
+    }
+  }
+]
+```
+
+### GET /applications/:id
+- Rol: CANDIDATE
+- 200: `ApplicationForCandidate`, también si la oferta está pausada, cerrada o borrada
+- Errores: 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (no existe, es de otra persona o el id está mal formado)
+- Ejemplo:
+
+```http
+GET /api/v1/applications/9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+Authorization: Bearer <accessToken>
+```
+
+```http
+HTTP/1.1 200 OK
+
+{
+  "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "status": "PENDING",
+  "submittedAt": "2026-12-27T15:04:05.000Z",
+  "decidedAt": null,
+  "jobOffer": {
+    "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69",
+    "title": "Analista de datos",
+    "companyName": "Nube Canela Software",
+    "logoFileId": null,
+    "companyImageFileId": "5e8b1c2d-7a6f-4c3b-9d2e-8f1a0b9c7d6e",
+    "companyImageShape": "WIDE",
+    "imageFileId": null,
+    "location": "Rancagua",
+    "modality": "HYBRID",
+    "contractType": "Indefinido",
+    "category": "Tecnología y datos",
+    "salaryMin": 1200000,
+    "salaryMax": 1500000,
+    "salaryCurrency": "CLP",
+    "summary": "Vas a ordenar los datos de reservas y convertirlos en reportes.",
+    "publishedAt": "2026-12-24T15:04:05.000Z"
+  }
+}
+```
+
+### POST /applications/:id/withdraw
+- Rol: CANDIDATE. Sin body
+- 200: `ApplicationForCandidate`, ya en `WITHDRAWN`
+- Errores: 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (no existe, es de otra persona o el id está mal formado) · 409 INVALID_TRANSITION (está en `REJECTED`, `WITHDRAWN` o `MATCH`)
+- Sirve desde `PENDING` y `ACCEPTED` (C-01), también si la oferta está pausada, cerrada o borrada.
+- Es definitivo: no se puede volver a postular a esa oferta, que tampoco vuelve al feed ni a Por completar.
+- Conserva las respuestas, la carta, el CV y `decidedAt`.
+- Si la empresa la rechaza en ese momento, espera a que termine y responde 409.
+- Ejemplo:
+
+```http
+POST /api/v1/applications/9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d/withdraw
+Authorization: Bearer <accessToken>
+```
+
+```http
+HTTP/1.1 200 OK
+
+{
+  "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "status": "WITHDRAWN",
+  "submittedAt": "2026-12-27T15:04:05.000Z",
+  "decidedAt": null,
+  "jobOffer": {
+    "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69",
+    "title": "Analista de datos",
+    "companyName": "Nube Canela Software",
+    "logoFileId": null,
+    "companyImageFileId": "5e8b1c2d-7a6f-4c3b-9d2e-8f1a0b9c7d6e",
+    "companyImageShape": "WIDE",
+    "imageFileId": null,
+    "location": "Rancagua",
+    "modality": "HYBRID",
+    "contractType": "Indefinido",
+    "category": "Tecnología y datos",
+    "salaryMin": 1200000,
+    "salaryMax": 1500000,
+    "salaryCurrency": "CLP",
+    "summary": "Vas a ordenar los datos de reservas y convertirlos en reportes.",
+    "publishedAt": "2026-12-24T15:04:05.000Z"
   }
 }
 ```

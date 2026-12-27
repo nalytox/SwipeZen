@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { ApplicationForCandidateSchema, JobOfferCardSchema } from '@swipzen/shared/common'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { loginWithoutProfile } from '../../candidates/helpers'
@@ -8,11 +7,16 @@ import { loginAs } from '../../helpers/auth'
 import { testPrisma } from '../../helpers/db'
 import { createApplication, createResume } from '../../helpers/factories'
 import { raceWhile } from '../../jobs/helpers'
-import { app, apply, APPLICATIONS, createQuestion, NOTHING, setup, stored } from './helpers'
-
-const StrictApplicationSchema = ApplicationForCandidateSchema.extend({
-  jobOffer: JobOfferCardSchema.strict(),
-}).strict()
+import {
+  app,
+  apply,
+  APPLICATIONS,
+  createQuestion,
+  NOTHING,
+  setup,
+  stored,
+  StrictApplicationSchema,
+} from './helpers'
 
 describe('POST /applications', () => {
   it('guarda la postulación completa y responde 201 solo con la vista del candidato', async () => {

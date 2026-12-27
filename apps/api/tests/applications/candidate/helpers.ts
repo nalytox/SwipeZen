@@ -1,3 +1,4 @@
+import { ApplicationForCandidateSchema, JobOfferCardSchema } from '@swipzen/shared/common'
 import request from 'supertest'
 import type { Prisma } from '../../../src/generated/prisma/client'
 import type { AuthHeaders } from '../../candidates/helpers'
@@ -9,6 +10,11 @@ import { createResume } from '../../helpers/factories'
 
 export const app = testApp()
 export const APPLICATIONS = '/api/v1/applications'
+
+// Estricto: un campo de más en la respuesta hace fallar el parse.
+export const StrictApplicationSchema = ApplicationForCandidateSchema.extend({
+  jobOffer: JobOfferCardSchema.strict(),
+}).strict()
 
 const COMPLETE_PROFILE = {
   phone: '+56 9 1234 5678',
