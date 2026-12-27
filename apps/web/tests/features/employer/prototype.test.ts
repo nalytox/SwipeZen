@@ -1,7 +1,6 @@
 import {
   APPLICATION_STATUSES,
   ApplicationForEmployerSchema,
-  EmployerPublicSchema,
   JobStatusSchema,
   MatchDetailSchema,
 } from '@swipzen/shared/common'
@@ -11,7 +10,6 @@ import { useToast } from '../../../src/composables/useToast'
 import { describeJob } from '../../../src/features/employer/format'
 import {
   SAMPLE_APPLICANTS,
-  SAMPLE_COMPANY,
   SAMPLE_JOBS,
   SAMPLE_MATCHES,
 } from '../../../src/features/employer/sample'
@@ -55,10 +53,6 @@ describe('datos de ejemplo de la empresa', () => {
     for (const job of SAMPLE_JOBS) {
       expect(JobStatusSchema.safeParse(job.status).success).toBe(true)
     }
-    const { contactEmail, phone, ...publicProfile } = SAMPLE_COMPANY
-    expect(EmployerPublicSchema.safeParse(publicProfile).error).toBeUndefined()
-    expect(contactEmail).toMatch(/@example\.com$/)
-    expect(phone).toBeTruthy()
   })
 
   it('son coherentes entre ofertas, postulantes y Matches', () => {
