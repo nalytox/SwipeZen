@@ -216,3 +216,10 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Decisión:** el perfil de una empresa no se guarda sin un correo o un teléfono. Basta con uno. Llega con B2.1.
 - **Motivo:** en un Match se muestra el contacto que la empresa escribió, nunca el email de su cuenta (D-020). Si los dos estaban vacíos, el candidato no tenía cómo escribirle.
 - **Límites:** un perfil guardado antes puede seguir sin contacto hasta que se edite.
+
+### D-031 · Reglas para los casos dudosos de los niveles
+- **Fecha:** 2026-12-27 · **Origen:** pedido de Arnaldo. Felipe las confirma al aprobar el PR.
+- **Decisión:** cuatro reglas completan los niveles de D-029 y quedan en `docs/AFINIDAD.md`. Un curso cuenta como conocimiento, no como experiencia laboral. Con 2 años de los 3 que piden, nivel 2. Si falta un solo requisito por completo, nivel 2; con dos o más, nivel 1. Quien cumple todo lo deseable y tiene los años que piden sube al 3.
+- **Motivo:** los dos modelos aprenden de los mismos ejemplos. Si cada uno resuelve estos casos a su manera, los ejemplos se contradicen.
+- **Falta decidir:** si quien tiene un requisito sin cumplir puede llegar al 3 por lo deseable, y hasta cuántos años de diferencia valen. Las dos preguntas están en "Por decidir".
+- **Qué cambia ahora:** nada en los datos ni en las pantallas.
