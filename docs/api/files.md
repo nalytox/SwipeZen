@@ -3,7 +3,10 @@
 Límites y visibilidad: C-06 y D-008 (`docs/coordinacion/`).
 
 ### GET /files/:id
-- Rol: ninguno para `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`. `CV` y `PHOTO`, solo su dueño, con `Authorization: Bearer`. El acceso del empleador lo agrega A3.3.
+- Rol: ninguno para `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`. `CV` y `PHOTO`, con `Authorization: Bearer`, su dueño o un `EMPLOYER` con una postulación de ese candidato a una oferta suya en `PENDING`, `ACCEPTED` o `MATCH` (D-008):
+  - `CV`: solo la versión con que se hizo esa postulación, aunque ya no sea la vigente.
+  - `PHOTO`: la vigente del candidato.
+  - Tras `REJECTED` o `WITHDRAWN` deja de verlos, salvo que otra postulación activa se los permita. Pausar, cerrar o borrar la oferta no quita el acceso.
 - 200: el contenido del archivo, con su `Content-Type` y `Content-Length`, y además:
 
 | Tipo | Cabeceras |
@@ -12,7 +15,7 @@ Límites y visibilidad: C-06 y D-008 (`docs/coordinacion/`).
 | `PHOTO` | `Content-Disposition: inline` y `Cache-Control: private, no-store` |
 | `CV` | `Content-Disposition: attachment` con el nombre del archivo y `Cache-Control: private, no-store` |
 
-- Errores: 401 UNAUTHENTICATED (`CV` o `PHOTO` sin sesión) · 403 FORBIDDEN (`CV` o `PHOTO` de otro usuario) · 404 NOT_FOUND (no existe, el id está mal formado o el archivo ya no está en disco)
+- Errores: 401 UNAUTHENTICATED (`CV` o `PHOTO` sin sesión) · 403 FORBIDDEN (`CV` o `PHOTO` de otro usuario, sin una postulación que dé acceso) · 404 NOT_FOUND (no existe, el id está mal formado o el archivo ya no está en disco)
 - Ejemplo:
 
 ```http
