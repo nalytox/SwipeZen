@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
+import {
+  countFeed,
+  discardPending,
+  getFeed,
+  getOffer,
+  getPending,
+  swipeOffer,
+} from '../../../src/api/candidate/feed'
 import { offerCard, page, publicOffer } from './mountExplore'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -92,5 +99,23 @@ describe('API de explorar', () => {
       method: 'POST',
       body: '{"direction":"RIGHT"}',
     })
+  })
+
+  it('pide las ofertas por completar y deja cancelar', async () => {
+    const answer = [{ offer: offerCard(1), isOpen: false }]
+    fetchMock.mockResolvedValue(Response.json(answer))
+    const { signal } = new AbortController()
+
+    await expect(getPending(signal)).resolves.toEqual(answer)
+    expect(sentUrl().pathname).toBe('/api/v1/feed/pending')
+    expect(fetchMock.mock.calls[0]![1]?.signal).toBe(signal)
+  })
+
+  it('descarta una por completar', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+
+    await expect(discardPending(OFFER.id)).resolves.toBeUndefined()
+    expect(sentUrl().pathname).toBe(`/api/v1/feed/pending/${OFFER.id}/discard`)
+    expect(fetchMock.mock.calls[0]![1]?.method).toBe('POST')
   })
 })

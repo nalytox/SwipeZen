@@ -177,3 +177,63 @@ HTTP/1.1 200 OK
   ]
 }
 ```
+
+## Por completar
+
+Las ofertas que le interesaron a esa persona y a las que nunca postuló. Una postulación retirada también cuenta: la oferta no vuelve a la lista. `PendingOffer` está en `@swipzen/shared/candidate`.
+
+### GET /feed/pending
+- Rol: CANDIDATE
+- 200: `PendingOffer[]`, de la que marcó más recientemente a la más antigua. Sin perfil, lista vacía
+- Errores: 401 UNAUTHENTICATED · 403 FORBIDDEN
+- `isOpen` es `false` si la oferta está pausada, cerrada o borrada. Sigue en la lista, pero solo se puede descartar.
+- Ejemplo:
+
+```http
+GET /api/v1/feed/pending
+Authorization: Bearer <accessToken>
+```
+
+```http
+HTTP/1.1 200 OK
+
+[
+  {
+    "offer": {
+      "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69",
+      "title": "Analista de datos",
+      "companyName": "Nube Canela Software",
+      "logoFileId": null,
+      "companyImageFileId": "5e8b1c2d-7a6f-4c3b-9d2e-8f1a0b9c7d6e",
+      "companyImageShape": "WIDE",
+      "imageFileId": null,
+      "location": "Rancagua",
+      "modality": "HYBRID",
+      "contractType": "Indefinido",
+      "category": "Tecnología y datos",
+      "salaryMin": 1200000,
+      "salaryMax": 1500000,
+      "salaryCurrency": "CLP",
+      "summary": "Vas a ordenar los datos de reservas y convertirlos en reportes.",
+      "publishedAt": "2026-12-24T15:04:05.000Z"
+    },
+    "isOpen": true
+  }
+]
+```
+
+### POST /feed/pending/:id/discard
+- Rol: CANDIDATE. `:id` es el id de la oferta
+- 204: sin contenido. El swipe pasa a `LEFT` (D-009): la oferta no vuelve ni al mazo ni a la lista
+- Errores: 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (no está en su lista, ya la descartó o el id está mal formado)
+- Sirve también para una oferta con `isOpen: false`.
+- Ejemplo:
+
+```http
+POST /api/v1/feed/pending/2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69/discard
+Authorization: Bearer <accessToken>
+```
+
+```http
+HTTP/1.1 204 No Content
+```

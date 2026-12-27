@@ -14,6 +14,8 @@ feedRouter.post(
   validate({ params: idParams, body: SwipeInputSchema }),
   controller.swipeJob,
 )
+feedRouter.get('/pending', controller.listPending)
+feedRouter.post('/pending/:id/discard', validate({ params: idParams }), controller.discardPending)
 
 export const jobDetailRouter = Router()
 

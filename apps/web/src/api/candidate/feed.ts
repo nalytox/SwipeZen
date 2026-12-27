@@ -1,4 +1,9 @@
-import { FeedCountSchema, type FeedFilters } from '@swipzen/shared/candidate'
+import {
+  FeedCountSchema,
+  PendingOfferSchema,
+  type FeedFilters,
+  type PendingOffer,
+} from '@swipzen/shared/candidate'
 import {
   JobOfferCardSchema,
   JobOfferPublicSchema,
@@ -11,6 +16,7 @@ import {
 import { apiFetch } from '../client'
 
 const FEED = '/feed/jobs'
+const PENDING = '/feed/pending'
 const FeedPageSchema = paginated(JobOfferCardSchema)
 
 // The API answers 400 to an empty filter, so only the ones in use are sent.
@@ -48,4 +54,12 @@ export function swipeOffer(id: string, direction: SwipeDirection): Promise<void>
     method: 'POST',
     body: { direction },
   })
+}
+
+export function getPending(signal?: AbortSignal): Promise<PendingOffer[]> {
+  return apiFetch(PENDING, { schema: PendingOfferSchema.array(), signal })
+}
+
+export function discardPending(id: string): Promise<void> {
+  return apiFetch<void>(`${PENDING}/${encodeURIComponent(id)}/discard`, { method: 'POST' })
 }

@@ -1,7 +1,6 @@
 import {
   APPLICATION_STATUSES,
   ApplicationForCandidateSchema,
-  JobOfferCardSchema,
   JobOfferPublicSchema,
   MatchDetailSchema,
 } from '@swipzen/shared/common'
@@ -12,7 +11,6 @@ import {
   SAMPLE_APPLICATIONS,
   SAMPLE_MATCHES,
   SAMPLE_OFFERS,
-  SAMPLE_PENDING,
 } from '../../../src/features/candidate/sample'
 import { mountView } from '../auth/mountView'
 
@@ -45,7 +43,6 @@ afterEach(() => {
 describe('datos de ejemplo', () => {
   it.each([
     ['ofertas', JobOfferPublicSchema, SAMPLE_OFFERS],
-    ['ofertas por completar', JobOfferCardSchema, SAMPLE_PENDING.map(({ offer }) => offer)],
     ['postulaciones', ApplicationForCandidateSchema, SAMPLE_APPLICATIONS],
     ['Matches', MatchDetailSchema, SAMPLE_MATCHES],
   ])('las %s cumplen su esquema', (_name, schema, items) => {
@@ -63,7 +60,6 @@ describe('datos de ejemplo', () => {
 describe('pantallas del candidato', () => {
   it.each([
     [`/candidato/ofertas/${OFFER.id}/postular`, 'candidate.apply', 'Postular'],
-    ['/candidato/por-completar', 'candidate.pending', 'Por completar'],
     ['/candidato/postulaciones', 'candidate.applications', 'Postulaciones'],
     ['/candidato/matches', 'candidate.matches', 'Matches'],
   ])('%s muestra su título y el aviso de datos de ejemplo', async (path, name, title) => {
@@ -101,28 +97,6 @@ describe('pantallas del candidato', () => {
     const back = wrapper.get('main').get('a')
     expect(back.text()).toBe('Volver a explorar')
     expect(back.attributes('href')).toBe('/candidato')
-  })
-})
-
-describe('por completar', () => {
-  it('una oferta abierta se puede continuar o descartar', async () => {
-    const { offer } = SAMPLE_PENDING.find((item) => item.isOpen)!
-    const { wrapper } = await open('/candidato/por-completar')
-    const card = article(wrapper, offer.title)
-
-    expect(card.get('a').attributes('href')).toBe(`/candidato/ofertas/${offer.id}/postular`)
-    await button(card, 'Descartar').trigger('click')
-    expect(lastToast()).toBe('Disponible pronto')
-  })
-
-  it('una oferta que ya no está disponible solo se puede quitar de la lista', async () => {
-    const { offer } = SAMPLE_PENDING.find((item) => !item.isOpen)!
-    const { wrapper } = await open('/candidato/por-completar')
-    const card = article(wrapper, offer.title)
-
-    expect(card.text()).toContain('Ya no está disponible')
-    expect(card.find('a').exists()).toBe(false)
-    expect(card.findAll('button').map((item) => item.text())).toEqual(['Quitar de la lista'])
   })
 })
 

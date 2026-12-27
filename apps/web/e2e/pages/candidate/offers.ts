@@ -224,6 +224,7 @@ interface OwnData {
   // In the order given: the first one is the newest, and so the one on top.
   createOffers: (offers: OfferInput[], image?: ImageShape) => Promise<CreatedOffer[]>
   signUp: (options?: SignUpOptions) => Promise<void>
+  pause: (offer: CreatedOffer) => Promise<void>
 }
 
 export const test = base.extend<{ own: OwnData }>({
@@ -239,6 +240,9 @@ export const test = base.extend<{ own: OwnData }>({
         await use({
           createOffers: (offers, image) => createOffers(client, offers, image),
           signUp: (options) => signUp(page, options),
+          pause: async ({ id }) => {
+            await client.query("UPDATE job_offers SET status = 'PAUSED' WHERE id = $1", [id])
+          },
         })
         await removeOwnData(client)
       } finally {

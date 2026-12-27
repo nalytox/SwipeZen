@@ -3,14 +3,14 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileUrl } from '../../../src/api/client'
 import OfferCard from '../../../src/features/candidate/deck/OfferCard.vue'
-import { SAMPLE_DECK } from '../../../src/features/candidate/sample'
+import { SAMPLE_OFFERS } from '../../../src/features/candidate/sample'
 import { offerCard, stubScreen } from './mountExplore'
 
 beforeEach(() => stubScreen())
 afterEach(() => vi.unstubAllGlobals())
 
 function linesOf(changes: Partial<JobOfferCard>) {
-  const wrapper = mount(OfferCard, { props: { offer: { ...SAMPLE_DECK[0]!, ...changes } } })
+  const wrapper = mount(OfferCard, { props: { offer: { ...SAMPLE_OFFERS[0]!, ...changes } } })
   return wrapper.findAll('p').map((line) => line.text())
 }
 
