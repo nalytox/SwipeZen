@@ -84,3 +84,42 @@ test('un Match que no existe ofrece volver a Matches', async ({ page, own }) => 
   await page.getByRole('link', { name: 'Ir a Matches' }).click()
   await expect(page).toHaveURL('/candidato/matches')
 })
+
+test('«Ver contacto» lleva a la lista, con el correo y el teléfono de la empresa', async ({
+  page,
+  own,
+}) => {
+  const [offer] = await own.createOffers([{ title: 'Tapicera' }])
+  await own.signUp({ isReady: true })
+  await page.goto('/candidato/matches')
+  await expect(page.getByRole('heading', { name: 'Aún no tienes Matches' })).toBeVisible()
+  await applyTo(page, offer!)
+  await own.decide(offer!, 'ACCEPTED')
+  await page.goto(PATH)
+  await confirmButton(page, offer!).click()
+  await page.getByRole('link', { name: 'Ver contacto' }).click()
+
+  await expect(page).toHaveURL('/candidato/matches')
+  const match = page.getByRole('article').filter({ hasText: COMPANY.name })
+  await expect(match).toHaveCount(1)
+  await expect(match).toContainText(offer!.title)
+  await expect(match.getByRole('link', { name: COMPANY.contactEmail })).toHaveAttribute(
+    'href',
+    `mailto:${COMPANY.contactEmail}`,
+  )
+  await expect(match.getByRole('link', { name: COMPANY.phone })).toHaveAttribute(
+    'href',
+    `tel:${COMPANY.phone.replaceAll(' ', '')}`,
+  )
+  await expectNoHorizontalOverflow(page)
+})
+
+test('si la lista de Matches no carga, deja reintentar', async ({ page, own }) => {
+  await own.signUp({ isReady: true })
+  await page.route(MATCHES, (route) => route.abort())
+  await page.goto('/candidato/matches')
+  await expect(page.getByText('No pudimos cargar tus Matches')).toBeVisible()
+  await page.unroute(MATCHES)
+  await button(page, 'Reintentar').click()
+  await expect(page.getByRole('heading', { name: 'Aún no tienes Matches' })).toBeVisible()
+})
