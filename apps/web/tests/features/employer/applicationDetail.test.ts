@@ -25,7 +25,7 @@ const [MAIRA, TEO] = SAMPLE_APPLICANTS as [ApplicationForEmployer, ApplicationFo
 const pathOf = (id: string) => `/empresa/postulaciones/${id}`
 
 const { toasts, dismiss } = useToast()
-const messages = () => toasts.value.map(({ message }) => message)
+const messages = () => toasts.value.map(({ kind, message }) => [kind, message])
 
 async function open(application: ApplicationForEmployer = MAIRA) {
   vi.mocked(getApplication).mockResolvedValue(application)
@@ -231,9 +231,10 @@ describe('decidir en el detalle', () => {
       expect(button('Aceptar')).toBeUndefined()
       expect(button('Rechazar')).toBeUndefined()
       expect(button('Ver su CV') !== undefined).toBe(status === 'ACCEPTED')
-      expect(messages()).toEqual([`${notice} Maira Solbrisa.`])
+      expect(messages()).toEqual([['success', `${notice} Maira Solbrisa.`]])
       expect(document.activeElement).toBe(main.get('h1').element)
       expect(main.get('h1').attributes('tabindex')).toBe('-1')
+      expect(main.get('h1').classes()).not.toContain('focus:outline-none')
     },
   )
 
@@ -262,7 +263,7 @@ describe('decidir en el detalle', () => {
     expect(button('Aceptar')!.attributes('disabled')).toBeUndefined()
     expect(document.activeElement).toBe(pressed.element)
     expect(messages()).toEqual([
-      'No se guardó tu decisión sobre Maira Solbrisa. Inténtalo de nuevo.',
+      ['error', 'No sabemos si se guardó tu decisión sobre Maira Solbrisa. Inténtalo de nuevo.'],
     ])
   })
 
@@ -291,7 +292,7 @@ describe('decidir en el detalle', () => {
     answer.reject(new ApiRequestError(409, code, 'mensaje de la API'))
     await flushPromises()
 
-    expect(messages()).toEqual([notice])
+    expect(messages()).toEqual([['info', notice]])
     expect(getApplication).toHaveBeenCalledTimes(2)
     expect(button('Aceptar')).toBeUndefined()
     expect(main.element.contains(document.activeElement)).toBe(true)
@@ -299,11 +300,16 @@ describe('decidir en el detalle', () => {
   })
 
   it.each([
-    ['guardada', (answer: Deferred) => answer.resolve(reviewed('ACCEPTED')), 'Aceptaste a'],
-    ['fallida', (answer: Deferred) => answer.reject(ALREADY), 'Ya habías respondido a'],
+    [
+      'guardada',
+      (answer: Deferred) => answer.resolve(reviewed('ACCEPTED')),
+      'success',
+      'Aceptaste a',
+    ],
+    ['fallida', (answer: Deferred) => answer.reject(ALREADY), 'info', 'Ya habías respondido a'],
   ])(
     'una respuesta %s que llega después de cambiar de postulación no la pisa',
-    async (_name, settle, notice) => {
+    async (_name, settle, kind, notice) => {
       const { main, router, button, answer } = await press('Aceptar')
       vi.mocked(getApplication).mockResolvedValue(TEO)
       await router.push(pathOf(TEO.id))
@@ -317,9 +323,40 @@ describe('decidir en el detalle', () => {
       expect(main.get('h1').text()).toBe('Teo Marlunar')
       expect(button('Aceptar')).toBeDefined()
       expect(getApplication).toHaveBeenCalledTimes(2)
-      expect(messages()).toEqual([`${notice} Maira Solbrisa.`])
+      expect(messages()).toEqual([[kind, `${notice} Maira Solbrisa.`]])
     },
   )
+
+  it('si falla mientras se mira otra, al volver los botones se pueden usar', async () => {
+    const { router, button, answer } = await press('Aceptar')
+    vi.mocked(getApplication).mockResolvedValueOnce(TEO)
+    await router.push(pathOf(TEO.id))
+    await flushPromises()
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    await router.push(pathOf(MAIRA.id))
+    await flushPromises()
+
+    for (const text of ['Aceptar', 'Rechazar']) {
+      expect(button(text)!.attributes('disabled')).toBeUndefined()
+      expect(button(text)!.attributes('aria-busy')).toBeUndefined()
+    }
+  })
+
+  it('si se guarda mientras se mira otra, no le mueve el foco', async () => {
+    const { main, router, answer } = await press('Aceptar')
+    vi.mocked(getApplication).mockResolvedValueOnce(TEO)
+    await router.push(pathOf(TEO.id))
+    await flushPromises()
+    loseFocus()
+
+    answer.resolve(reviewed('ACCEPTED'))
+    await flushPromises()
+
+    expect(main.get('h1').text()).toBe('Teo Marlunar')
+    expect(document.activeElement).toBe(document.body)
+  })
 
   it('al volver a la misma, una carga atrasada no deshace la decisión guardada', async () => {
     const { main, router, button, answer } = await press('Aceptar')
@@ -345,7 +382,7 @@ describe('decidir en el detalle', () => {
     answer.reject(ALREADY)
     await flushPromises()
 
-    expect(messages()).toEqual(['Ya habías respondido a Maira Solbrisa.'])
+    expect(messages()).toEqual([['info', 'Ya habías respondido a Maira Solbrisa.']])
     expect(getApplication).toHaveBeenCalledOnce()
   })
 })
@@ -436,7 +473,7 @@ describe('CV del postulante', () => {
     const { click } = await open()
 
     await click('Ver su CV')
-    expect(messages()).toEqual([`No pudimos abrir su CV. ${OFFLINE.message}`])
+    expect(messages()).toEqual([['error', `No pudimos abrir su CV. ${OFFLINE.message}`]])
     expect(openTab).not.toHaveBeenCalled()
 
     await click('Ver su CV')

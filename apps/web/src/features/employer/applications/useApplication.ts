@@ -31,7 +31,6 @@ export function useApplication(id: () => string) {
     if (updated.id !== id()) return
     // A load still on its way may answer with how it was before.
     controller.abort()
-    error.value = null
     application.value = updated
   }
 

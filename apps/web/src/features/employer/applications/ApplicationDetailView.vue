@@ -16,7 +16,7 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
-import { formatDay, formatPlace } from '../format'
+import { formatDay, formatName, formatPlace } from '../format'
 import { reviewFailure } from './reviewFailure'
 import { useApplication } from './useApplication'
 import { useResume } from './useResume'
@@ -31,9 +31,7 @@ const { show } = useToast()
 const { application, notFound, error, load, replace } = useApplication(() => props.id)
 const { isOpening, open: openFile } = useResume(() => props.id)
 const root = useTemplateRef<HTMLElement>('root')
-const fullName = ({ candidate }: ApplicationForEmployer) =>
-  `${candidate.firstName} ${candidate.lastName}`
-const name = computed(() => (application.value ? fullName(application.value) : ''))
+const name = computed(() => (application.value ? formatName(application.value.candidate) : ''))
 
 // By application: the person may move to another one while a decision is on its way.
 const saving = ref(new Map<string, ReviewDecision>())
@@ -79,13 +77,13 @@ async function review(
     const movesFocus = props.id === id && isFocusLost()
     replace(updated)
     const verb = decision === 'ACCEPT' ? 'Aceptaste' : 'Rechazaste'
-    show(`${verb} a ${fullName(current)}.`, 'success')
+    show(`${verb} a ${formatName(current.candidate)}.`, 'success')
     await nextTick()
     // The buttons are gone.
     if (movesFocus) root.value?.querySelector<HTMLElement>('h1')?.focus()
   } catch (cause) {
-    const { isSettled, notice } = reviewFailure(cause, fullName(current))
-    show(notice, 'error')
+    const { isSettled, notice } = reviewFailure(cause, formatName(current.candidate))
+    show(notice, isSettled ? 'info' : 'error')
     // Without the screen, or on another application, there is nothing to bring up to date.
     if (!root.value || props.id !== id) return
     const movesFocus = isFocusLost()
@@ -135,7 +133,7 @@ function formatPeriod(start: string, end: string | null) {
             </p>
             <h1
               tabindex="-1"
-              class="mt-3 mb-3.5 text-3xl/[0.98] font-bold tracking-[-0.027em] focus:outline-none"
+              class="mt-3 mb-3.5 text-3xl/[0.98] font-bold tracking-[-0.027em]"
               :style="nameStyle"
             >
               {{ name }}
