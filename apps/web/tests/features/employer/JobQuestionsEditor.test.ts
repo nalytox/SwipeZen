@@ -1,66 +1,175 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
-import JobQuestionsEditor, {
-  type DraftQuestion,
-} from '../../../src/features/employer/jobs/JobQuestionsEditor.vue'
+import type { DraftQuestion } from '../../../src/features/employer/jobs/jobQuestions'
+import JobQuestionsEditor from '../../../src/features/employer/jobs/JobQuestionsEditor.vue'
 
 enableAutoUnmount(afterEach)
 
-function mountEditor() {
+function mountEditor(drafts: DraftQuestion[] = [], locked = false) {
   const wrapper = mount(JobQuestionsEditor, {
     attachTo: document.body,
     props: {
-      modelValue: [] as DraftQuestion[],
+      locked,
+      modelValue: drafts,
       'onUpdate:modelValue': (modelValue: DraftQuestion[]) => wrapper.setProps({ modelValue }),
     },
   })
-  const button = (text: string) => wrapper.findAll('button').find((b) => b.text() === text)!
-  const questions = () => wrapper.findAll<HTMLInputElement>('input[type="text"]')
-  return { wrapper, button, questions }
+  const button = (name: string) => {
+    const found = wrapper
+      .findAll('button')
+      .find((item) => (item.attributes('aria-label') ?? item.text()) === name)
+    if (!found) throw new Error(`No hay un botón «${name}»`)
+    return found
+  }
+  const questions = () => wrapper.findAll('textarea')
+  const texts = () => questions().map((question) => question.element.value)
+  const checked = () =>
+    wrapper.findAll<HTMLInputElement>('input[type="checkbox"]').map((box) => box.element.checked)
+  const write = async (...values: string[]) => {
+    for (const value of values) {
+      await button('Agregar pregunta').trigger('click')
+      await questions().at(-1)!.setValue(value)
+    }
+  }
+  const press = async (name: string) => {
+    const found = button(name)
+    found.element.focus()
+    await found.trigger('click')
+  }
+  return { wrapper, button, questions, texts, checked, write, press }
 }
 
 describe('editor de preguntas', () => {
+  it('dice para qué sirven y cuántas caben', () => {
+    const { wrapper } = mountEditor()
+
+    expect(wrapper.get('h2').text()).toBe('Preguntas Sí/No')
+    expect(wrapper.text()).toContain(
+      'Quien postule las responderá antes de enviar. Puedes agregar hasta 10.',
+    )
+  })
+
   it('agrega una pregunta obligatoria, con el foco en su texto y hasta 200 caracteres', async () => {
-    const { wrapper, button, questions } = mountEditor()
+    const { wrapper, press, questions, checked } = mountEditor()
     expect(questions()).toHaveLength(0)
 
-    await button('Agregar pregunta').trigger('click')
+    await press('Agregar pregunta')
 
     const [question] = questions()
     expect(document.activeElement).toBe(question!.element)
+    expect(wrapper.get('label').text()).toBe('Pregunta 1 *')
     expect(question!.attributes('maxlength')).toBe('200')
+    expect(question!.attributes('rows')).toBe('2')
     expect(question!.attributes('required')).toBeDefined()
-    const checkbox = wrapper.get<HTMLInputElement>('input[type="checkbox"]')
-    expect(checkbox.element.checked).toBe(true)
-    await checkbox.setValue(false)
-    expect(checkbox.element.checked).toBe(false)
+    expect(checked()).toEqual([true])
+    await wrapper.get('input[type="checkbox"]').setValue(false)
+    expect(checked()).toEqual([false])
   })
 
-  it('quita solo la pregunta elegida y conserva las demás', async () => {
-    const { wrapper, button, questions } = mountEditor()
-    for (const text of ['Uno', 'Dos', 'Tres']) {
-      await button('Agregar pregunta').trigger('click')
-      await questions().at(-1)!.setValue(text)
-    }
+  it('con una sola pregunta solo deja quitarla', async () => {
+    const { wrapper, write } = mountEditor()
+
+    await write('Uno')
+
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
+      'Quitar',
+      'Agregar pregunta',
+    ])
+  })
+
+  it('no deja subir la primera ni bajar la última', async () => {
+    const { button, write } = mountEditor()
+
+    await write('Uno', 'Dos')
+
+    expect(button('Subir pregunta 1').attributes('disabled')).toBeDefined()
+    expect(button('Bajar pregunta 1').attributes('disabled')).toBeUndefined()
+    expect(button('Subir pregunta 2').attributes('disabled')).toBeUndefined()
+    expect(button('Bajar pregunta 2').attributes('disabled')).toBeDefined()
+  })
+
+  it.each([
+    ['Subir pregunta 3', ['Uno', 'Tres', 'Dos'], 'Subir pregunta 2'],
+    ['Bajar pregunta 1', ['Dos', 'Uno', 'Tres'], 'Bajar pregunta 2'],
+    // At an end the same button is off.
+    ['Subir pregunta 2', ['Dos', 'Uno', 'Tres'], 'Bajar pregunta 1'],
+    ['Bajar pregunta 2', ['Uno', 'Tres', 'Dos'], 'Subir pregunta 3'],
+  ])('«%s» la mueve con su casilla y el foco la sigue', async (name, order, focused) => {
+    const { wrapper, button, texts, checked, write, press } = mountEditor()
+    await write('Uno', 'Dos', 'Tres')
+    await wrapper.findAll('input[type="checkbox"]')[1]!.setValue(false)
+
+    await press(name)
+
+    expect(texts()).toEqual(order)
+    expect(checked()).toEqual(order.map((text) => text !== 'Dos'))
+    expect(document.activeElement).toBe(button(focused).element)
+  })
+
+  it('quita solo la pregunta elegida y lleva el foco a «Agregar pregunta»', async () => {
+    const { wrapper, button, texts, checked, write, press } = mountEditor()
+    await write('Uno', 'Dos', 'Tres')
     await wrapper.findAll('input[type="checkbox"]')[2]!.setValue(false)
 
-    await wrapper.get('button[aria-label="Quitar pregunta 2"]').trigger('click')
+    await press('Quitar pregunta 2')
 
-    expect(questions().map((q) => q.element.value)).toEqual(['Uno', 'Tres'])
-    expect(
-      wrapper.findAll<HTMLInputElement>('input[type="checkbox"]').map((c) => c.element.checked),
-    ).toEqual([true, false])
+    expect(texts()).toEqual(['Uno', 'Tres'])
+    expect(checked()).toEqual([true, false])
     expect(document.activeElement).toBe(button('Agregar pregunta').element)
   })
 
   it('no deja pasar de 10 preguntas', async () => {
-    const { wrapper, button, questions } = mountEditor()
-    for (let i = 0; i < 10; i++) await button('Agregar pregunta').trigger('click')
+    const { button, press, questions } = mountEditor()
+    for (let i = 0; i < 10; i++) await press('Agregar pregunta')
 
     expect(questions()).toHaveLength(10)
     expect(button('Agregar pregunta').attributes('disabled')).toBeDefined()
 
-    await wrapper.get('button[aria-label="Quitar pregunta 1"]').trigger('click')
+    await press('Quitar pregunta 1')
     expect(button('Agregar pregunta').attributes('disabled')).toBeUndefined()
+  })
+
+  it('el error se ve en su pregunta aunque se mueva', async () => {
+    const { wrapper, press, questions } = mountEditor([
+      { key: 1, text: 'Uno', isRequired: true },
+      { key: 2, text: '', isRequired: true, error: 'Este campo es obligatorio.' },
+    ])
+    const invalid = () => questions().map((question) => question.attributes('aria-invalid'))
+    expect(invalid()).toEqual([undefined, 'true'])
+
+    await press('Subir pregunta 2')
+
+    expect(invalid()).toEqual(['true', undefined])
+    const id = questions()[0]!.attributes('aria-describedby')
+    expect(wrapper.get(`[id="${id}"]`).text()).toBe('Este campo es obligatorio.')
+  })
+
+  it('bloqueado se lee y no se edita', () => {
+    const { wrapper } = mountEditor(
+      [
+        { key: 1, text: '¿Vives en San Fernando?', isRequired: true },
+        { key: 2, text: '¿Tienes licencia?', isRequired: false },
+      ],
+      true,
+    )
+
+    expect(wrapper.text()).toContain(
+      'Ya recibiste postulaciones, así que las preguntas no se pueden cambiar.',
+    )
+    expect(wrapper.text()).not.toContain('Puedes agregar hasta')
+    expect(wrapper.findAll('li').map((item) => item.findAll('p').map((p) => p.text()))).toEqual([
+      ['¿Vives en San Fernando?', 'Respuesta obligatoria'],
+      ['¿Tienes licencia?', 'Respuesta opcional'],
+    ])
+    expect(wrapper.find('textarea, input, button').exists()).toBe(false)
+  })
+
+  it('bloqueado y sin preguntas, dice que no se pueden agregar', () => {
+    const { wrapper } = mountEditor([], true)
+
+    expect(wrapper.text()).toContain(
+      'Ya recibiste postulaciones, así que no puedes agregar preguntas.',
+    )
+    expect(wrapper.find('textarea, input, button, li').exists()).toBe(false)
   })
 })
