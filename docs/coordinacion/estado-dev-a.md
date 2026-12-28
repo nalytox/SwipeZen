@@ -2,11 +2,11 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-28, al empezar A4.1.
+**Última actualización:** 2026-12-28, al cerrar A4.1.
 
 ## Etapa actual
 
-Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 está en curso contra C-04, con la API de Matches simulada: se cierra cuando B4.3 esté fusionada.
+Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 se cierra con sus E2E contra la API real de B4.3. A4.2 está en curso y depende de que `GET /matches` traiga el contacto (D-032).
 
 ## Tarjetas
 
@@ -22,8 +22,8 @@ Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 está en curso contra C-04, co
 | A3.1 | Fusionada | feat/a3.1-asistente | #24 |
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
-| A4.1 | En curso: PR en borrador, a la espera de B4.3 | feat/a4.1-hay-match | #30 |
-| A4.2 | Bloqueada por B4.3 | | |
+| A4.1 | Fusionada (#30). E2E con la API real, en revisión | feat/a4.1-api-real | #30 |
+| A4.2 | En curso, a la espera de D-032 en la API | feat/a4.2-matches | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -33,7 +33,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 ## Solicitudes al carril B
 
-- B4.3: que `GET /matches/:id` responda 404, y no 400, con un id mal formado, como el resto de la API. La web ya muestra "No encontramos este Match" con el 404.
+- `GET /matches` con el contacto de la otra parte (D-032). A4.2 no se puede fusionar antes.
 - B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
   - En escritorio, `ToastHost` tapa el menú y bloquea sus clics mientras dura el aviso.
