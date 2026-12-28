@@ -6,7 +6,7 @@ Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archiv
 
 ## Etapa actual
 
-Etapa 4. En revisión hay cuatro PR. Tres van uno encima del otro: el panel con datos reales (B2.3, lo último de la etapa 2), los postulantes (B4.1) y decidir (B4.2). La API de Matches (B4.3) sale directo de `main` y es la más urgente: con el #30 fusionado, el candidato ya ve "Confirmar Match". Sigue B4.4, los Matches de la empresa.
+Etapa 4. En revisión hay cuatro PR. Tres van uno encima del otro: el panel con datos reales (B2.3, lo último de la etapa 2), los postulantes (B4.1) y decidir (B4.2). La API de Matches (B4.3) sale directo de `main` y es la más urgente: con el #30 fusionado, el candidato ya ve "Confirmar Match". Sigue el contacto en la lista de Matches (D-032) y después B4.4, los Matches de la empresa.
 
 ## Tarjetas
 
@@ -18,9 +18,9 @@ Etapa 4. En revisión hay cuatro PR. Tres van uno encima del otro: el panel con 
 | B2.2 | Fusionada | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
 | B2.3 | En revisión (PR abierto) | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
 | B4.1 | En revisión (PR abierto), encima de B2.3 | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
-| B4.2 | En revisión (PR abierto), encima de B4.1 | feat/b4.2-decidir | [#34](https://github.com/nalytox/SwipeZen/pull/34) |
+| B4.2 | En revisión (PR abierto), encima de B4.1 | feat/b4.2-decidir | [#37](https://github.com/nalytox/SwipeZen/pull/37) |
 | B4.3 | En revisión (PR abierto), directo desde `main` | feat/b4.3-matches | [#33](https://github.com/nalytox/SwipeZen/pull/33) |
-| B4.4 | Lista cuando se fusionen B4.1 y B4.3 | | |
+| B4.4 | Lista cuando se fusionen B4.1 y B4.3 y `GET /matches` traiga el contacto | | |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
 
@@ -43,8 +43,7 @@ Ninguno.
 
 ## Solicitudes al carril A
 
-- **Contrato de la lista de Matches, antes de A4.2 y B4.4.** Las láminas `candidato/09` y `empresa/05` muestran el contacto en la lista, y por C-03 y C-04 `GET /matches` no lo trae. Propuesta: que lo traiga, con un `chore(shared)`.
-- Cuando `match.spec.ts` use los endpoints de verdad, `removeOwnData`, en `e2e/pages/candidate/offers.ts`, tiene que borrar los `matches` antes que las postulaciones.
+Ninguna. Las dos que había ya están resueltas: el contacto en la lista de Matches, en el #34, y la limpieza de los E2E, en el #35.
 
 ## Respuesta a los pedidos de A para E1.1
 
@@ -58,7 +57,9 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Respuesta a los pedidos recientes de A
 
+- **`GET /matches` con el contacto (D-032), que A4.2 (#36) espera:** va en un PR propio, apenas se fusionen el #33 y el #34.
 - `GET /matches/:id` ya responde 404 con un id mal formado (B4.3).
+- Si una empresa escribe dos teléfonos en el mismo campo, el enlace para llamar los junta (lo vio A en A4.2). Falta que el perfil de empresa acepte uno solo.
 - En B3.1, cambiar las preguntas va a bloquear la oferta con `FOR UPDATE`, como `deleteJob`.
 - Los detalles del kit y mover `employer/fields.ts` a `common` van en otro `chore(shared)`, que espera el OK de Arnaldo. A la lista de A se suman estos: en `AppModal`, que el botón que descarta diga "Volver" (en "Cerrar oferta", hoy hay dos que dicen "Cerrar"); llevar `comunas.ts` y `MODALITY_LABELS` a una zona común, porque las usan los dos carriles; y decidir un solo control para elegir comuna (hoy el candidato usa una lista y la empresa escribe con sugerencias). También va `wordWidth`: fuera de la tarjeta del mazo se queda corto en un 2 %, y con la letra al 200 % algunos títulos ("Coordinador") botan la última letra. La usan pantallas de los dos carriles.
 
