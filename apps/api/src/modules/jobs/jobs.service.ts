@@ -4,6 +4,7 @@ import {
   type JobOfferForEmployer,
   type JobOfferInput,
   type JobOfferSummary,
+  type JobQuestionsInput,
 } from '@swipzen/shared/employer'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
@@ -167,17 +168,41 @@ export async function changeJobStatus(
   return toJobOffer(job)
 }
 
+// Toma la oferta hasta el final de la transacción y cuenta sus postulaciones. Espera a quien esté
+// postulando: sin el bloqueo no se cuenta esa postulación.
+async function lockOwnJob(tx: Prisma.TransactionClient, userId: string, id: string) {
+  const [job] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM job_offers
+    WHERE id = ${id} AND deleted_at IS NULL
+      AND employer_id = (SELECT id FROM employer_profiles WHERE user_id = ${userId})
+    FOR UPDATE`
+  if (!job) throw new AppError('NOT_FOUND')
+  return tx.application.count({ where: { jobOfferId: id } })
+}
+
+export function replaceQuestions(
+  userId: string,
+  id: string,
+  { questions }: JobQuestionsInput,
+): Promise<JobOfferForEmployer> {
+  return prisma.$transaction(async (tx) => {
+    if ((await lockOwnJob(tx, userId, id)) > 0) throw new AppError('QUESTIONS_LOCKED')
+    await tx.jobQuestion.deleteMany({ where: { jobOfferId: id } })
+    await tx.jobQuestion.createMany({
+      data: questions.map((question, index) => ({
+        ...question,
+        jobOfferId: id,
+        position: index + 1,
+      })),
+    })
+    return toJobOffer(await tx.jobOffer.findUniqueOrThrow({ where: { id }, select: jobFields }))
+  })
+}
+
 export async function deleteJob(userId: string, id: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    // Espera a quien esté postulando: sin el bloqueo no lo cuenta, y la clave foránea da un 500.
-    const [job] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM job_offers
-      WHERE id = ${id} AND deleted_at IS NULL
-        AND employer_id = (SELECT id FROM employer_profiles WHERE user_id = ${userId})
-      FOR UPDATE`
-    if (!job) throw new AppError('NOT_FOUND')
-    const applications = await tx.application.count({ where: { jobOfferId: id } })
-    if (applications === 0) {
+    // Borrar una oferta con postulaciones daría un 500 por la clave foránea.
+    if ((await lockOwnJob(tx, userId, id)) === 0) {
       await tx.jobOffer.delete({ where: { id } })
     } else {
       await tx.jobOffer.update({ where: { id }, data: { status: 'CLOSED', deletedAt: new Date() } })
