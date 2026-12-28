@@ -6,7 +6,7 @@ Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archiv
 
 ## Etapa actual
 
-Etapa 4. En revisión hay cuatro PR. Tres van uno encima del otro: el panel con datos reales (B2.3, lo último de la etapa 2), los postulantes (B4.1) y decidir (B4.2). La API de Matches (B4.3) sale directo de `main` y es la más urgente: con el #30 fusionado, el candidato ya ve "Confirmar Match". Sigue el contacto en la lista de Matches (D-032) y después B4.4, los Matches de la empresa.
+Etapa 4, con sus cuatro tarjetas en revisión. El panel (B2.3), los postulantes (B4.1) y decidir (B4.2) van uno encima del otro. La API de Matches (B4.3) sale directo de `main`, y encima va el contacto en la lista. Los Matches de la empresa (B4.4) usan todo lo anterior y se fusionan al final. Después quedan las preguntas (B3.1) y el E2E del flujo completo (X4.1).
 
 ## Tarjetas
 
@@ -19,8 +19,10 @@ Etapa 4. En revisión hay cuatro PR. Tres van uno encima del otro: el panel con 
 | B2.3 | En revisión (PR abierto) | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
 | B4.1 | En revisión (PR abierto), encima de B2.3 | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
 | B4.2 | En revisión (PR abierto), encima de B4.1 | feat/b4.2-decidir | [#37](https://github.com/nalytox/SwipeZen/pull/37) |
-| B4.3 | En revisión (PR abierto), directo desde `main` | feat/b4.3-matches | [#33](https://github.com/nalytox/SwipeZen/pull/33) |
-| B4.4 | Lista cuando se fusionen B4.1 y B4.3 y `GET /matches` traiga el contacto | | |
+| B4.3 | En revisión (PR abierto): la API, directo desde `main`, y el contacto en la lista (D-032), encima | feat/b4.3-matches, feat/b4.3-contacto-lista | [#33](https://github.com/nalytox/SwipeZen/pull/33), [#38](https://github.com/nalytox/SwipeZen/pull/38) |
+| B4.4 | En revisión (PR abierto), encima de B4.2 y B4.3 | feat/b4.4-matches-empresa | [#39](https://github.com/nalytox/SwipeZen/pull/39) |
+| B3.1 | Lista | | |
+| X4.1 | Bloqueada: espera B3.1 y las fusiones de la Etapa 4 | | |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
 
@@ -57,7 +59,7 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Respuesta a los pedidos recientes de A
 
-- **`GET /matches` con el contacto (D-032), que A4.2 (#36) espera:** va en un PR propio, apenas se fusionen el #33 y el #34.
+- **`GET /matches` con el contacto (D-032), que A4.2 (#36) espera:** está en el #38. Con él pasan los E2E del #36, incluido "Ver contacto".
 - `GET /matches/:id` ya responde 404 con un id mal formado (B4.3).
 - Si una empresa escribe dos teléfonos en el mismo campo, el enlace para llamar los junta (lo vio A en A4.2). Falta que el perfil de empresa acepte uno solo.
 - En B3.1, cambiar las preguntas va a bloquear la oferta con `FOR UPDATE`, como `deleteJob`.
@@ -65,6 +67,8 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Notas
 
+- **Desde un Match, la empresa no puede volver al CV ni a la carta de esa persona.** El Match no trae el id de su postulación, y después de aceptar tampoco hay otra entrada a ese detalle. Propuesta: que `MatchSummary` traiga `applicationId` (`chore(shared)`) y que el nombre lleve a la postulación. La lámina `empresa/05` no dibuja ese enlace, así que lo decide Arnaldo.
+- Matches de la empresa (B4.4) y del candidato (A4.2) son la misma pantalla con otros textos. Con las dos en `main`, conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas y `isFocusLost`, que también usa el detalle de postulación. Mientras tanto, A puede sacarle a la suya el margen derecho en el teléfono: a 375 px parte en dos un correo de 26 letras, que en la lámina va en una línea. En el mismo `chore(shared)` se puede borrar `SampleNotice`, que ya no usa nadie.
 - B2.3 es solo el panel. `POST /employer/jobs/:id/image` no se hizo: la tarjeta muestra la imagen de la empresa (D-028).
 - Límites conocidos de la imagen y el logo: si la persona sale mientras sube y vuelve antes de que termine, no se ve hasta recargar (igual que el CV en A2.2). Si la base falla justo después de guardar el archivo nuevo, ese archivo queda huérfano; A2.2 lo resolvió con `discardUpload`, que se puede llevar a `storage/`.
 - Propuesta de `chore(shared)`, de lo que apareció en B2.1: un nombre de archivo con un carácter nulo da 500 en cualquier subida; un email inválido responde "Inválido dirección de correo electrónico" (texto de Zod); las subidas no tienen límite por cuenta; y las imágenes públicas conservan sus metadatos (una foto de celular puede traer la ubicación) y no tienen tope de píxeles.
