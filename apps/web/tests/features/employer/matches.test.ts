@@ -63,7 +63,7 @@ async function open() {
     await flushPromises()
   }
   const names = () => main.findAll('article h2').map((h2) => h2.text())
-  const hrefs = () => main.findAll('article a').map((a) => a.attributes('href'))
+  const hrefs = () => main.findAll('article dl a').map((a) => a.attributes('href'))
   return { wrapper, router, main, button, link, click, choose, names, hrefs }
 }
 
@@ -105,6 +105,11 @@ describe('matches de la empresa', () => {
     expect(screen.link('+56 9 1234 5678')).toBeDefined()
   })
 
+  it('el nombre lleva a su postulación, con el CV y la carta', async () => {
+    const { link } = await open()
+    expect(link('Persona 2')!.attributes('href')).toBe(`/empresa/postulaciones/${idOf(202)}`)
+  })
+
   it('codifica el correo en su enlace', async () => {
     vi.mocked(getMatches).mockResolvedValue(withContact('ana+cv&x=1?y#z%@example.com', null))
     const screen = await open()
@@ -114,7 +119,7 @@ describe('matches de la empresa', () => {
   it('sin teléfono no hay fila para él', async () => {
     vi.mocked(getMatches).mockResolvedValue(withContact('hola@example.com', null))
     const { main } = await open()
-    expect(main.findAll('article a')).toHaveLength(1)
+    expect(main.findAll('article dl a')).toHaveLength(1)
     expect(main.findAll('article dt').map((dt) => dt.text())).toEqual(['Correo'])
   })
 

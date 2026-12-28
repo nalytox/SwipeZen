@@ -109,6 +109,14 @@ test('de punta a punta: el Match aparece cuando la persona confirma, y solo a su
   await page.reload()
   await expectContact()
 
+  await page.getByRole('link', { name: elena!.name, exact: true }).click()
+  await expect(page).toHaveURL(`/empresa/postulaciones/${elena!.applicationId}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(elena!.name)
+  await expect(button(page, 'Ver su CV')).toBeEnabled()
+  await expectCleanLayout(page)
+  await page.getByRole('link', { name: 'Volver a Matches' }).click()
+  await expectContact()
+
   await page.context().clearCookies()
   await loginAs(page, otherEmail)
   await expect(page).toHaveURL(PANEL)
