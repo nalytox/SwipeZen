@@ -1,5 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
-import { button, expectStatus, NEW_JOB, writeJob, type JobText } from './jobForm'
+import type { ApplicationForEmployer } from '@swipzen/shared/common'
+import { loginAs } from '../../support/auth'
+import { button, expectStatus, NEW_JOB, requiredJob, writeJob, type JobText } from './jobForm'
+import { PANEL } from './jobsPanel'
+
+const API_URL = 'http://localhost:3000/api/v1'
+
+export const REVIEW_REQUEST = '**/api/v1/employer/applications/*/review'
 
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
 
@@ -30,4 +38,132 @@ export async function applyTo(page: Page, jobId: string, coverLetter?: string) {
   }
   await button(page, 'Confirmar postulación').click()
   await expect(title(page)).toHaveText('Postulación enviada')
+}
+
+export interface PersonName {
+  firstName: string
+  lastName: string
+}
+
+export interface Applicant {
+  name: string
+  email: string
+  applicationId: string
+  // Its own session, so it can act while the page is signed in as the company.
+  headers: { Authorization: string }
+}
+
+// As the candidate of the page. Renames the person, because own.signUp() always gives the same name.
+export async function applyByApi(page: Page, jobId: string, person: PersonName) {
+  const session = await (await page.request.post(`${API_URL}/auth/refresh`)).json()
+  const headers = { Authorization: `Bearer ${session.accessToken}` }
+  const profile = await (await page.request.get(`${API_URL}/candidates/me`, { headers })).json()
+  const renamed = await page.request.put(`${API_URL}/candidates/me`, {
+    headers,
+    data: { ...profile, ...person },
+  })
+  expect(renamed.status()).toBe(200)
+  const applied = await page.request.post(`${API_URL}/applications`, {
+    headers,
+    data: { jobOfferId: jobId, answers: [] },
+  })
+  expect(applied.status()).toBe(201)
+  const applicant: Applicant = {
+    name: `${person.firstName} ${person.lastName}`,
+    email: session.user.email,
+    applicationId: (await applied.json()).id,
+    headers,
+  }
+  return applicant
+}
+
+export async function statusOf(page: Page, { headers, applicationId }: Applicant) {
+  const answered = await page.request.get(`${API_URL}/applications/mine`, { headers })
+  const mine: { id: string; status: string }[] = await answered.json()
+  return mine.find(({ id }) => id === applicationId)?.status
+}
+
+export async function withdrawByApi(page: Page, { headers, applicationId }: Applicant) {
+  const answered = await page.request.post(`${API_URL}/applications/${applicationId}/withdraw`, {
+    headers,
+  })
+  expect(answered.status()).toBe(200)
+}
+
+// A new offer with these people waiting, in the order given. Leaves the page on the panel of its
+// company. Needs the fixtures of the test, which delete all of it afterwards.
+export async function offerWithApplicants(
+  page: Page,
+  company: { signUp: () => Promise<string> },
+  own: { signUp: (options: { isReady: boolean }) => Promise<void> },
+  people: PersonName[],
+) {
+  const job = requiredJob()
+  const companyEmail = await company.signUp()
+  const jobId = await publishJob(page, job)
+  const applicants: Applicant[] = []
+  for (const person of people) {
+    await own.signUp({ isReady: true })
+    applicants.push(await applyByApi(page, jobId, person))
+  }
+  await page.context().clearCookies()
+  await loginAs(page, companyEmail)
+  await expect(page).toHaveURL(PANEL)
+  return {
+    jobId,
+    title: job['Título *'] as string,
+    companyName: job['Empresa *'] as string,
+    companyEmail,
+    applicants,
+  }
+}
+
+// The deck ignores a click that comes less than half a second after a decision, so a double click
+// does not decide on the next person. Nothing on screen tells when that time is over.
+export async function pauseBetweenClicks(page: Page) {
+  await page.waitForTimeout(600)
+}
+
+// A made-up application, for the answers that are simulated.
+export function mockApplication(
+  firstName: string,
+  overrides: Partial<ApplicationForEmployer> = {},
+  lastName = 'Prueba',
+): ApplicationForEmployer {
+  return {
+    id: randomUUID(),
+    status: 'PENDING',
+    submittedAt: '2026-12-18T15:00:00.000Z',
+    decidedAt: null,
+    coverLetter: 'Hola.',
+    resumeFileId: randomUUID(),
+    answers: [],
+    jobOffer: {
+      id: '00000000-0000-4000-8000-000000000101',
+      title: 'Desarrolladora o desarrollador full stack',
+    },
+    candidate: {
+      id: randomUUID(),
+      firstName,
+      lastName,
+      city: 'Ciudad Arcilla',
+      region: null,
+      country: 'Costa Lumbre',
+      profession: 'Desarrolladora frontend',
+      areaOfInterest: null,
+      skills: ['TypeScript', 'Accesibilidad'],
+      bio: 'Desarrollo interfaces claras y accesibles.',
+      photoFileId: null,
+      experiences: [],
+      educations: [],
+    },
+    ...overrides,
+  }
+}
+
+// So that deciding spends nothing: for tests that only want to see what comes after.
+export async function simulateReview(page: Page) {
+  await page.route(REVIEW_REQUEST, (route) =>
+    route.fulfill({ json: mockApplication('Simulada', { status: 'ACCEPTED' }) }),
+  )
 }
