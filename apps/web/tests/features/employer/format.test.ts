@@ -1,6 +1,6 @@
 import type { ApplicationStatus, JobStatus } from '@swipzen/shared/common'
 import { describe, expect, it } from 'vitest'
-import { describeJob, describeStatus } from '../../../src/features/employer/format'
+import { describeJob, describeStatus, formatName } from '../../../src/features/employer/format'
 
 const NONE = { PENDING: 0, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MATCH: 0 }
 
@@ -43,5 +43,11 @@ describe('describeStatus', () => {
     ['CLOSED', 'Cerrada.'],
   ] as const)('%s se lee "%s"', (status, phrase) => {
     expect(describeStatus(status)).toBe(phrase)
+  })
+})
+
+describe('formatName', () => {
+  it('junta el nombre y el apellido', () => {
+    expect(formatName({ firstName: 'Teo', lastName: 'Marlunar' })).toBe('Teo Marlunar')
   })
 })

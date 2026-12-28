@@ -1,5 +1,15 @@
 import type { ApplicationStatus, JobStatus } from '@swipzen/shared/common'
 
+export function formatName({
+  firstName,
+  lastName,
+}: {
+  firstName: string
+  lastName: string
+}): string {
+  return `${firstName} ${lastName}`
+}
+
 export function formatPlace(...parts: (string | null)[]): string {
   return parts.filter(Boolean).join(', ')
 }
