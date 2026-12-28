@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { expectNoHorizontalOverflow } from '../../support/auth'
+import { applyTo, button } from '../../pages/candidate/applications'
 import { COMPANY, OWN_DECK, test, type CreatedOffer } from '../../pages/candidate/offers'
 
 const MINE = '**/api/v1/applications/mine'
@@ -7,27 +8,8 @@ const WITHDRAW = '**/api/v1/applications/*/withdraw'
 const PATH = '/candidato/postulaciones'
 const WITHDRAWN = `Te retiraste de ${COMPANY.name}`
 
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const withdrawButton = (page: Page, { title }: CreatedOffer) =>
   button(page, `Retirar postulación a ${title} de ${COMPANY.name}`)
-
-// Through the wizard, with an offer that asks nothing.
-async function applyTo(page: Page, offer: CreatedOffer) {
-  await page.goto(`/candidato/ofertas/${offer.id}/postular`)
-  const title = page.getByRole('heading', { level: 1 })
-  await expect(title).toHaveText('Sin preguntas')
-  for (const next of [
-    'Revisa tus respuestas',
-    'Carta de interés',
-    'Resumen',
-    'Confirma tu postulación',
-  ]) {
-    await button(page, 'Siguiente').click()
-    await expect(title).toHaveText(next)
-  }
-  await button(page, 'Confirmar postulación').click()
-  await expect(title).toHaveText('Postulación enviada')
-}
 
 test('de la postulación enviada a la lista, y retirarla es definitivo', async ({ page, own }) => {
   const [offer] = await own.createOffers([{ title: 'Tapicera' }])

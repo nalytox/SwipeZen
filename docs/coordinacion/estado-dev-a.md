@@ -33,6 +33,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 ## Solicitudes al carril B
 
+- B4.3: que `GET /matches/:id` responda 404, y no 400, con un id mal formado, como el resto de la API. La web ya muestra "No encontramos este Match" con el 404.
 - B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
   - En escritorio, `ToastHost` tapa el menú y bloquea sus clics mientras dura el aviso.
@@ -61,7 +62,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 - Explorar (A2.3): los endpoints están en `docs/api/feed.md`. El feed filtra por modalidad (una o varias), área, sueldo desde con su moneda, con sueldo publicado y fecha de publicación. Felipe pidió adelantar los tres últimos, que la propuesta dejaba para la Etapa 5. La web manda solo los filtros en uso y repite el parámetro para varias modalidades (`modality=HYBRID&modality=REMOTE`). En la web, los filtros viven en la URL de `/candidato`. Los E2E insertan sus ofertas con `e2e/pages/candidate/offers.ts`, solo en localhost, y las borran al terminar. La imagen de la empresa se arma en `OfferCard.vue`, alrededor de `CardFace`: la vista previa de B2.1 puede usar esa misma tarjeta. En pantallas de menos de 640 px de alto no se muestra.
 - Por completar (A2.4): `GET /feed/pending` trae las ofertas con interés y sin ninguna postulación, tampoco retirada. "Postular" abre el asistente.
 - Asistente (A3.1): `POST /applications` está en `docs/api/applications-candidate.md`. El borrador vive en `applyDraft.ts`, por cuenta y por oferta, en `sessionStorage`. Al enviar muestra "Postulación enviada", con enlace a Postulaciones. En los E2E, `own.signUp({ isReady: true })` crea una cuenta con perfil y CV.
-- Mis postulaciones (A3.2): "Retirar postulación" y "Declinar" llaman a `POST /applications/:id/withdraw`, y es definitivo. "Confirmar Match" avisa que viene pronto hasta A4.1. En los E2E, `own.decide(offer, status)` acepta o rechaza como lo haría la empresa.
+- Mis postulaciones (A3.2): "Retirar postulación" y "Declinar" llaman a `POST /applications/:id/withdraw`, y es definitivo. "Confirmar Match" llama a `POST /matches` y lleva a "Hay Match" (A4.1). En los E2E, `own.decide(offer, status)` acepta o rechaza como lo haría la empresa.
 - Archivos (A3.3): la empresa ve el CV de la postulación y la foto vigente mientras la postulación esté en `PENDING`, `ACCEPTED` o `MATCH`. B4.1 los pide con la sesión, no con un `<img>` ni un enlace directo.
 - Perfil del candidato (A2.1): los endpoints están en `docs/api/candidates.md`. `CandidateProfile` es `CandidateForEmployer` más `phone` y `comunaCode`, que la empresa no recibe, y el email de la cuenta viene de `auth.user`. Las fotos y los CV exigen la sesión, así que la web los pide con `fetchFile` (`api/candidate/files.ts`), no con un `<img>` ni un enlace directo.
 - La web arranca con `npm run dev -w @swipzen/web`. La demo del mazo está en `/demo/explorar`, solo en desarrollo.
