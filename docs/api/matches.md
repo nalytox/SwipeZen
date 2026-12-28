@@ -6,7 +6,7 @@ Rutas bajo `/api/v1/matches`. `CreateMatchInput` y `MatchesQuery` están en `@sw
 
 | Quien pregunta | `name` | `avatarFileId` | `counterpartContact` |
 |---|---|---|---|
-| Candidato | Nombre de la empresa en su perfil | Logo | `contact_email` y `phone` del perfil de empresa |
+| Candidato | Nombre de la empresa en la oferta, el mismo de la tarjeta | Logo | `contact_email` y `phone` del perfil de empresa |
 | Empresa | Nombre y apellido | Foto | Email de la cuenta y `phone` del perfil |
 
 El email de la cuenta de la empresa nunca se devuelve (D-020).

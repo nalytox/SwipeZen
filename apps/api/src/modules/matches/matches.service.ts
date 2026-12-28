@@ -9,7 +9,7 @@ import { applyTransition } from '../applications/application-status'
 const matchFields = {
   id: true,
   createdAt: true,
-  jobOffer: { select: { id: true, title: true } },
+  jobOffer: { select: { id: true, title: true, companyName: true } },
 } satisfies Prisma.MatchSelect
 
 const PAGE_SIZE = 20
@@ -17,7 +17,7 @@ const PAGE_SIZE = 20
 // Cada select trae solo lo de la otra parte; el contacto va aparte para que la lista no lo lea.
 const employerFields = {
   ...matchFields,
-  employer: { select: { companyName: true, logoFileId: true } },
+  employer: { select: { logoFileId: true } },
 } satisfies Prisma.MatchSelect
 
 const candidateFields = {
@@ -28,7 +28,7 @@ const candidateFields = {
 // El contacto de la empresa es el de su perfil, nunca el email de la cuenta (D-020).
 const employerDetailFields = {
   ...matchFields,
-  employer: { select: { companyName: true, logoFileId: true, contactEmail: true, phone: true } },
+  employer: { select: { logoFileId: true, contactEmail: true, phone: true } },
 } satisfies Prisma.MatchSelect
 
 const candidateDetailFields = {
@@ -48,15 +48,21 @@ function toSummary(
   { id, createdAt, jobOffer }: MatchRow,
   name: string,
   avatarFileId: string | null,
-) {
-  return { id, createdAt: createdAt.toISOString(), jobOffer, counterpart: { name, avatarFileId } }
+): MatchSummary {
+  return {
+    id,
+    createdAt: createdAt.toISOString(),
+    jobOffer: { id: jobOffer.id, title: jobOffer.title },
+    counterpart: { name, avatarFileId },
+  }
 }
 
 function fromEmployer({
   employer,
   ...match
 }: Prisma.MatchGetPayload<{ select: typeof employerFields }>): MatchSummary {
-  return toSummary(match, employer.companyName, employer.logoFileId)
+  // El nombre que vio en la tarjeta: el de la oferta puede no ser el del perfil.
+  return toSummary(match, match.jobOffer.companyName, employer.logoFileId)
 }
 
 function fromCandidate({

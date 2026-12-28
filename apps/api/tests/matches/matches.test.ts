@@ -45,7 +45,8 @@ describe('POST /matches', () => {
       id: rows[0]!.id,
       createdAt: rows[0]!.createdAt.toISOString(),
       jobOffer: { id: job.id, title: job.title },
-      counterpart: { name: 'Nube Canela', avatarFileId: company.logoFileId },
+      // El nombre que vio al postular, que puede no ser el del perfil.
+      counterpart: { name: job.companyName, avatarFileId: company.logoFileId },
       counterpartContact: COMPANY_CONTACT,
     })
     expect((await storedApplication(application.id)).status).toBe('MATCH')
@@ -155,7 +156,7 @@ async function matched() {
   }
   const forPerson = {
     ...base,
-    counterpart: { name: 'Nube Canela', avatarFileId: company.logoFileId },
+    counterpart: { name: job.companyName, avatarFileId: company.logoFileId },
   }
   const forCompany = {
     ...base,
