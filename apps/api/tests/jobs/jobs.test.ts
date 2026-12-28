@@ -51,6 +51,8 @@ const withoutOptionals = {
   sectionBenefits: null,
 }
 
+const noQuestions = { questions: [], areQuestionsLocked: false }
+
 const invalid: [string, string, object][] = [
   ['una oferta sin título', 'title', { title: undefined }],
   ['una oferta sin Experiencia', 'sectionExperience', { sectionExperience: undefined }],
@@ -169,7 +171,7 @@ describe('POST /employer/jobs', () => {
     expect(res.status).toBe(201)
     expect(JobOfferForEmployerSchema.safeParse(res.body).success).toBe(true)
     const draft = { ...full, imageFileId: null, status: 'DRAFT', publishedAt: null }
-    expect(res.body).toEqual({ ...draft, id: expect.any(String) })
+    expect(res.body).toEqual({ ...draft, ...noQuestions, id: expect.any(String) })
     expect(await storedJob(res.body.id)).toMatchObject({
       ...draft,
       employerId: profileId,
@@ -246,6 +248,7 @@ describe('GET /employer/jobs/:id', () => {
     expect(JobOfferForEmployerSchema.safeParse(res.body).success).toBe(true)
     expect(res.body).toEqual({
       ...full,
+      ...noQuestions,
       id: job.id,
       imageFileId: null,
       status: 'PAUSED',
@@ -278,6 +281,7 @@ describe('PUT /employer/jobs/:id', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({
       ...content,
+      ...noQuestions,
       id: job.id,
       imageFileId: null,
       status: 'ACTIVE',

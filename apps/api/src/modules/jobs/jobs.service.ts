@@ -35,12 +35,22 @@ const jobFields = {
   sectionBenefits: true,
   status: true,
   publishedAt: true,
-} satisfies Record<keyof JobOfferForEmployer, true>
+  questions: {
+    orderBy: { position: 'asc' },
+    select: { id: true, text: true, position: true, isRequired: true },
+  },
+  _count: { select: { applications: true } },
+} satisfies Record<Exclude<keyof JobOfferForEmployer, 'areQuestionsLocked'> | '_count', unknown> &
+  Prisma.JobOfferSelect
 
 type JobRow = Prisma.JobOfferGetPayload<{ select: typeof jobFields }>
 
-function toJobOffer({ publishedAt, ...job }: JobRow): JobOfferForEmployer {
-  return { ...job, publishedAt: publishedAt?.toISOString() ?? null }
+function toJobOffer({ publishedAt, _count, ...job }: JobRow): JobOfferForEmployer {
+  return {
+    ...job,
+    publishedAt: publishedAt?.toISOString() ?? null,
+    areQuestionsLocked: _count.applications > 0,
+  }
 }
 
 function ownJobs(userId: string): Prisma.JobOfferWhereInput {
@@ -56,6 +66,18 @@ function findEmployer(userId: string) {
   return prisma.employerProfile.findUnique({
     where: { userId },
     select: { id: true, companyName: true },
+  })
+}
+
+// updateMany no devuelve las preguntas: se lee en la misma transacción, con la fila aún tomada.
+function updateAndRead(
+  id: string,
+  where: Prisma.JobOfferWhereInput,
+  data: Prisma.JobOfferUpdateManyMutationInput,
+): Promise<JobRow | null> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.jobOffer.updateMany({ where, data })
+    return count ? tx.jobOffer.findUniqueOrThrow({ where: { id }, select: jobFields }) : null
   })
 }
 
@@ -114,10 +136,9 @@ export async function updateJob(
 ): Promise<JobOfferForEmployer> {
   const employer = await findEmployer(userId)
   if (!employer) throw new AppError('NOT_FOUND')
-  const [job] = await prisma.jobOffer.updateManyAndReturn({
-    where: ownJob(userId, id),
-    data: { ...input, companyName: input.companyName ?? employer.companyName },
-    select: jobFields,
+  const job = await updateAndRead(id, ownJob(userId, id), {
+    ...input,
+    companyName: input.companyName ?? employer.companyName,
   })
   if (!job) throw new AppError('NOT_FOUND')
   return toJobOffer(job)
@@ -136,12 +157,12 @@ export async function changeJobStatus(
   if (!current) throw new AppError('NOT_FOUND')
   if (!canChangeJobStatus(current.status, status)) throw new AppError('INVALID_JOB_STATUS')
   const isFirstPublication = status === 'ACTIVE' && !current.publishedAt
-  const [job] = await prisma.jobOffer.updateManyAndReturn({
+  const job = await updateAndRead(
+    id,
     // Con el estado leído en el where, de dos cambios a la vez solo uno encuentra la fila.
-    where: { ...where, status: current.status },
-    data: { status, publishedAt: isFirstPublication ? new Date() : undefined },
-    select: jobFields,
-  })
+    { ...where, status: current.status },
+    { status, publishedAt: isFirstPublication ? new Date() : undefined },
+  )
   if (!job) throw new AppError('INVALID_JOB_STATUS')
   return toJobOffer(job)
 }
