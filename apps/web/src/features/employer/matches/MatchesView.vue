@@ -172,7 +172,7 @@ void loadJobs()
               >
                 <RouterLink
                   :to="{ name: 'employer.application', params: { id: match.applicationId } }"
-                  class="link font-bold underline-offset-[0.2em]"
+                  class="link max-w-full font-bold underline-offset-[0.2em]"
                   >{{ match.counterpart.name }}</RouterLink
                 >
               </h2>

@@ -217,7 +217,7 @@ test('con muchos Matches se filtra por oferta y "Ver más" trae el resto', async
   await more(page).click()
   await expect(names(page)).toHaveText(shown([...frontPage, ...rest]))
   expect(asked).toEqual([`?jobOfferId=${front.id}`, `?jobOfferId=${front.id}&cursor=${cursor}`])
-  await expect(names(page).nth(frontPage.length)).toBeFocused()
+  await expect(names(page).nth(frontPage.length).getByRole('link')).toBeFocused()
   await expect(more(page)).toHaveCount(0)
   await expectCleanLayout(page)
 
