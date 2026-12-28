@@ -58,6 +58,6 @@ export const candidateRoutes: RouteRecordRaw[] = [
     name: 'candidate.match',
     props: true,
     component: () => import('../features/candidate/matches/MatchCreatedView.vue'),
-    meta: { role: 'CANDIDATE' },
+    meta: { role: 'CANDIDATE', navParent: 'candidate.matches' },
   },
 ]

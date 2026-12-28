@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ApplicationForCandidate, JobOfferCard } from '@swipzen/shared/common'
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { getApplications } from '../../../api/candidate/applications'
 import { confirmMatch } from '../../../api/candidate/matches'
 import { wordWidth } from '../../../components/swipe/titleSize'
@@ -18,9 +18,11 @@ import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
 import { hasChanged } from './hasChanged'
+import { useStillHere } from './useStillHere'
 
 const toast = useToast()
 const router = useRouter()
+const isStillHere = useStillHere()
 
 const root = useTemplateRef<HTMLElement>('root')
 // null until the API answers.
@@ -36,12 +38,6 @@ const others = computed(() => applications.value?.filter(({ status }) => status 
 
 const loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
-
-// Before it unmounts, because the next screen may take a while to download.
-let isLeaving = false
-onBeforeRouteLeave(() => {
-  isLeaving = true
-})
 
 // The list goes away while it loads: with nothing to withdraw meanwhile, an answer that comes late
 // cannot undo a withdrawal.
@@ -85,18 +81,21 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
   if (confirming.value) return
   const button = event.currentTarget as HTMLElement
   confirming.value = application.id
-  isLeaving = false
   try {
     const { id } = await confirmMatch(application.id)
-    if (!isLeaving) await openMatch(id, application)
+    if (await isStillHere()) await openMatch(id, application)
   } catch (error) {
-    if (isLeaving) return
+    if (!(await isStillHere())) return
     if (hasChanged(error)) {
       await onChanged(application, 'MATCH')
       return
     }
     const { companyName } = application.jobOffer
-    toast.show(`No pudimos confirmar tu Match con ${companyName}. Inténtalo de nuevo.`, 'error')
+    // It may have arrived without its answer.
+    toast.show(
+      `No sabemos si tu Match con ${companyName} quedó confirmado. Inténtalo de nuevo.`,
+      'error',
+    )
     const movesFocus = isFocusLost()
     confirming.value = null
     await nextTick()
@@ -110,9 +109,10 @@ async function openMatch(id: string, application: ApplicationForCandidate) {
   try {
     await router.push({ name: 'candidate.match', params: { id } })
   } catch {
-    // The screen could not be downloaded, but the Match is there.
-    await onChanged(application, 'MATCH')
+    // Below, because a navigation that another one replaced does not reject.
   }
+  // The screen could not be opened, but the Match is there.
+  if (await isStillHere()) await onChanged(application, 'MATCH')
 }
 
 // The button that was pressed goes with the list, so the focus waits in the title.
@@ -127,9 +127,8 @@ async function reload() {
 }
 
 async function onChanged({ id, jobOffer }: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
-  isLeaving = false
   await reload()
-  if (loading.signal.aborted || isLeaving) return
+  if (!(await isStillHere())) return
   // An earlier try may have arrived without its answer.
   if (applications.value?.find((item) => item.id === id)?.status === wanted) {
     toast.show(

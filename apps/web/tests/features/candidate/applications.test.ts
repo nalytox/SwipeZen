@@ -336,7 +336,7 @@ describe('retirar', () => {
 const CONFIRM_2 = 'Confirmar Match con Empresa 2 por Cargo 2'
 const CONFIRM_7 = 'Confirmar Match con Empresa 7 por Cargo 7'
 const MATCH = matchDetail(2)
-const UNSENT = 'No pudimos confirmar tu Match con Empresa 2. Inténtalo de nuevo.'
+const UNSENT = 'No sabemos si tu Match con Empresa 2 quedó confirmado. Inténtalo de nuevo.'
 const ALREADY = 'Tu Match con Empresa 2 por «Cargo 2» ya está confirmado.'
 
 describe('confirmar el Match', () => {
@@ -498,4 +498,74 @@ describe('confirmar el Match', () => {
       expect(getMatch).not.toHaveBeenCalled()
     },
   )
+
+  it.each([
+    ['resuelve', 'antes'],
+    ['resuelve', 'después'],
+    ['falla', 'antes'],
+    ['falla', 'después'],
+  ])('si %s %s de que falle la descarga de la otra pantalla, no se pierde', async (end, order) => {
+    const answer = deferred<MatchDetail>()
+    vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(CONFIRM_2)
+    const download = deferred<void>()
+    const stop = router.beforeResolve(() => download.promise)
+    router.onError(() => {})
+    const leaving = router.push('/candidato/matches').catch(() => {})
+    await flushPromises()
+    const respond = () => (end === 'falla' ? answer.reject(OFFLINE) : answer.resolve(MATCH))
+    const failDownload = async () => {
+      download.reject(new Error('No se pudo descargar la pantalla'))
+      await leaving
+      stop()
+    }
+
+    if (order === 'antes') respond()
+    else await failDownload()
+    await flushPromises()
+    if (order === 'antes') await failDownload()
+    else respond()
+
+    if (end === 'falla') await vi.waitFor(() => expect(messages()).toEqual([UNSENT]))
+    else await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.match'))
+  })
+
+  it.each(['resuelve', 'falla'])(
+    'si ya iba a otra pantalla al confirmar y %s cuando llegó, se queda en ella',
+    async (end) => {
+      const answer = deferred<MatchDetail>()
+      vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
+      const { click, router } = await open()
+      const download = deferred<void>()
+      router.beforeResolve(() => download.promise)
+      const leaving = router.push('/candidato/matches')
+      await flushPromises()
+      await click(CONFIRM_2)
+      download.resolve()
+      await leaving
+      await flushPromises()
+
+      if (end === 'resuelve') answer.resolve(MATCH)
+      else answer.reject(OFFLINE)
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+      expect(messages()).toEqual([])
+      expect(getMatch).not.toHaveBeenCalled()
+    },
+  )
+
+  it('si se va a otra pantalla mientras se abre Hay Match, se queda en la que eligió', async () => {
+    const { click, router } = await open()
+    const download = deferred<void>()
+    router.beforeResolve((to) => (to.name === 'candidate.match' ? download.promise : undefined))
+    router.onError(() => {})
+    await click(CONFIRM_2)
+    await router.push('/candidato/matches')
+    download.reject(new Error('No se pudo descargar la pantalla'))
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('candidate.matches')
+    expect(messages()).toEqual([])
+    expect(getApplications).toHaveBeenCalledOnce()
+  })
 })

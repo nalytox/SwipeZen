@@ -66,7 +66,9 @@ test('si falla al confirmar avisa, y reintentar funciona', async ({ page, own })
 
   await page.goto(PATH)
   await confirmButton(page, offer!).click()
-  await expect(page.getByText(`No pudimos confirmar tu Match con ${COMPANY.name}`)).toBeVisible()
+  await expect(
+    page.getByText(`No sabemos si tu Match con ${COMPANY.name} quedó confirmado`),
+  ).toBeVisible()
   await expect(confirmButton(page, offer!)).toBeFocused()
 
   await page.unroute(MATCHES)
