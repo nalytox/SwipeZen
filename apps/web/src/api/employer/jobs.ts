@@ -1,9 +1,12 @@
 import type { JobStatus } from '@swipzen/shared/common'
 import {
   JobOfferForEmployerSchema,
+  JobOfferSummarySchema,
   type JobOfferForEmployer,
   type JobOfferInput,
+  type JobOfferSummary,
 } from '@swipzen/shared/employer'
+import { z } from 'zod'
 import { apiFetch } from '../client'
 
 const JOBS = '/employer/jobs'
@@ -12,6 +15,10 @@ const schema = JobOfferForEmployerSchema
 // Encoded, because the id comes from the address the person opened.
 function jobPath(id: string): string {
   return `${JOBS}/${encodeURIComponent(id)}`
+}
+
+export function getJobs(signal?: AbortSignal): Promise<JobOfferSummary[]> {
+  return apiFetch(JOBS, { schema: z.array(JobOfferSummarySchema), signal })
 }
 
 export function createJob(input: JobOfferInput): Promise<JobOfferForEmployer> {
