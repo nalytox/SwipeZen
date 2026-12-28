@@ -48,13 +48,13 @@ const emptyEl = useTemplateRef<HTMLElement>('emptyEl')
 const hintId = useId()
 
 const CLICK_PAUSE_MS = 500
-let cardChangedAt = -Infinity
+let clicksPausedAt = -Infinity
 let hasDecided = false
 
 // A double click or tap must not also act on what comes next, which nobody has seen yet: another
 // card to decide on or, after the last one, whatever the empty state offers.
 function ignoreQuickClick(event: MouseEvent) {
-  if (performance.now() - cardChangedAt >= CLICK_PAUSE_MS) return
+  if (performance.now() - clicksPausedAt >= CLICK_PAUSE_MS) return
   event.stopPropagation()
   // Without the router's handler, a link would reload the page.
   event.preventDefault()
@@ -64,7 +64,7 @@ function ignoreQuickClick(event: MouseEvent) {
 watch(
   () => current.value !== undefined,
   (hasCard) => {
-    if (hasCard && hasDecided) cardChangedAt = performance.now()
+    if (hasCard && hasDecided) clicksPausedAt = performance.now()
   },
 )
 
@@ -72,7 +72,7 @@ function onCardSwipe(dir: SwipeDirection) {
   const item = current.value
   if (!item) return
   hasDecided = true
-  cardChangedAt = performance.now()
+  clicksPausedAt = performance.now()
   leaving.value = item
   decided.value.add(item.id)
   if (dir === 'right') emit('swipe-right', item)
