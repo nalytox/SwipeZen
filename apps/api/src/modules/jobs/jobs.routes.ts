@@ -8,6 +8,7 @@ export const jobsRouter = Router()
 
 jobsRouter.use(requireRole('EMPLOYER'))
 
+jobsRouter.get('/', controller.listJobs)
 jobsRouter.post('/', validate({ body: JobOfferInputSchema }), controller.createJob)
 jobsRouter.get('/:id', validate({ params: idParams }), controller.getJob)
 jobsRouter.put(

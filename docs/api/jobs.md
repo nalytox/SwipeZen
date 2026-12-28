@@ -2,7 +2,7 @@
 
 Rutas bajo `/api/v1/employer/jobs`. Los esquemas están en `@swipzen/shared/employer`.
 
-Todas exigen `Authorization: Bearer <accessToken>` de una cuenta EMPLOYER. Una empresa solo llega a sus propias ofertas: una ajena, una borrada, una que no existe y un id mal formado dan el mismo 404.
+Todas exigen `Authorization: Bearer <accessToken>` de una cuenta EMPLOYER. Una empresa solo llega a sus propias ofertas: en las rutas con `:id`, una ajena, una borrada, una que no existe y un id mal formado dan el mismo 404, y la lista no las trae.
 
 ## Contenido de una oferta
 
@@ -32,7 +32,7 @@ Todas exigen `Authorization: Bearer <accessToken>` de una cuenta EMPLOYER. Una e
 - Un campo opcional que no llega o que llega vacío queda en null, salvo `companyName` e `isInclusive`.
 - Cualquier otro campo se ignora. El estado solo cambia con el `PATCH`, y el dueño, las fechas y la imagen no se editan aquí.
 
-Las respuestas traen `JobOfferForEmployer`: ese mismo contenido más `id`, `imageFileId`, `status` y `publishedAt`.
+Las respuestas que traen una oferta completa son `JobOfferForEmployer`: ese mismo contenido más `id`, `imageFileId`, `status` y `publishedAt`.
 
 Una oferta anterior a D-028 puede traer un `contractType` fuera de la lista y `comunaCode`, `workSchedule` y `experienceLevel` en null. Al editarla rigen las reglas de la tabla.
 
@@ -52,6 +52,31 @@ Una oferta nace en `DRAFT`. Estos son los cambios que permite D-010:
 - `canChangeJobStatus(from, to)` y `JOB_STATUS_TRANSITIONS` son esta misma tabla en código, para que la web muestre solo las acciones posibles.
 
 ## Endpoints
+
+### GET /employer/jobs
+- Rol: EMPLOYER
+- 200: `JobOfferSummary[]`, solo las propias y sin las borradas, de la creada más recientemente a la más antigua y sin paginar. Sin perfil de empresa, lista vacía
+- Errores: 401 UNAUTHENTICATED · 403 FORBIDDEN
+- `counts` trae siempre los cinco estados de postulación, en 0 los que no tienen. `MATCH` es el número de Matches (D-001).
+- Ejemplo:
+
+```http
+GET /api/v1/employer/jobs
+Authorization: Bearer eyJhbGciOi...
+```
+
+```http
+HTTP/1.1 200 OK
+
+[
+  {
+    "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69",
+    "title": "Analista de datos",
+    "status": "ACTIVE",
+    "counts": { "PENDING": 3, "ACCEPTED": 1, "REJECTED": 2, "WITHDRAWN": 0, "MATCH": 1 }
+  }
+]
+```
 
 ### POST /employer/jobs
 - Rol: EMPLOYER

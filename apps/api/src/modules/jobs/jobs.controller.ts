@@ -1,7 +1,16 @@
-import type { JobOfferForEmployer, JobOfferInput, JobStatusInput } from '@swipzen/shared/employer'
+import type {
+  JobOfferForEmployer,
+  JobOfferInput,
+  JobOfferSummary,
+  JobStatusInput,
+} from '@swipzen/shared/employer'
 import type { Request, Response } from 'express'
 import { currentUser } from '../../middleware/auth'
 import * as jobsService from './jobs.service'
+
+export async function listJobs(req: Request, res: Response<JobOfferSummary[]>) {
+  res.json(await jobsService.listJobs(currentUser(req).id))
+}
 
 export async function createJob(req: Request, res: Response<JobOfferForEmployer>) {
   const input: JobOfferInput = req.body
