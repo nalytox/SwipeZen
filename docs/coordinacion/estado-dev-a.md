@@ -74,7 +74,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 - `AppInput` siempre emite texto, también con `type="number"`: la pantalla convierte a número antes de validar.
 - Si el refresh falla por algo que no es un 401 (red, 429 o 500), la sesión se conserva y la llamada rechaza con ese error, para que la pantalla ofrezca reintentar.
 - Playwright levanta la web y la API. Usa la base `swipzen` con el seed; los pasos están en el README. `e2e/support/auth.ts` trae `loginAs`, `logout`, `menu` y `expectNoHorizontalOverflow`. Cada test inicia su sesión, sin `storageState` (D-024).
-- Las pantallas del candidato ya usan datos reales: A4.2 borró `features/candidate/sample.ts`.
+- Las pantallas del candidato ya usan datos reales: A4.2 borró `features/candidate/sample.ts`. Las del empleador que sigan con `features/employer/sample.ts` lo avisan con `SampleNotice`: cada tarjeta que conecte una quita su import y su aviso, y la última borra el archivo.
 - Si `auth.logout()` falla, rechaza y la sesión sigue. Una petición que quedó en curso al cambiar de sesión se rechaza con su 401 y no se repite con la cuenta nueva; las subidas de `useUpload` hacen lo mismo. Si otra pestaña entró con otra cuenta, el siguiente refresh cierra esta sesión y lleva a `/ingresar`.
 - Los enlaces y botones dentro de una tarjeta del mazo reciben el clic, y arrastrar desde ellos decide la tarjeta sin navegar.
 - `tests/components/ui/contrast.test.ts` mide el contraste de cada par de colores del kit.

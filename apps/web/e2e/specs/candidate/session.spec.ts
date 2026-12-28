@@ -116,6 +116,9 @@ test('recorre todas las pantallas del menú sin desborde horizontal', async ({ p
       await expect(page.getByRole('button', { name: /^(Editar|Guardar) perfil$/ })).toBeVisible()
     } else if (link === 'Explorar') {
       await expect(page.getByRole('region', { name: 'Ofertas', exact: true })).toBeVisible()
+    } else if (link === 'Matches') {
+      const empty = page.getByRole('heading', { name: 'Aún no tienes Matches' })
+      await expect(page.getByRole('article').first().or(empty)).toBeVisible()
     }
     await expect(page.getByRole('note')).toHaveCount(0)
     await expectNoHorizontalOverflow(page)

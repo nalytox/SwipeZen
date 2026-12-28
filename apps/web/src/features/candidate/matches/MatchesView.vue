@@ -86,7 +86,11 @@ function contactLinks({ email, phone }: MatchDetail['counterpartContact']) {
     links.push({ label: 'Correo', text: email, href: `mailto:${address}` })
   }
   if (phone) {
-    const number = phone.trim().replace(/(?!^\+)\D/g, '')
+    // The "(0)" of an international number is only dialed inside its country.
+    const number = phone
+      .trim()
+      .replace(/^(\+.*?)\(0\)/, '$1')
+      .replace(/(?!^\+)\D/g, '')
     links.push({ label: 'Teléfono', text: phone, href: `tel:${number}` })
   }
   return links

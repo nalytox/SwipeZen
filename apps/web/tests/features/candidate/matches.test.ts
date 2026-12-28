@@ -66,6 +66,7 @@ describe('matches', () => {
   it.each([
     ['ana+cv&x=1?y#z%@example.com', null, 'mailto:ana%2Bcv%26x%3D1%3Fy%23z%25@example.com'],
     [null, '(02) 2345-6789', 'tel:0223456789'],
+    [null, '+44 (0)20 7946 0000', 'tel:+442079460000'],
     [null, '+56\u00a0(9) 1234-5678', 'tel:+56912345678'],
   ])('arma bien el enlace de %s %s', async (email, phone, href) => {
     vi.mocked(getMatches).mockResolvedValue(withContact(email, phone))
