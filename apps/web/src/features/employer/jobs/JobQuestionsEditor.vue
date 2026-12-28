@@ -90,17 +90,18 @@ function onRequiredChange(key: number, event: Event) {
           <fieldset class="min-w-0">
             <legend class="sr-only">Pregunta {{ index + 1 }}</legend>
             <SplitCard tone="fields">
+              <!-- It grows with the text: on a phone, two lines would hide the start of a long one. -->
               <AppTextarea
+                class="field-sizing-content min-h-[2lh]"
                 :model-value="question.text"
                 :label="`Pregunta ${index + 1} *`"
                 :rows="2"
-                :maxlength="200"
                 required
                 :error="question.error"
                 @update:model-value="update(question.key, { text: $event })"
               />
               <label
-                class="flex min-h-17 cursor-pointer items-center gap-2.5 bg-lilac-50 px-6 py-3.5 has-focus-visible:outline-[2.5px] has-focus-visible:-outline-offset-[2.5px] has-focus-visible:outline-ink"
+                class="flex min-h-17 cursor-pointer items-center gap-2.5 bg-lilac-50 px-6 py-3.5 @max-[9rem]:flex-wrap @max-[9rem]:pr-2.5 has-focus-visible:outline-[2.5px] has-focus-visible:-outline-offset-[2.5px] has-focus-visible:outline-ink"
               >
                 <input
                   type="checkbox"

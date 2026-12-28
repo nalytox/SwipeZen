@@ -81,7 +81,7 @@ const HALF_SAVED = {
 }
 
 const LOCKED_NOTICE =
-  'Lo demás quedó guardado. Las preguntas no, porque ya recibiste una postulación.'
+  'Tu oferta quedó guardada, pero las preguntas siguen como estaban porque ya recibiste una postulación.'
 
 type Page = {
   // Null until the first save.

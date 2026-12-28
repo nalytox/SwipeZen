@@ -61,7 +61,7 @@ const LOCKED = new ApiRequestError(
   'No puedes editar las preguntas de una oferta con postulaciones.',
 )
 const LOCKED_NOTICE =
-  'Lo demás quedó guardado. Las preguntas no, porque ya recibiste una postulación.'
+  'Tu oferta quedó guardada, pero las preguntas siguen como estaban porque ya recibiste una postulación.'
 const NO_QUESTIONS = 'Tu oferta quedó guardada, pero sin las preguntas.'
 
 const asSaved = (questions: JobQuestionsInput['questions']) =>

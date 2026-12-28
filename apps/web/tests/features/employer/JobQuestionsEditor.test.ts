@@ -49,7 +49,7 @@ describe('editor de preguntas', () => {
     )
   })
 
-  it('agrega una pregunta obligatoria, con el foco en su texto y hasta 200 caracteres', async () => {
+  it('agrega una pregunta obligatoria, con el foco en su texto', async () => {
     const { wrapper, press, questions, checked } = mountEditor()
     expect(questions()).toHaveLength(0)
 
@@ -58,7 +58,6 @@ describe('editor de preguntas', () => {
     const [question] = questions()
     expect(document.activeElement).toBe(question!.element)
     expect(wrapper.get('label').text()).toBe('Pregunta 1 *')
-    expect(question!.attributes('maxlength')).toBe('200')
     expect(question!.attributes('rows')).toBe('2')
     expect(question!.attributes('required')).toBeDefined()
     expect(checked()).toEqual([true])
