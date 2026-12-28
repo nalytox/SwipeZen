@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { JobStatus } from '@swipzen/shared/common'
-import type { JobOfferForEmployer, JobOfferInput } from '@swipzen/shared/employer'
+import type {
+  JobOfferForEmployer,
+  JobOfferInput,
+  JobQuestionsInput,
+} from '@swipzen/shared/employer'
 import {
   computed,
   nextTick,
@@ -11,7 +15,13 @@ import {
   watch,
 } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { changeJobStatus, createJob, getJob, updateJob } from '../../../api/employer/jobs'
+import {
+  changeJobStatus,
+  createJob,
+  getJob,
+  replaceQuestions,
+  updateJob,
+} from '../../../api/employer/jobs'
 import { getOwnProfile } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -25,9 +35,11 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
 import { describeStatus } from '../format'
 import JobActions from './JobActions.vue'
-import { apiFieldErrors, isNoAnswer, isNotFound, isOutdated } from './jobErrors'
+import { apiFieldErrors, isNoAnswer, isNotFound, isOutdated, isQuestionsLocked } from './jobErrors'
 import JobFields from './JobFields.vue'
 import { checkJobForm, emptyJobForm, toJobForm, updateJobForm, type JobForm } from './jobForm'
+import JobQuestionsEditor from './JobQuestionsEditor.vue'
+import { checkQuestions, haveChanged, toDrafts, type DraftQuestion } from './jobQuestions'
 
 type Action = 'save' | 'publish' | 'pause'
 
@@ -52,10 +64,30 @@ const ACTIONS: Record<JobStatus | 'NEW', { action: Action; label: string }[]> = 
   CLOSED: [],
 }
 
+// The questions go only if they changed.
+type Written = { offer: JobOfferInput; questions?: JobQuestionsInput }
+
+// What to say when the offer was saved and the next step was not.
+const HALF_SAVED = {
+  questions: {
+    failed: 'Tu oferta quedó guardada, pero sin las preguntas. ',
+    unanswered:
+      'Tu oferta quedó guardada, pero no pudimos confirmar si se guardaron las preguntas. ',
+  },
+  publish: {
+    failed: 'Tu oferta quedó guardada, pero sin publicar. ',
+    unanswered: 'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó. ',
+  },
+}
+
+const LOCKED_NOTICE =
+  'Lo demás quedó guardado. Las preguntas no, porque ya recibiste una postulación.'
+
 type Page = {
   // Null until the first save.
   job: JobOfferForEmployer | null
   form: JobForm | null
+  drafts: DraftQuestion[]
   missing: 'job' | 'profile' | null
   loadError: string | null
   errors: FieldErrors
@@ -69,6 +101,7 @@ function emptyPage(): Page {
   return reactive<Page>({
     job: null,
     form: null,
+    drafts: [],
     missing: null,
     loadError: null,
     errors: {},
@@ -103,6 +136,7 @@ async function load() {
   try {
     const job = id ? await getJob(id) : null
     current.form = job ? toJobForm(job) : emptyJobForm((await getOwnProfile()).companyName)
+    current.drafts = toDrafts(job?.questions ?? [])
     current.job = job
   } catch (error) {
     if (isNotFound(error)) current.missing = id ? 'job' : 'profile'
@@ -114,16 +148,27 @@ async function run(action: Action) {
   const current = page.value
   if (current.running || !current.form) return
   const { input, errors } = checkJobForm(current.form, current.job)
+  const questions = checkQuestions(current.drafts)
   const isPause = action === 'pause'
   const statusBefore = current.job?.status
   const focused = document.activeElement
   current.leaving = false
   current.apiError = null
   current.errors = isPause ? {} : errors
+  current.drafts = isPause
+    ? current.drafts.map((draft) => ({ ...draft, error: undefined }))
+    : questions.drafts
 
-  if (isPause || input) {
+  if (isPause || (input && questions.input)) {
+    // Decided before sending: the offer may come back locked, with other drafts, and the person
+    // still has to hear that theirs were not saved.
+    const changed = haveChanged(current.drafts, current.job?.questions ?? [])
+    const written =
+      !isPause && input
+        ? { offer: input, questions: changed ? questions.input : undefined }
+        : undefined
     current.running = action
-    await send(current, action, isPause ? undefined : input)
+    await send(current, action, written)
     current.running = null
   }
   if (current !== page.value) return
@@ -138,17 +183,22 @@ async function run(action: Action) {
   focus('h1')
 }
 
-async function send(current: Page, action: Action, input?: JobOfferInput) {
+async function send(current: Page, action: Action, written?: Written) {
   const statusBefore = current.job?.status
   let saved = current.job
-  let context = ''
+  let step: keyof typeof HALF_SAVED | null = null
   try {
-    if (input) {
-      saved = await (saved ? updateJob(saved.id, input) : createJob(input))
+    if (written) {
+      saved = await (saved ? updateJob(saved.id, written.offer) : createJob(written.offer))
       // All that is written is in it, as the API keeps it.
       current.form = toJobForm(saved)
       await show(current, saved)
-      context = 'Tu oferta quedó guardada, pero sin publicar. '
+      // Before publishing, so that the offer is never seen without them.
+      if (written.questions) {
+        step = 'questions'
+        receive(current, await replaceQuestions(saved.id, written.questions))
+      }
+      step = 'publish'
     }
     if (saved && action !== 'save') {
       const status = action === 'publish' ? 'ACTIVE' : 'PAUSED'
@@ -156,14 +206,24 @@ async function send(current: Page, action: Action, input?: JobOfferInput) {
     }
     toast.show(doneNotice(action, statusBefore, current.job?.status), 'success')
   } catch (error) {
-    if (context && isNoAnswer(error)) {
-      context = 'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó. '
-    }
+    if (saved && isQuestionsLocked(error)) return tellLocked(current, saved.id)
+    const context = step ? HALF_SAVED[step][isNoAnswer(error) ? 'unanswered' : 'failed'] : ''
     if (current === page.value) return explain(current, error, context)
     // On another screen, the notice has to say what it is about.
     const failed = action === 'pause' ? 'No pudimos pausar' : 'No guardamos'
     toast.show((context || `${failed} tu oferta. `) + apiErrorMessage(error), 'error')
   }
+}
+
+// Someone applied meanwhile. The offer is read again to show the questions that stay.
+async function tellLocked(current: Page, id: string) {
+  try {
+    receive(current, await getJob(id))
+  } catch {
+    // The notice is still true, and saving again reads it again.
+  }
+  if (current === page.value) current.apiError = LOCKED_NOTICE
+  else toast.show(LOCKED_NOTICE, 'error')
 }
 
 function doneNotice(action: Action, before?: JobStatus, after?: JobStatus): string {
@@ -179,6 +239,12 @@ function doneNotice(action: Action, before?: JobStatus, after?: JobStatus): stri
 function receive(current: Page, job: JobOfferForEmployer) {
   if (current.job && current.form) {
     updateJobForm(current.form, toJobForm(current.job), toJobForm(job))
+  }
+  // Like the fields, the questions nobody touched follow the offer. Equal ones are not replaced,
+  // which would take the focus from them.
+  const untouched = !haveChanged(current.drafts, current.job?.questions ?? [])
+  if ((untouched || job.areQuestionsLocked) && haveChanged(current.drafts, job.questions)) {
+    current.drafts = toDrafts(job.questions)
   }
   current.job = job
 }
@@ -307,6 +373,9 @@ onBeforeUnmount(() => {
         :saved="page.job"
         :inert="page.running !== null || undefined"
       >
+        <template #questions>
+          <JobQuestionsEditor v-model="page.drafts" :locked="page.job?.areQuestionsLocked" />
+        </template>
         <!-- Next to the buttons and not on top, which on a phone is off screen when saving. -->
         <FormAlert v-if="page.apiError" :message="page.apiError" class="mt-1" />
         <template #actions>

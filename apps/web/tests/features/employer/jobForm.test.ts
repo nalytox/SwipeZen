@@ -12,6 +12,7 @@ import {
   type EmployerProfile,
   type JobOfferForEmployer,
   type JobOfferInput,
+  type JobQuestionsInput,
 } from '@swipzen/shared/employer'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,6 +22,7 @@ import {
   createJob,
   deleteJob,
   getJob,
+  replaceQuestions,
   updateJob,
 } from '../../../src/api/employer/jobs'
 import { getOwnProfile } from '../../../src/api/employer/profile'
@@ -53,6 +55,18 @@ const WRONG_STATUS = new ApiRequestError(
   'No se puede cambiar la oferta a ese estado.',
 )
 
+const LOCKED = new ApiRequestError(
+  409,
+  'QUESTIONS_LOCKED',
+  'No puedes editar las preguntas de una oferta con postulaciones.',
+)
+const LOCKED_NOTICE =
+  'Lo demás quedó guardado. Las preguntas no, porque ya recibiste una postulación.'
+const NO_QUESTIONS = 'Tu oferta quedó guardada, pero sin las preguntas.'
+
+const asSaved = (questions: JobQuestionsInput['questions']) =>
+  questions.map((question, index) => ({ ...question, id: `q${index}`, position: index + 1 }))
+
 const UNCONFIRMED = 'Tu oferta quedó guardada, pero no pudimos confirmar si se publicó.'
 const SERVER_ERROR = new ApiRequestError(500, 'INTERNAL', 'Algo salió mal.')
 
@@ -68,8 +82,12 @@ function find(id: string): JobOfferForEmployer {
 }
 
 function save(id: string, input: JobOfferInput, status = JOB.status) {
+  // Saving the offer leaves its questions as they are.
+  const { questions, areQuestionsLocked } = stored ?? JOB
   return (stored = {
     ...JOB,
+    questions,
+    areQuestionsLocked,
     ...input,
     companyName: input.companyName ?? PROFILE.companyName,
     id,
@@ -87,6 +105,10 @@ beforeEach(() => {
   vi.mocked(changeJobStatus).mockImplementation(async (id, status) => {
     if (!canChangeJobStatus(find(id).status, status)) throw WRONG_STATUS
     return (stored = { ...find(id), status })
+  })
+  vi.mocked(replaceQuestions).mockImplementation(async (id, input) => {
+    if (find(id).areQuestionsLocked) throw LOCKED
+    return (stored = { ...find(id), questions: asSaved(input.questions) })
   })
   vi.mocked(deleteJob).mockImplementation(async (id) => {
     find(id)
@@ -167,11 +189,15 @@ describe('campos', () => {
     }
   })
 
-  it('ya no trae datos de ejemplo ni preguntas, que llegan con B3.1', async () => {
+  it('las preguntas van entre lo que pides y la descripción', async () => {
     const { main } = await mountJobForm(NEW_PATH)
 
     expect(main.find('[role="note"]').exists()).toBe(false)
-    expect(main.text()).not.toContain('Preguntas')
+    expect(main.findAll('h2').map((title) => title.text())).toEqual([
+      'Lo que pides',
+      'Preguntas Sí/No',
+      'Descripción',
+    ])
   })
 
   it('cada lista trae las opciones comunes, y lo opcional se puede dejar en "No pide"', async () => {
@@ -316,7 +342,12 @@ describe('crear', () => {
     expect(main.get('h1').text()).toBe('Editar oferta')
     expect(document.activeElement).toBe(main.get('h1').element)
     expect(status()).toBe('Borrador, sin publicar.')
-    expect(buttons()).toEqual(['Guardar borrador', 'Publicar', 'Eliminar oferta'])
+    expect(buttons()).toEqual([
+      'Agregar pregunta',
+      'Guardar borrador',
+      'Publicar',
+      'Eliminar oferta',
+    ])
     expect(field('Título *').element.value).toBe('Analista de datos')
     expect(toasts.value).toMatchObject([{ kind: 'success', message: 'Guardamos el borrador.' }])
     // It already has what the API answered.
@@ -405,7 +436,10 @@ describe('crear', () => {
     element.click()
     await flushPromises()
     element.click()
-    for (const item of main.findAll('button')) expect(item.attributes('disabled')).toBeDefined()
+    // Those of the fields are inert, which also stops them.
+    for (const item of main.findAll('button')) {
+      if (!item.element.closest('[inert]')) expect(item.attributes('disabled')).toBeDefined()
+    }
 
     stored = JOB
     answer.resolve(JOB)
@@ -490,12 +524,26 @@ describe('editar', () => {
   })
 
   it.each([
-    ['DRAFT', 'Borrador, sin publicar.', ['Guardar borrador', 'Publicar', 'Eliminar oferta']],
-    ['ACTIVE', 'Activa.', ['Pausar', 'Guardar cambios', 'Cerrar oferta', 'Eliminar oferta']],
+    [
+      'DRAFT',
+      'Borrador, sin publicar.',
+      ['Agregar pregunta', 'Guardar borrador', 'Publicar', 'Eliminar oferta'],
+    ],
+    [
+      'ACTIVE',
+      'Activa.',
+      ['Agregar pregunta', 'Pausar', 'Guardar cambios', 'Cerrar oferta', 'Eliminar oferta'],
+    ],
     [
       'PAUSED',
       'Pausada.',
-      ['Guardar cambios', 'Volver a publicar', 'Cerrar oferta', 'Eliminar oferta'],
+      [
+        'Agregar pregunta',
+        'Guardar cambios',
+        'Volver a publicar',
+        'Cerrar oferta',
+        'Eliminar oferta',
+      ],
     ],
   ] as const)('una %s dice "%s" y ofrece %j', async (current, phrase, actions) => {
     const { main, status, buttons } = await openJob({ status: current })
@@ -1083,5 +1131,220 @@ describe('estados de la pantalla', () => {
     expect(main.get('h2').text()).toBe('Completa el perfil de tu empresa')
     expect(main.get('a').attributes('href')).toBe('/empresa/perfil')
     expect(main.find('form').exists()).toBe(false)
+  })
+})
+
+describe('preguntas', () => {
+  const SAVED = asSaved([
+    { text: '¿Vives en San Fernando?', isRequired: true },
+    { text: '¿Tienes licencia?', isRequired: false },
+  ])
+  const SAVED_INPUT = SAVED.map(({ text, isRequired }) => ({ text, isRequired }))
+
+  type Form = Awaited<ReturnType<typeof mountJobForm>>
+
+  const press = async ({ main }: Form, name: string) => {
+    await main.get(`button[aria-label="${name}"]`).trigger('click')
+    await flushPromises()
+  }
+  const ask = async (form: Form, ...texts: string[]) => {
+    for (const text of texts) {
+      const count = form.main.findAll('fieldset textarea').length
+      await form.click('Agregar pregunta')
+      await form.field(`Pregunta ${count + 1} *`).setValue(text)
+    }
+  }
+  const written = ({ main }: Form) =>
+    main.findAll<HTMLTextAreaElement>('fieldset textarea').map((question) => question.element.value)
+  const order = (api: (...args: never[]) => unknown) => vi.mocked(api).mock.invocationCallOrder[0]!
+
+  it('al crear, guarda la oferta, después las preguntas y al final publica', async () => {
+    const form = await writeJob()
+    await ask(form, '  ¿Sabes SQL? ', '¿Tienes licencia?')
+
+    await form.click('Publicar')
+
+    expect(replaceQuestions).toHaveBeenCalledExactlyOnceWith(JOB.id, {
+      questions: [
+        { text: '¿Sabes SQL?', isRequired: true },
+        { text: '¿Tienes licencia?', isRequired: true },
+      ],
+    })
+    expect(order(createJob)).toBeLessThan(order(replaceQuestions))
+    expect(order(replaceQuestions)).toBeLessThan(order(changeJobStatus))
+    expect(written(form)).toEqual(['  ¿Sabes SQL? ', '¿Tienes licencia?'])
+    expect(notices()).toEqual(['Publicamos tu oferta.'])
+  })
+
+  it('muestra las guardadas, y sin tocarlas no las envía', async () => {
+    const form = await openJob({ questions: SAVED })
+    expect(written(form)).toEqual(SAVED.map(({ text }) => text))
+    await form.fill({ 'Título *': 'Analista de reservas' })
+    await form.fill({ 'Pregunta 1 *': ' ¿Vives en San Fernando?  ' })
+
+    await form.click('Guardar borrador')
+
+    expect(updateJob).toHaveBeenCalledTimes(1)
+    expect(replaceQuestions).not.toHaveBeenCalled()
+  })
+
+  it('moverlas, sin cambiar nada más, cuenta como cambio', async () => {
+    const form = await openJob({ questions: SAVED })
+    await press(form, 'Bajar pregunta 1')
+
+    await form.click('Guardar borrador')
+
+    expect(replaceQuestions).toHaveBeenCalledExactlyOnceWith(JOB.id, {
+      questions: [...SAVED_INPUT].reverse(),
+    })
+    expect(notices()).toEqual(['Guardamos el borrador.'])
+  })
+
+  it('quitarlas todas envía la lista vacía', async () => {
+    const form = await openJob({ questions: SAVED })
+    await press(form, 'Quitar pregunta 2')
+    await press(form, 'Quitar pregunta 1')
+
+    await form.click('Guardar borrador')
+
+    expect(replaceQuestions).toHaveBeenCalledExactlyOnceWith(JOB.id, { questions: [] })
+  })
+
+  it('las que nadie tocó siguen a las de la oferta', async () => {
+    const form = await openJob({ status: 'ACTIVE', questions: SAVED })
+    stored = { ...stored!, questions: asSaved([{ text: '¿Sabes SQL?', isRequired: true }]) }
+
+    await form.click('Pausar')
+
+    expect(written(form)).toEqual(['¿Sabes SQL?'])
+  })
+
+  it('una vacía detiene todo antes de enviar, con el foco en ella', async () => {
+    const form = await writeJob()
+    await ask(form, '¿Sabes SQL?', '   ')
+
+    await form.click('Publicar')
+
+    expect(form.description('Pregunta 2 *')).toBe('Este campo es obligatorio.')
+    expect(document.activeElement).toBe(form.field('Pregunta 2 *').element)
+    expect(createJob).not.toHaveBeenCalled()
+    expect(replaceQuestions).not.toHaveBeenCalled()
+  })
+
+  it('el foco va al primer error de la pantalla, sea de un campo o de una pregunta', async () => {
+    const form = await openJob()
+    await ask(form, ' ')
+    await form.fill({ 'Funciones *': '' })
+
+    await form.click('Guardar borrador')
+
+    expect(document.activeElement).toBe(form.field('Pregunta 1 *').element)
+    expect(updateJob).not.toHaveBeenCalled()
+  })
+
+  it('Pausar no las envía ni las revisa, y lo escrito se queda', async () => {
+    const form = await openJob({ status: 'ACTIVE' })
+    await ask(form, '¿Sabes SQL?', ' ')
+    await form.click('Guardar cambios')
+
+    await form.click('Pausar')
+
+    expect(replaceQuestions).not.toHaveBeenCalled()
+    expect(form.description('Pregunta 2 *')).toBeUndefined()
+    expect(written(form)).toEqual(['¿Sabes SQL?', ' '])
+  })
+
+  it.each([
+    [SERVER_ERROR, `${NO_QUESTIONS} Algo salió mal.`],
+    [
+      OFFLINE,
+      'Tu oferta quedó guardada, pero no pudimos confirmar si se guardaron las preguntas. ' +
+        OFFLINE.message,
+    ],
+  ])('si fallan lo dice, no publica y reintentar no crea otra oferta', async (error, notice) => {
+    vi.mocked(replaceQuestions).mockRejectedValueOnce(error)
+    const form = await writeJob()
+    await ask(form, '¿Sabes SQL?')
+
+    await form.click('Publicar')
+
+    expect(form.path()).toBe(EDIT_PATH)
+    expect(form.alert()).toBe(notice)
+    expect(changeJobStatus).not.toHaveBeenCalled()
+    expect(written(form)).toEqual(['¿Sabes SQL?'])
+
+    await form.click('Publicar')
+
+    expect(createJob).toHaveBeenCalledTimes(1)
+    expect(updateJob).toHaveBeenCalledTimes(1)
+    expect(replaceQuestions).toHaveBeenCalledTimes(2)
+    expect(changeJobStatus).toHaveBeenCalledExactlyOnceWith(JOB.id, 'ACTIVE')
+    expect(form.alert()).toBeNull()
+  })
+
+  it('con postulaciones se leen y no se editan', async () => {
+    const form = await openJob({ questions: SAVED, areQuestionsLocked: true })
+
+    expect(form.main.text()).toContain('las preguntas no se pueden cambiar.')
+    expect(form.main.find('fieldset').exists()).toBe(false)
+    await form.click('Guardar borrador')
+    expect(replaceQuestions).not.toHaveBeenCalled()
+  })
+
+  // With the offer already locked in its answer, or only when the questions arrive.
+  it.each(['al guardar la oferta', 'al guardar las preguntas'])(
+    'si alguien postula y se sabe %s, avisa y queda bloqueado con las guardadas',
+    async (when) => {
+      const form = await openJob({ status: 'PAUSED', questions: SAVED })
+      await form.fill({ 'Pregunta 1 *': '¿Sabes SQL?' })
+      if (when === 'al guardar la oferta') stored = { ...stored!, areQuestionsLocked: true }
+      else {
+        vi.mocked(replaceQuestions).mockImplementationOnce(async () => {
+          stored = { ...stored!, areQuestionsLocked: true }
+          throw LOCKED
+        })
+      }
+
+      await form.click('Volver a publicar')
+
+      expect(replaceQuestions).toHaveBeenCalledTimes(1)
+      expect(form.alert()).toBe(LOCKED_NOTICE)
+      expect(notices()).toEqual([])
+      expect(changeJobStatus).not.toHaveBeenCalled()
+      expect(form.main.find('fieldset').exists()).toBe(false)
+      expect(form.main.text()).toContain('¿Vives en San Fernando?')
+      expect(form.main.text()).not.toContain('¿Sabes SQL?')
+    },
+  )
+
+  it('si después del 409 no se puede leer la oferta, igual avisa', async () => {
+    const form = await openJob({ questions: SAVED })
+    await form.fill({ 'Pregunta 1 *': '¿Sabes SQL?' })
+    vi.mocked(replaceQuestions).mockRejectedValueOnce(LOCKED)
+    vi.mocked(getJob).mockRejectedValueOnce(OFFLINE)
+
+    await form.click('Guardar borrador')
+
+    expect(form.alert()).toBe(LOCKED_NOTICE)
+    expect(written(form)[0]).toBe('¿Sabes SQL?')
+  })
+
+  it.each([
+    [LOCKED, LOCKED_NOTICE],
+    [SERVER_ERROR, `${NO_QUESTIONS} Algo salió mal.`],
+  ])('si la persona ya se fue, se envían igual y el aviso sale aparte', async (error, notice) => {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(updateJob).mockReturnValueOnce(answer.promise)
+    vi.mocked(replaceQuestions).mockRejectedValueOnce(error)
+    const form = await openJob()
+    await ask(form, '¿Sabes SQL?')
+
+    await form.click('Guardar borrador')
+    await form.router.push('/empresa/perfil')
+    answer.resolve(JOB)
+    await flushPromises()
+
+    expect(replaceQuestions).toHaveBeenCalledTimes(1)
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: notice }])
   })
 })
