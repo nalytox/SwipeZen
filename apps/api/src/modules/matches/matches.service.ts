@@ -28,7 +28,7 @@ const candidateFields = {
 // El contacto de la empresa es el de su perfil, nunca el email de la cuenta (D-020).
 const employerDetailFields = {
   ...matchFields,
-  employer: { select: { logoFileId: true, contactEmail: true, phone: true } },
+  employer: { select: { ...employerFields.employer.select, contactEmail: true, phone: true } },
 } satisfies Prisma.MatchSelect
 
 const candidateDetailFields = {

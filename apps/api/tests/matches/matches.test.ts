@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
+import { applyTransition } from '../../src/modules/applications/application-status'
 import { loginWithoutProfile } from '../candidates/helpers'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
@@ -84,6 +85,33 @@ describe('POST /matches', () => {
     expect(results.map((res) => res.status).sort()).toEqual([201, 409])
     expect(results.find((res) => res.status === 409)!.body.error.code).toBe('INVALID_TRANSITION')
     expect(await storedMatches(application.id)).toHaveLength(1)
+  })
+
+  it('si la persona se retira en ese momento, da 409 y no crea nada', async () => {
+    const { person, application } = await scenario()
+    const [res] = await raceWhile(
+      (tx) => applyTransition(tx, application.id, 'WITHDRAW'),
+      [confirm(person.headers, { applicationId: application.id })],
+    )
+    expect(res!.status).toBe(409)
+    expect(res!.body.error.code).toBe('INVALID_TRANSITION')
+    expect(await storedMatches(application.id)).toEqual([])
+    expect((await storedApplication(application.id)).status).toBe('WITHDRAWN')
+  })
+
+  it('si el Match no se puede crear, la postulación sigue en ACCEPTED', async () => {
+    const { person, application } = await scenario()
+    await testPrisma.$executeRaw`
+      ALTER TABLE matches ADD CONSTRAINT test_no_matches CHECK (false) NOT VALID`
+    try {
+      const res = await confirm(person.headers, { applicationId: application.id })
+      expect(res.status).toBe(500)
+      expect(res.body.error.code).toBe('INTERNAL')
+    } finally {
+      await testPrisma.$executeRaw`ALTER TABLE matches DROP CONSTRAINT test_no_matches`
+    }
+    expect(await storedMatches(application.id)).toEqual([])
+    expect(await storedApplication(application.id)).toEqual(application)
   })
 
   it.each([
