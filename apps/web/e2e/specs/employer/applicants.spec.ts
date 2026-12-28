@@ -5,6 +5,7 @@ import {
   applyTo,
   mockApplication,
   offerWithApplicants,
+  pauseBetweenClicks,
   publishJob,
   simulateReview,
   statusOf,
@@ -94,6 +95,8 @@ test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha
   await expect
     .poll(() => Promise.all(applicants.map((applicant) => statusOf(page, applicant))))
     .toEqual(['ACCEPTED', 'REJECTED', 'ACCEPTED', 'REJECTED'])
+  // The link of the last state is a click of the deck too.
+  await pauseBetweenClicks(page)
   await page.getByRole('link', { name: 'Volver a mis ofertas' }).click()
   await expect(page).toHaveURL(PANEL)
   await expect(offerCard(page, title)).toContainText('Activa. 2 aceptadas, 2 rechazadas.')
@@ -343,6 +346,7 @@ test('si no llega la página siguiente del mazo, lo dice y "Reintentar" la trae'
   await reviewSeedOffer(page)
   await expect(onCard(page)).toHaveText('Primera Prueba')
   await button(page, 'Aceptar').click()
+  await pauseBetweenClicks(page)
 
   await expect(page.getByRole('alert')).toContainText('No pudimos cargar más postulantes')
   await expect(noMore(page)).toHaveCount(0)

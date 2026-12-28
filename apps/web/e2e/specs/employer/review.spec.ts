@@ -191,13 +191,15 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const sent = countReviews(page)
     const response = reviewed(page)
 
-    const reject = button(page, 'Rechazar')
-    if (isMobile) {
-      await reject.tap()
-      await reject.tap()
-    } else {
-      await reject.dblclick()
+    // On a point of the screen, because after the last person the button is no longer there.
+    const rejectTwice = async () => {
+      const { x, y, width, height } = (await button(page, 'Rechazar').boundingBox())!
+      const at = [x + width / 2, y + height / 2] as const
+      if (!isMobile) return page.mouse.dblclick(...at)
+      await page.touchscreen.tap(...at)
+      await page.touchscreen.tap(...at)
     }
+    await rejectTwice()
 
     expect((await response).status()).toBe(200)
     await expect(onCard(page)).toHaveText(bruno!.name)
@@ -207,6 +209,13 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     expect(await statusOf(page, bruno!)).toBe('PENDING')
     await page.reload()
     await expect(onCard(page)).toHaveText(bruno!.name)
+
+    // After the last one, the second click would land on the link that leaves the screen.
+    await rejectTwice()
+    await expect(noMore(page)).toBeVisible()
+    await pauseBetweenClicks(page)
+    await expect(page).toHaveURL(/\/postulantes$/)
+    expect(await statusOf(page, bruno!)).toBe('REJECTED')
   })
 }
 

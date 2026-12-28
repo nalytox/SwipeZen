@@ -25,10 +25,13 @@ const root = useTemplateRef<HTMLElement>('root')
 const CLICK_PAUSE_MS = 500
 let cardChangedAt = -Infinity
 
-// A double click or tap must not also decide on the card that comes next, which nobody has seen yet.
-function ignoreQuickDecision(event: MouseEvent) {
-  const isDecision = event.target instanceof Element && event.target.closest('[data-decision]')
-  if (isDecision && performance.now() - cardChangedAt < CLICK_PAUSE_MS) event.stopPropagation()
+// A double click or tap must not also act on what comes next, which nobody has seen yet: another
+// person to decide on or, after the last one, the link that leaves the screen.
+function ignoreQuickClick(event: MouseEvent) {
+  if (performance.now() - cardChangedAt >= CLICK_PAUSE_MS) return
+  event.stopPropagation()
+  // Without the router's handler, a link would reload the page.
+  event.preventDefault()
 }
 
 // The card leaves at once and the decision is saved behind it, even if the person leaves the screen.
@@ -75,7 +78,7 @@ async function retryLoad() {
   <div
     ref="root"
     class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col"
-    @click.capture="ignoreQuickDecision"
+    @click.capture="ignoreQuickClick"
   >
     <PageHeader compact title="Postulantes" />
     <!-- Keyed by job, so the card that was leaving does not stay on the next one. -->

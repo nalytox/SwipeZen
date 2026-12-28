@@ -396,15 +396,21 @@ describe('clics seguidos en el mazo', () => {
     expect(reviewApplication).toHaveBeenLastCalledWith(applicant(2).id, 'REJECT')
   })
 
-  it('solo esperan Aceptar y Rechazar: lo demás responde de inmediato', async () => {
-    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+  it.each([
+    ['tampoco abre el detalle de la persona siguiente', [1, 2]],
+    ['con la última persona, tampoco sale de la pantalla', [1]],
+  ])('%s ni recarga la página', async (_, people) => {
+    vi.mocked(getApplicants).mockResolvedValue(page(people))
     const { router, main, click } = await open()
     await click('Aceptar')
 
-    await main.get('section a').trigger('click')
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    main.get('section a').element.dispatchEvent(event)
+    // A screen that loads its own file takes longer than flushPromises.
+    await new Promise((resolve) => setTimeout(resolve, 50))
 
-    // The other screen loads its own file.
-    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/empresa'))
+    expect(event.defaultPrevented).toBe(true)
+    expect(router.currentRoute.value.path).toBe(pathOf(JOB.id))
   })
 
   it('un clic que venía en camino no decide sobre la tarjeta que acaba de volver', async () => {
