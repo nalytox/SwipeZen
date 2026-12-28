@@ -3,13 +3,25 @@ import { expect, type Page } from '@playwright/test'
 import type { ApplicationForEmployer } from '@swipzen/shared/common'
 import { loginAs } from '../../support/auth'
 import { button, expectStatus, NEW_JOB, requiredJob, writeJob, type JobText } from './jobForm'
-import { PANEL } from './jobsPanel'
+import { offerCard, PANEL } from './jobsPanel'
 
 const API_URL = 'http://localhost:3000/api/v1'
 
 export const REVIEW_REQUEST = '**/api/v1/employer/applications/*/review'
 
-const title = (page: Page) => page.getByRole('heading', { level: 1 })
+export const heading = (page: Page) => page.getByRole('heading', { level: 1 })
+export const card = (page: Page) => page.locator('[data-swipe-card]')
+// Only in the card: the detail has headings of this level too, and it is still there for a moment.
+export const onCard = (page: Page) => card(page).getByRole('heading', { level: 2 })
+export const noMore = (page: Page) =>
+  page.getByRole('heading', { name: 'No quedan postulantes por revisar' })
+
+// From the panel of the company.
+export async function openDeck(page: Page, title: string) {
+  await offerCard(page, title)
+    .getByRole('link', { name: `Revisar postulantes de ${title}` })
+    .click()
+}
 
 // As the company of the page. Gives the id of the offer.
 export async function publishJob(page: Page, job: JobText) {
@@ -23,7 +35,7 @@ export async function publishJob(page: Page, job: JobText) {
 // As the candidate of the page, to an offer without questions.
 export async function applyTo(page: Page, jobId: string, coverLetter?: string) {
   await page.goto(`/candidato/ofertas/${jobId}/postular`)
-  await expect(title(page)).toHaveText('Sin preguntas')
+  await expect(heading(page)).toHaveText('Sin preguntas')
   for (const next of [
     'Revisa tus respuestas',
     'Carta de interés',
@@ -31,21 +43,21 @@ export async function applyTo(page: Page, jobId: string, coverLetter?: string) {
     'Confirma tu postulación',
   ]) {
     await button(page, 'Siguiente').click()
-    await expect(title(page)).toHaveText(next)
+    await expect(heading(page)).toHaveText(next)
     if (next === 'Carta de interés' && coverLetter) {
       await page.getByLabel(/Cuenta por qué te interesa/).fill(coverLetter)
     }
   }
   await button(page, 'Confirmar postulación').click()
-  await expect(title(page)).toHaveText('Postulación enviada')
+  await expect(heading(page)).toHaveText('Postulación enviada')
 }
 
-export interface PersonName {
+interface PersonName {
   firstName: string
   lastName: string
 }
 
-export interface Applicant {
+interface Applicant {
   name: string
   email: string
   applicationId: string
@@ -54,7 +66,7 @@ export interface Applicant {
 }
 
 // As the candidate of the page. Renames the person, because own.signUp() always gives the same name.
-export async function applyByApi(page: Page, jobId: string, person: PersonName) {
+async function applyByApi(page: Page, jobId: string, person: PersonName) {
   const session = await (await page.request.post(`${API_URL}/auth/refresh`)).json()
   const headers = { Authorization: `Bearer ${session.accessToken}` }
   const profile = await (await page.request.get(`${API_URL}/candidates/me`, { headers })).json()
@@ -91,7 +103,7 @@ export async function withdrawByApi(page: Page, { headers, applicationId }: Appl
 }
 
 // A new offer with these people waiting, in the order given. Leaves the page on the panel of its
-// company. Needs the fixtures of the test, which delete all of it afterwards.
+// company. Needs the fixtures of the test, which afterwards delete all but the account of the company.
 export async function offerWithApplicants(
   page: Page,
   company: { signUp: () => Promise<string> },

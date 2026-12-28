@@ -385,6 +385,18 @@ describe('decidir en el detalle', () => {
     expect(messages()).toEqual([['info', 'Ya habías respondido a Maira Solbrisa.']])
     expect(getApplication).toHaveBeenCalledOnce()
   })
+
+  it('si la persona ya salió, el aviso no le pide intentarlo de nuevo', async () => {
+    const { router, answer } = await press('Aceptar')
+    await router.push('/empresa/matches')
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(messages()).toEqual([
+      ['error', 'No sabemos si se guardó tu decisión sobre Maira Solbrisa.'],
+    ])
+  })
 })
 
 describe('CV del postulante', () => {

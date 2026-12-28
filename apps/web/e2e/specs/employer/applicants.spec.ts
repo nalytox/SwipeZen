@@ -3,8 +3,13 @@ import { expect, type Page } from '@playwright/test'
 import { RESUME_FILE } from '../../pages/candidate/offers'
 import {
   applyTo,
+  card,
+  heading,
   mockApplication,
+  noMore,
   offerWithApplicants,
+  onCard,
+  openDeck,
   pauseBetweenClicks,
   publishJob,
   simulateReview,
@@ -31,20 +36,13 @@ const SECOND = 'Antonia Núñez'
 const deckOf = (jobId: string) => `/empresa/ofertas/${jobId}/postulantes`
 const detailOf = (id: string) => `/empresa/postulaciones/${id}`
 
-const heading = (page: Page) => page.getByRole('heading', { level: 1 })
-const onCard = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 })
-const card = (page: Page) => page.locator('[data-swipe-card]')
 const openDetail = (page: Page, name: string) =>
   page.getByRole('link', { name: `Ver detalle de ${name}` })
 const section = (page: Page, name: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
-const noMore = (page: Page) =>
-  page.getByRole('heading', { name: 'No quedan postulantes por revisar' })
 
 async function reviewSeedOffer(page: Page) {
-  await offerCard(page, FULL_STACK)
-    .getByRole('link', { name: `Revisar postulantes de ${FULL_STACK}` })
-    .click()
+  await openDeck(page, FULL_STACK)
   await expect(page).toHaveURL(deckOf(seedId(101)))
 }
 
@@ -69,13 +67,9 @@ test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha
     { firstName: 'Tomás', lastName: 'Vera' },
   ])
   const [first, second, third, fourth] = applicants
-  const review = () =>
-    offerCard(page, title)
-      .getByRole('link', { name: `Revisar postulantes de ${title}` })
-      .click()
 
   await expect(offerCard(page, title)).toContainText('4 por revisar')
-  await review()
+  await openDeck(page, title)
   await expect(page).toHaveURL(deckOf(jobId))
   await expect(onCard(page)).toHaveText(first!.name)
   await expect(card(page)).toContainText('Tapicera')

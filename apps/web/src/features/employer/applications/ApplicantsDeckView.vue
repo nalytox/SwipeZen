@@ -44,10 +44,11 @@ async function decide({ id, candidate }: ApplicationForEmployer, decision: Revie
     const name = formatName(candidate)
     const { isSettled, notice } = reviewFailure(cause, name)
     if (!isSettled) {
+      // With nobody in view, the card comes back right under the finger.
+      if (!remaining.value.length) cardChangedAt = performance.now()
       restore(id)
-      cardChangedAt = performance.now()
-      // Not "try again": the card in view is probably someone else's.
-      toast.show(`${notice} Su tarjeta volverá a aparecer.`, 'error')
+      // Not just "try again": the card in view is probably someone else's.
+      toast.show(`${notice} Si su tarjeta vuelve a aparecer, decide de nuevo.`, 'error')
       return
     }
     const isReviewed = cause instanceof ApiRequestError && cause.code === 'ALREADY_REVIEWED'

@@ -22,7 +22,7 @@ const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el s
 const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
 const ALREADY_REVIEWED = new ApiRequestError(409, 'ALREADY_REVIEWED', 'Ya fue evaluada.')
 const notSaved = (number: number) =>
-  `No sabemos si se guardó tu decisión sobre Persona ${number} Solbrisa. Su tarjeta volverá a aparecer.`
+  `No sabemos si se guardó tu decisión sobre Persona ${number} Solbrisa. Si su tarjeta vuelve a aparecer, decide de nuevo.`
 
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ kind, message }) => [kind, message])
@@ -403,14 +403,13 @@ describe('clics seguidos en el mazo', () => {
     vi.mocked(getApplicants).mockResolvedValue(page(people))
     const { router, main, click } = await open()
     await click('Aceptar')
+    const push = vi.spyOn(router, 'push')
 
     const event = new MouseEvent('click', { bubbles: true, cancelable: true })
     main.get('section a').element.dispatchEvent(event)
-    // A screen that loads its own file takes longer than flushPromises.
-    await new Promise((resolve) => setTimeout(resolve, 50))
 
+    expect(push).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(true)
-    expect(router.currentRoute.value.path).toBe(pathOf(JOB.id))
   })
 
   it('un clic que venía en camino no decide sobre la tarjeta que acaba de volver', async () => {
@@ -429,6 +428,20 @@ describe('clics seguidos en el mazo', () => {
 
     await click('Rechazar')
     expect(reviewApplication).toHaveBeenLastCalledWith(applicant(1).id, 'REJECT')
+  })
+
+  it('si la tarjeta vuelve detrás de otra, un clic sobre la que está a la vista sí cuenta', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { click, clickNow } = await open()
+    await click('Aceptar')
+
+    now += 5000
+    answer.reject(OFFLINE)
+    await flushPromises()
+    await clickNow('Rechazar')
+
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(2).id, 'REJECT')
   })
 
   it('las flechas no esperan', async () => {

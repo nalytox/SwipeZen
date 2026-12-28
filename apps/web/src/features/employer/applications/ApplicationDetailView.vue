@@ -83,10 +83,10 @@ async function review(
     if (movesFocus) root.value?.querySelector<HTMLElement>('h1')?.focus()
   } catch (cause) {
     const { isSettled, notice } = reviewFailure(cause, formatName(current.candidate))
+    const isInView = root.value && props.id === id
     if (isSettled) show(notice, 'info')
-    else show(`${notice} Inténtalo de nuevo.`, 'error')
-    // Without the screen, or on another application, there is nothing to bring up to date.
-    if (!root.value || props.id !== id) return
+    else show(isInView ? `${notice} Inténtalo de nuevo.` : notice, 'error')
+    if (!isInView) return
     const movesFocus = isFocusLost()
     if (isSettled) {
       if (movesFocus) root.value.focus()

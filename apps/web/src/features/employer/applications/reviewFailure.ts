@@ -1,8 +1,8 @@
 import { ApiRequestError } from '../../../api/client'
 
 export interface ReviewFailure {
-  // The application no longer waits for an answer, so there is nothing to try again. When it still
-  // does, each screen says how to do it.
+  // The application no longer waits for an answer, so there is nothing to try again. Otherwise,
+  // each screen adds to the notice what to do next.
   isSettled: boolean
   notice: string
 }

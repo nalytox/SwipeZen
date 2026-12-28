@@ -2,7 +2,12 @@ import { expect, type Page } from '@playwright/test'
 import { button, expectCleanLayout, test } from '../../pages/employer/jobForm'
 import { offerCard, PANEL } from '../../pages/employer/jobsPanel'
 import {
+  card,
+  heading,
+  noMore,
   offerWithApplicants,
+  onCard,
+  openDeck,
   pauseBetweenClicks,
   REVIEW_REQUEST,
   statusOf,
@@ -13,15 +18,10 @@ import { loginAs } from '../../support/auth'
 const ELENA = { firstName: 'Elena', lastName: 'Rojas' }
 const BRUNO = { firstName: 'Bruno', lastName: 'Soto' }
 
-const heading = (page: Page) => page.getByRole('heading', { level: 1 })
-const card = (page: Page) => page.locator('[data-swipe-card]')
-// Only in the card: the detail has headings of this level too, and it is still there for a moment.
-const onCard = (page: Page) => card(page).getByRole('heading', { level: 2 })
-const noMore = (page: Page) =>
-  page.getByRole('heading', { name: 'No quedan postulantes por revisar' })
 const notice = (page: Page, text: string) => page.getByText(text, { exact: true })
 const unsure = (name: string) => `No sabemos si se guardó tu decisión sobre ${name}.`
-const cardReturns = (name: string) => `${unsure(name)} Su tarjeta volverá a aparecer.`
+const unsureInDeck = (name: string) =>
+  `${unsure(name)} Si su tarjeta vuelve a aparecer, decide de nuevo.`
 
 const reviewed = (page: Page) =>
   page.waitForResponse(
@@ -34,12 +34,6 @@ function countReviews(page: Page) {
     if (request.url().endsWith('/review') && request.method() === 'POST') sent.total += 1
   })
   return sent
-}
-
-async function openDeck(page: Page, title: string) {
-  await offerCard(page, title)
-    .getByRole('link', { name: `Revisar postulantes de ${title}` })
-    .click()
 }
 
 async function signInAs(page: Page, email: string) {
@@ -215,7 +209,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(noMore(page)).toBeVisible()
     await pauseBetweenClicks(page)
     await expect(page).toHaveURL(/\/postulantes$/)
-    expect(await statusOf(page, bruno!)).toBe('REJECTED')
+    await expect.poll(() => statusOf(page, bruno!)).toBe('REJECTED')
   })
 }
 
@@ -240,15 +234,15 @@ test('si se pierde la respuesta, la persona vuelve detrás y vale la primera dec
   )
 
   await button(page, 'Aceptar').click()
-  await expect(notice(page, cardReturns(elena!.name))).toBeVisible()
+  await expect(notice(page, unsureInDeck(elena!.name))).toBeVisible()
   expect(saved).toBe(200)
-  await expect(onCard(page)).toHaveText(bruno!.name)
-  await expect(card(page)).not.toHaveAttribute('data-pull')
   await expect(onCard(page)).toHaveText(bruno!.name)
   await expectCleanLayout(page)
 
   await pauseBetweenClicks(page)
+  const first = reviewed(page)
   await button(page, 'Rechazar').click()
+  expect((await first).status()).toBe(200)
   await expect(onCard(page)).toHaveText(elena!.name)
   await pauseBetweenClicks(page)
   const again = reviewed(page)
@@ -273,11 +267,11 @@ test('sin conexión, la tarjeta vuelve y el segundo intento la guarda', async ({
   await page.route(REVIEW_REQUEST, (route) => route.abort(), { times: 1 })
 
   await button(page, 'Aceptar').click()
-  await expect(notice(page, cardReturns(elena!.name))).toBeVisible()
+  await expect(notice(page, unsureInDeck(elena!.name))).toBeVisible()
   await expect(onCard(page)).toHaveText(elena!.name)
   await expect(card(page)).not.toHaveAttribute('data-pull')
   // It slides back in, and until it stops it sticks out of the screen.
-  await expect.poll(() => card(page).evaluate((el) => el.getAnimations().length)).toBe(0)
+  await expect(card(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
   await expect(card(page)).toBeInViewport()
   await expectCleanLayout(page)
   expect(await statusOf(page, elena!)).toBe('PENDING')
@@ -292,7 +286,7 @@ test('sin conexión, la tarjeta vuelve y el segundo intento la guarda', async ({
   expect(await statusOf(page, elena!)).toBe('ACCEPTED')
 })
 
-test('si la persona se retira mientras la empresa la mira, lo dice y no vuelve', async ({
+test('si la persona se retira mientras la empresa la mira, lo dice', async ({
   page,
   company,
   own,
