@@ -11,6 +11,8 @@ Rutas bajo `/api/v1/matches`. `CreateMatchInput` y `MatchesQuery` están en `@sw
 
 El email de la cuenta de la empresa nunca se devuelve (D-020).
 
+`applicationId` es la postulación que terminó en Match (D-033). La empresa la abre con `GET /employer/applications/:id` y la persona con `GET /applications/:id`.
+
 ## Endpoints
 
 ### POST /matches
@@ -36,6 +38,7 @@ HTTP/1.1 201 Created
 {
   "id": "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
   "createdAt": "2026-12-28T15:04:05.000Z",
+  "applicationId": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
   "jobOffer": { "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69", "title": "Analista de datos" },
   "counterpart": { "name": "Nube Canela Software", "avatarFileId": null },
   "counterpartContact": { "email": "personas@nubecanela.test", "phone": null }
@@ -69,6 +72,7 @@ HTTP/1.1 200 OK
     {
       "id": "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
       "createdAt": "2026-12-28T15:04:05.000Z",
+      "applicationId": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
       "jobOffer": { "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69", "title": "Analista de datos" },
       "counterpart": { "name": "Rosa Fuentes", "avatarFileId": null },
       "counterpartContact": { "email": "rosa@correo.test", "phone": "+56 9 8765 4321" }
@@ -95,6 +99,7 @@ HTTP/1.1 200 OK
 {
   "id": "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
   "createdAt": "2026-12-28T15:04:05.000Z",
+  "applicationId": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
   "jobOffer": { "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69", "title": "Analista de datos" },
   "counterpart": { "name": "Rosa Fuentes", "avatarFileId": null },
   "counterpartContact": { "email": "rosa@correo.test", "phone": "+56 9 8765 4321" }

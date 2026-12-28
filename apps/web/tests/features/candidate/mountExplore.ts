@@ -73,6 +73,7 @@ export function publicOffer(number: number, changes: Partial<JobOfferPublic> = {
 export const matchDetail = (number: number): MatchDetail => ({
   id: `00000000-0000-4000-a000-${String(number).padStart(12, '0')}`,
   createdAt: '2026-12-28T12:00:00.000Z',
+  applicationId: `00000000-0000-4000-b000-${String(number).padStart(12, '0')}`,
   jobOffer: { id: offerCard(number).id, title: `Cargo ${number}` },
   counterpart: { name: `Empresa ${number}`, avatarFileId: null },
   counterpartContact: { email: `empresa${number}@example.com`, phone: '+56 9 1234 5678' },

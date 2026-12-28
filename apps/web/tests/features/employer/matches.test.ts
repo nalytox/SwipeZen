@@ -20,6 +20,7 @@ const idOf = (number: number) => `00000000-0000-4000-8000-${String(number).padSt
 const matchDetail = (number: number): MatchDetail => ({
   id: idOf(number),
   createdAt: '2026-12-14T18:00:00.000Z',
+  applicationId: idOf(200 + number),
   jobOffer: { id: idOf(100), title: `Cargo ${number}` },
   counterpart: { name: `Persona ${number}`, avatarFileId: null },
   counterpartContact: { email: `persona${number}@example.com`, phone: null },

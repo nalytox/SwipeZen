@@ -88,7 +88,7 @@ Esquemas Zod en `packages/shared/src/common/views/`. Los archivos se referencian
 | `CandidateForEmployer` | `id`, `firstName`, `lastName`, `city`, `region`, `country`, `profession`, `areaOfInterest`, `skills`, `bio`, `photoFileId`, `experiences[]`, `educations[]`. Sin `email` ni `phone` | B (a partir de datos de A) | B |
 | `ApplicationForEmployer` | `id`, `status`, `submittedAt`, `decidedAt`, `coverLetter`, `resumeFileId`, `answers: { questionId, questionText, answer }[]`, `candidate: CandidateForEmployer`, `jobOffer: { id, title }` | B | B |
 | `ApplicationForCandidate` | `id`, `status`, `submittedAt`, `decidedAt`, `jobOffer: JobOfferCard` | A | A |
-| `MatchSummary` | `id`, `createdAt`, `jobOffer: { id, title }`, `counterpart: { name, avatarFileId }`. Solo es la base de `MatchDetail`: ninguna ruta lo devuelve (D-032) | B | - |
+| `MatchSummary` | `id`, `createdAt`, `applicationId`, `jobOffer: { id, title }`, `counterpart: { name, avatarFileId }`. Solo es la base de `MatchDetail`: ninguna ruta lo devuelve (D-032) | B | - |
 | `MatchDetail` | `MatchSummary` más `counterpartContact: { email, phone }`, los dos con null posible | B | A, B |
 | `Paginated<T>` | `items: T[]`, `nextCursor: string \| null` | Ambos | Ambos |
 

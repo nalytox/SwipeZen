@@ -192,10 +192,14 @@ describe('vistas C-03', () => {
     const summary = {
       id,
       createdAt: at,
+      applicationId: id,
       jobOffer: { id, title: 'Dev' },
       counterpart: { name: 'Ana', avatarFileId: null },
     }
     expect(MatchSummarySchema.safeParse(summary).success).toBe(true)
+    expect(MatchSummarySchema.safeParse({ ...summary, applicationId: undefined }).success).toBe(
+      false,
+    )
     const detail = { ...summary, counterpartContact: { email: 'a@b.cl', phone: null } }
     expect(MatchDetailSchema.safeParse(detail).success).toBe(true)
     expect(MatchDetailSchema.safeParse(summary).success).toBe(false)
@@ -205,6 +209,7 @@ describe('vistas C-03', () => {
     const detail = {
       id,
       createdAt: at,
+      applicationId: id,
       jobOffer: { id, title: 'Dev' },
       counterpart: { name: 'Acme', avatarFileId: null },
       counterpartContact: { email: null, phone: '+56 9 0000 0000' },

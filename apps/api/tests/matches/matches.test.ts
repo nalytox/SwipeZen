@@ -47,6 +47,7 @@ describe('POST /matches', () => {
     expect(res.body).toEqual({
       id: rows[0]!.id,
       createdAt: rows[0]!.createdAt.toISOString(),
+      applicationId: application.id,
       jobOffer: { id: job.id, title: job.title },
       // El nombre que vio al postular, que puede no ser el del perfil.
       counterpart: { name: job.companyName, avatarFileId: company.logoFileId },
@@ -182,6 +183,7 @@ async function matched() {
   const base = {
     id: match.id,
     createdAt: match.createdAt.toISOString(),
+    applicationId: match.applicationId,
     jobOffer: { id: job.id, title: job.title },
   }
   const forPerson = {

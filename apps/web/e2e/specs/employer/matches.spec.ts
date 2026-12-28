@@ -40,6 +40,7 @@ function mockMatch(
   return {
     id: randomUUID(),
     createdAt: '2026-12-28T15:00:00.000Z',
+    applicationId: randomUUID(),
     jobOffer: { id: job.id, title: job.title },
     counterpart: { name, avatarFileId: null },
     counterpartContact: {
