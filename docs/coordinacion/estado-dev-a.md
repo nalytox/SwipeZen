@@ -2,11 +2,11 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-27, al abrir el PR de A3.2.
+**Última actualización:** 2026-12-28, al empezar A4.1.
 
 ## Etapa actual
 
-Etapa 3. La Etapa 2 y A3.1 están fusionadas; A3.2 y A3.3 están en revisión. Después sigue A4.1, que depende de B4.3.
+Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 está en curso contra C-04, con la API de Matches simulada: se cierra cuando B4.3 esté fusionada.
 
 ## Tarjetas
 
@@ -20,8 +20,10 @@ Etapa 3. La Etapa 2 y A3.1 están fusionadas; A3.2 y A3.3 están en revisión. D
 | A2.3 | Fusionada (API #15, pantallas #20, filtros e imagen #22) | feat/a2.3-filtros-imagen | #22 |
 | A2.4 | Fusionada | feat/a2.4-por-completar | #23 |
 | A3.1 | Fusionada | feat/a3.1-asistente | #24 |
-| A3.2 | En revisión (PR abierto) | feat/a3.2-postulaciones | #28 |
-| A3.3 | En revisión (PR abierto) | feat/a3.3-archivos-empresa | #27 |
+| A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
+| A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
+| A4.1 | En curso, a la espera de B4.3 para cerrarse | feat/a4.1-hay-match | |
+| A4.2 | Bloqueada por B4.3 | | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
