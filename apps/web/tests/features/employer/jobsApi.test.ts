@@ -27,6 +27,13 @@ describe('API de las ofertas de la empresa', () => {
       { ...JOB, status: 'ACTIVE', publishedAt: '2026-12-26T15:04:05.000Z' },
       { status: 'ACTIVE' },
     ],
+    [
+      'PUT',
+      `/${ID}/questions`,
+      () => api.replaceQuestions(ID, { questions: [{ text: '¿Sabes SQL?', isRequired: false }] }),
+      JOB,
+      { questions: [{ text: '¿Sabes SQL?', isRequired: false }] },
+    ],
     ['DELETE', `/${ID}`, () => api.deleteJob(ID), undefined, undefined],
   ])('%s /employer/jobs%s', async (method, path, call, answer, body) => {
     fetchMock.mockResolvedValue(
