@@ -1,7 +1,7 @@
-import { CreateMatchSchema } from '@swipzen/shared/employer'
+import { CreateMatchSchema, MatchesQuerySchema } from '@swipzen/shared/employer'
 import { Router } from 'express'
-import { requireRole } from '../../middleware/auth'
-import { validate } from '../../middleware/validate'
+import { requireAuth, requireRole } from '../../middleware/auth'
+import { idParams, validate } from '../../middleware/validate'
 import * as controller from './matches.controller'
 
 export const matchesRouter = Router()
@@ -12,3 +12,5 @@ matchesRouter.post(
   validate({ body: CreateMatchSchema }),
   controller.confirm,
 )
+matchesRouter.get('/', requireAuth, validate({ query: MatchesQuerySchema }), controller.list)
+matchesRouter.get('/:id', requireAuth, validate({ params: idParams }), controller.get)

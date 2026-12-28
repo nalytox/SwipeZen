@@ -5,7 +5,19 @@ import { loginWithoutProfile } from '../candidates/helpers'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
 import { raceWhile } from '../jobs/helpers'
-import { app, COMPANY_CONTACT, confirm, MATCHES, scenario } from './helpers'
+import {
+  app,
+  CANDIDATE_PHONE,
+  COMPANY_CONTACT,
+  confirm,
+  createCompany,
+  createMatch,
+  createPerson,
+  getMatch,
+  listMatches,
+  MATCHES,
+  scenario,
+} from './helpers'
 
 function storedMatches(applicationId: string) {
   return testPrisma.match.findMany({ where: { applicationId } })
@@ -123,5 +135,167 @@ describe('POST /matches', () => {
     expect(employer.status).toBe(403)
     expect(employer.body.error.code).toBe('FORBIDDEN')
     expect(await storedMatches(application.id)).toEqual([])
+  })
+})
+
+// Un Match entre las dos partes, y otro de terceros que ninguna debe ver.
+async function matched() {
+  const [company, person, other, stranger] = await Promise.all([
+    createCompany(),
+    createPerson(),
+    createCompany(),
+    createPerson(),
+  ])
+  const { match, job } = await createMatch(person, company)
+  await createMatch(stranger, other)
+  const base = {
+    id: match.id,
+    createdAt: match.createdAt.toISOString(),
+    jobOffer: { id: job.id, title: job.title },
+  }
+  const forPerson = {
+    ...base,
+    counterpart: { name: 'Nube Canela', avatarFileId: company.logoFileId },
+  }
+  const forCompany = {
+    ...base,
+    counterpart: { name: 'Rosa Fuentes', avatarFileId: person.photoFileId },
+  }
+  return { company, person, match, forPerson, forCompany }
+}
+
+const matchId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+describe('GET /matches', () => {
+  it('cada parte ve solo los suyos, con la otra parte y sin contacto', async () => {
+    const { company, person, forPerson, forCompany } = await matched()
+    const asPerson = await listMatches(person.headers)
+    expect(asPerson.status).toBe(200)
+    expect(asPerson.body).toEqual({ items: [forPerson], nextCursor: null })
+    const asCompany = await listMatches(company.headers)
+    expect(asCompany.status).toBe(200)
+    expect(asCompany.body).toEqual({ items: [forCompany], nextCursor: null })
+    for (const secret of [
+      COMPANY_CONTACT.email,
+      COMPANY_CONTACT.phone,
+      CANDIDATE_PHONE,
+      company.accountEmail,
+      person.accountEmail,
+    ]) {
+      expect(asPerson.text + asCompany.text).not.toContain(secret)
+    }
+  })
+
+  it.each(['CANDIDATE', 'EMPLOYER'] as const)(
+    'sin Matches, %s recibe una lista vacía',
+    async (role) => {
+      await matched()
+      const { headers } = await loginAs(role)
+      expect((await listMatches(headers).expect(200)).body).toEqual({ items: [], nextCursor: null })
+    },
+  )
+
+  it('pagina de a 20, del más nuevo al más antiguo, sin saltar ni repetir', async () => {
+    const [company, person] = await Promise.all([createCompany(), createPerson()])
+    const at = (day: number) => new Date(Date.UTC(2026, 0, day))
+    // Las posiciones 20 y 21 empatan en fecha, justo en el corte de página.
+    const rows = Array.from({ length: 22 }, (_, i) => ({
+      id: matchId(i + 1),
+      createdAt: at(i === 1 || i === 2 ? 3 : i + 1),
+    }))
+    for (const row of rows) await createMatch(person, company, row)
+    const newestFirst = rows.map(({ id }) => id).reverse()
+
+    const first = (await listMatches(company.headers).expect(200)).body
+    expect(first.items.map(({ id }: { id: string }) => id)).toEqual(newestFirst.slice(0, 20))
+    expect(first.nextCursor).toBe(matchId(3))
+    const second = (await listMatches(company.headers, { cursor: first.nextCursor }).expect(200))
+      .body
+    expect(second.items.map(({ id }: { id: string }) => id)).toEqual(newestFirst.slice(20))
+    expect(second.nextCursor).toBeNull()
+  })
+
+  it('con 20 justos no hay otra página', async () => {
+    const [company, person] = await Promise.all([createCompany(), createPerson()])
+    for (let i = 0; i < 20; i++) await createMatch(person, company)
+    const { body } = await listMatches(person.headers).expect(200)
+    expect(body.items).toHaveLength(20)
+    expect(body.nextCursor).toBeNull()
+  })
+
+  it.each(['no-es-un-id', ''])('con un cursor inválido (%j) da 400', async (cursor) => {
+    const { headers } = await loginAs('CANDIDATE')
+    const res = await listMatches(headers, { cursor })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: [{ path: 'cursor' }],
+    })
+  })
+})
+
+describe('GET /matches/:id', () => {
+  it('a la persona le da el contacto de la empresa y solo ese', async () => {
+    const { person, match, forPerson } = await matched()
+    const res = await getMatch(person.headers, match.id)
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ ...forPerson, counterpartContact: COMPANY_CONTACT })
+  })
+
+  it('a la empresa le da el contacto de la persona y solo ese', async () => {
+    const { company, person, match, forCompany } = await matched()
+    const res = await getMatch(company.headers, match.id)
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({
+      ...forCompany,
+      counterpartContact: { email: person.accountEmail, phone: CANDIDATE_PHONE },
+    })
+  })
+
+  it('sin contacto en el perfil de la empresa da null, nunca el email de la cuenta', async () => {
+    const { company, person, match } = await matched()
+    await testPrisma.employerProfile.update({
+      where: { id: company.profileId },
+      data: { contactEmail: null, phone: null },
+    })
+    const res = await getMatch(person.headers, match.id).expect(200)
+    expect(res.body.counterpartContact).toEqual({ email: null, phone: null })
+    expect(res.text).not.toContain(company.accountEmail)
+  })
+
+  it.each(['CANDIDATE', 'EMPLOYER'] as const)(
+    'quien no participa (%s), un id inexistente o mal formado reciben 404',
+    async (role) => {
+      const { company, person, match } = await matched()
+      const outsider = await loginAs(role)
+      const participant = role === 'CANDIDATE' ? person : company
+      const responses = [
+        await getMatch(outsider.headers, match.id),
+        await getMatch(participant.headers, randomUUID()),
+        await getMatch(participant.headers, 'no-es-un-id'),
+      ]
+      for (const res of responses) {
+        expect(res.status).toBe(404)
+        expect(res.body.error.code).toBe('NOT_FOUND')
+      }
+    },
+  )
+
+  it('una persona sin perfil recibe 404 y una lista vacía', async () => {
+    const { match } = await matched()
+    const { headers } = await loginWithoutProfile()
+    expect((await getMatch(headers, match.id)).status).toBe(404)
+    expect((await listMatches(headers).expect(200)).body).toEqual({ items: [], nextCursor: null })
+  })
+})
+
+describe.each([
+  ['GET /matches', MATCHES],
+  ['GET /matches/:id', `${MATCHES}/${randomUUID()}`],
+])('%s sin sesión', (_name, url) => {
+  it('da 401', async () => {
+    const res = await request(app).get(url)
+    expect(res.status).toBe(401)
+    expect(res.body.error.code).toBe('UNAUTHENTICATED')
   })
 })
