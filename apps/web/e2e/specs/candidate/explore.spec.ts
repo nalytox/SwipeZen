@@ -321,40 +321,40 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
   isMobile,
   own,
 }) => {
-  const [, last] = await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
+  const [first] = await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
   await own.signUp()
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
-  const notice = (title: string) =>
-    page.getByText(`No se guardó tu decisión sobre «${title}». Inténtalo de nuevo.`)
+  const notice = (title: string) => page.getByText(`No se guardó tu decisión sobre «${title}».`)
 
   let cut = await holdThenAbort(page)
   await decide(page, 'Me interesa')
   await expectTopCard(page, 'Barnizador')
   cut()
   await expect(notice('Tapicera')).toBeVisible()
+  // Behind the one in view, not on top of it.
+  await expectTopCard(page, 'Barnizador')
+
+  await page.unroute(SWIPE)
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expectTopCard(page, 'Tapicera')
   await expect(topCard(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
   await expect(topCard(page)).toBeInViewport()
-
-  await page.unroute(SWIPE)
-  await decideAndSave(page, () => decide(page, 'Me interesa'))
-  await expectTopCard(page, 'Barnizador')
 
   // The last one leaves the deck empty for a moment, and still has to come back.
   cut = await holdThenAbort(page)
   await decide(page, 'Descartar')
   await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
   cut()
-  await expect(notice('Barnizador')).toBeVisible()
-  await expectTopCard(page, 'Barnizador')
+  await expect(notice('Tapicera')).toBeVisible()
+  await expectTopCard(page, 'Tapicera')
 
   await letCardSettle(page)
-  await openDetail(page, last!, isMobile)
-  await expect(notice('Barnizador')).toHaveCount(0)
+  await openDetail(page, first!, isMobile)
+  await expect(notice('Tapicera')).toHaveCount(0)
   await decide(page, 'Descartar')
-  await expect(notice('Barnizador')).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Barnizador')
+  await expect(notice('Tapicera')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tapicera')
   await expect(decision(page, 'Descartar')).toBeFocused()
 
   await page.unroute(SWIPE)
@@ -533,14 +533,16 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
 
   cut()
   await expect(
-    page.getByText('No se guardó tu decisión sobre «Tapicera». Inténtalo de nuevo.'),
+    page.getByText(
+      'No se guardó tu decisión sobre «Tapicera». Si vuelve a aparecer, decide de nuevo.',
+    ),
   ).toBeVisible()
-  await expectTopCard(page, 'Tapicera')
+  await expectTopCard(page, 'Vendedora de tienda')
   await expect(filtersPanel(page).getByRole('button', { name: 'Ver 2 ofertas' })).toBeVisible()
 
   await page.unroute(SWIPE)
   await decideAndSave(page, () => decide(page, 'Descartar'))
-  await expectTopCard(page, 'Vendedora de tienda')
+  await expectTopCard(page, 'Tapicera')
   await page.reload()
-  await expectTopCard(page, 'Vendedora de tienda')
+  await expectTopCard(page, 'Tapicera')
 })

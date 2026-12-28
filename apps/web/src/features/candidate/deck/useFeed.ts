@@ -36,6 +36,17 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     }
   }
 
+  // Behind the card in view: on top of it, a tap already on its way would decide on another offer.
+  function restore(id: string) {
+    const shown = remaining.value[0]
+    const returning = offers.value.find((offer) => offer.id === id)
+    decided.value.delete(id)
+    if (!shown || !returning || shown === returning) return
+    const others = offers.value.filter((offer) => offer !== returning)
+    others.splice(others.indexOf(shown) + 1, 0, returning)
+    offers.value = others
+  }
+
   function restart() {
     controller.abort()
     controller = new AbortController()
@@ -63,6 +74,6 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     top: computed(() => remaining.value[0]),
     retry: load,
     markDecided: (id: string) => decided.value.add(id),
-    restore: (id: string) => decided.value.delete(id),
+    restore,
   }
 }
