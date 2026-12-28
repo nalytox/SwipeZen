@@ -41,6 +41,32 @@ describe('API de las ofertas de la empresa', () => {
     expect(init?.body).toBe(body && JSON.stringify(body))
   })
 
+  it('GET /employer/jobs trae el panel y se puede cancelar', async () => {
+    const summary = {
+      id: ID,
+      title: 'Bodeguera o bodeguero',
+      status: 'ACTIVE',
+      counts: { PENDING: 1, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MATCH: 2 },
+    }
+    fetchMock.mockResolvedValue(Response.json([summary]))
+    const { signal } = new AbortController()
+
+    await expect(api.getJobs(signal)).resolves.toEqual([summary])
+
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toMatch(/\/api\/v1\/employer\/jobs$/)
+    expect(init?.method).toBe('GET')
+    expect(init?.signal).toBe(signal)
+  })
+
+  it('un panel que no cumple el esquema es un error', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json([{ id: ID, title: 'Bodeguera', status: 'ACTIVE', counts: { PENDING: 1 } }]),
+    )
+
+    await expect(api.getJobs()).rejects.toThrow()
+  })
+
   it('un id mal escrito en la dirección no llega a otra ruta de la API', async () => {
     fetchMock.mockResolvedValue(Response.json(JOB))
 

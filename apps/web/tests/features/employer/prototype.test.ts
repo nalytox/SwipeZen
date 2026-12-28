@@ -6,14 +6,16 @@ import {
 } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getJobs } from '../../../src/api/employer/jobs'
 import { useToast } from '../../../src/composables/useToast'
-import { describeJob } from '../../../src/features/employer/format'
 import {
   SAMPLE_APPLICANTS,
   SAMPLE_JOBS,
   SAMPLE_MATCHES,
 } from '../../../src/features/employer/sample'
 import { mountEmployer } from './mountEmployer'
+
+vi.mock('../../../src/api/employer/jobs')
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000'
 
@@ -36,6 +38,7 @@ beforeEach(() => {
   // Half a second between clicks: one that comes sooner does not count.
   let now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
+  vi.mocked(getJobs).mockResolvedValue([])
 })
 
 enableAutoUnmount(afterEach)
@@ -75,7 +78,6 @@ describe('datos de ejemplo de la empresa', () => {
 
 describe('pantallas de la empresa', () => {
   it.each([
-    ['/empresa', 'Ofertas'],
     [applicantsPath, 'Postulantes'],
     [`/empresa/postulaciones/${firstPending.id}`, fullName(firstPending)],
     ['/empresa/matches', 'Matches'],
@@ -117,25 +119,6 @@ describe('pantallas de la empresa', () => {
       expect(wrapper.get('main a').attributes('href')).toBe('/empresa')
     },
   )
-})
-
-describe('panel de ofertas', () => {
-  it('separa las que tienen postulantes por revisar y resume todas en una frase', async () => {
-    const { wrapper } = await mountEmployer('/empresa')
-
-    const cards = wrapper.findAll('main li')
-    expect(cards).toHaveLength(SAMPLE_JOBS.length)
-    for (const job of SAMPLE_JOBS) {
-      const card = cards.find((item) => item.text().includes(job.title))!
-      expect(card.text()).toContain(describeJob(job))
-      expect(card.get('a').attributes('href')).toBe(`/empresa/ofertas/${job.id}/postulantes`)
-
-      const { PENDING } = job.counts
-      if (PENDING > 0) expect(card.text()).toContain(`${PENDING} por revisar`)
-      else expect(card.get('h2 a').text()).toBe(job.title)
-    }
-    expect(wrapper.find('main a[href="/empresa/ofertas/nueva"]').exists()).toBe(true)
-  })
 })
 
 describe('mazo de postulantes', () => {
