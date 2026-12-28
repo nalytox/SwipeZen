@@ -90,9 +90,8 @@ describe('panel de ofertas', () => {
     expect(other!.findAll('a').map((a) => [a.text(), a.attributes('href')])).toEqual([
       ['Cargo 2', editPath(2)],
     ])
-    // The whole block is the link only where there is nothing else to press.
-    expect(other!.get('a').classes()).toContain('after:inset-0')
-    expect(toReview!.get('h2 a').classes()).not.toContain('after:inset-0')
+    // Not only the title: a finger can press anywhere on the block.
+    for (const title of main.findAll('h2 a')) expect(title.classes()).toContain('after:inset-0')
     expect(main.find('a[href="/empresa/ofertas/nueva"]').exists()).toBe(true)
   })
 
@@ -174,11 +173,11 @@ describe('filtro por estado', () => {
 
     expect(main.get('label').text()).toBe('Mostrar')
     expect(select.findAll('option:not(:disabled)').map((option) => option.text())).toEqual([
-      'Todas las ofertas',
+      'Todas',
       'Activas',
       'Cerradas',
     ])
-    expect(select.get<HTMLOptionElement>('option:checked').text()).toBe('Todas las ofertas')
+    expect(select.get<HTMLOptionElement>('option:checked').text()).toBe('Todas')
 
     await select.setValue('CLOSED')
     expect(columns()).toEqual([['Cargo 1'], ['Cargo 3']])
@@ -199,7 +198,7 @@ describe('filtro por estado', () => {
     ])
 
     expect(main.findAll('option:not(:disabled)').map((option) => option.text())).toEqual([
-      'Todas las ofertas',
+      'Todas',
       'Activas',
       'Pausadas',
       'Borradores',

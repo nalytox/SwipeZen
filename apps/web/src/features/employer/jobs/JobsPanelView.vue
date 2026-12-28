@@ -95,15 +95,15 @@ void load()
         <AppSelect
           v-model="filter"
           label="Mostrar"
-          :options="[{ value: 'ALL', label: 'Todas las ofertas' }, ...presentFilters]"
+          :options="[{ value: 'ALL', label: 'Todas' }, ...presentFilters]"
         />
       </SplitCard>
 
       <div
-        class="flex flex-col gap-3.5 lg:flex-row lg:gap-5 *:flex *:min-w-0 *:flex-col *:gap-3.5 lg:*:gap-5"
+        class="flex flex-col gap-3.5 lg:flex-row lg:items-start lg:gap-5 *:flex *:min-w-0 *:flex-col *:gap-3.5 lg:*:gap-5"
       >
         <ul v-if="toReview.length > 0" class="lg:flex-[1.72]">
-          <li v-for="job in toReview" :key="job.id" class="flex grow">
+          <li v-for="job in toReview" :key="job.id">
             <JobToReview :job="job" />
           </li>
         </ul>
@@ -112,7 +112,8 @@ void load()
             v-for="job in others"
             :key="job.id"
             as="li"
-            class="@container relative transition-[background-color] hover:bg-lilac-100 lg:flex lg:grow lg:flex-col lg:justify-between lg:gap-4 lg:px-8 lg:py-7.5"
+            class="@container relative transition-[background-color] hover:bg-lilac-100 lg:flex lg:flex-col lg:justify-between lg:gap-4 lg:px-8 lg:py-7.5"
+            :class="{ 'lg:min-h-57': toReview.length > 0 }"
           >
             <h2
               class="text-lg text-[length:max(16px,min(var(--text-lg),100cqw/var(--word)))] font-semibold lg:text-[length:max(16px,min(1.625rem,100cqw/var(--word)))] lg:leading-[1.06] lg:font-bold lg:tracking-[-0.02em]"

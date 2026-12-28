@@ -43,9 +43,13 @@ function toJobOffer({ publishedAt, ...job }: JobRow): JobOfferForEmployer {
   return { ...job, publishedAt: publishedAt?.toISOString() ?? null }
 }
 
+function ownJobs(userId: string): Prisma.JobOfferWhereInput {
+  return { deletedAt: null, employer: { userId } }
+}
+
 // Una oferta ajena o borrada queda igual que una que no existe.
 function ownJob(userId: string, id: string): Prisma.JobOfferWhereInput {
-  return { id, deletedAt: null, employer: { userId } }
+  return { id, ...ownJobs(userId) }
 }
 
 function findEmployer(userId: string) {
@@ -59,7 +63,7 @@ const NO_APPLICATIONS = { PENDING: 0, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MA
 
 export async function listJobs(userId: string): Promise<JobOfferSummary[]> {
   const jobs = await prisma.jobOffer.findMany({
-    where: { deletedAt: null, employer: { userId } },
+    where: ownJobs(userId),
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { id: true, title: true, status: true },
   })

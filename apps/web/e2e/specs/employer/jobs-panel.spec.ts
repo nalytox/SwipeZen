@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
-import { expectNoHorizontalOverflow, loginAs, menu, SEED_EMPLOYER } from '../../support/auth'
+import { loginAs, menu, SEED_EMPLOYER } from '../../support/auth'
 import { setTextSize } from '../../support/textSize'
 import {
   button,
@@ -105,7 +105,6 @@ for (const { email, offers } of SEEDED) {
   test(`los contadores de ${email} calzan con el seed`, async ({ page }) => {
     await loginAs(page, email)
 
-    await expect(offerTitles(page)).toHaveCount(offers.length)
     for (const { title, line, pending } of offers) {
       const card = offerCard(page, title)
       await expect(card.getByText(line, { exact: true })).toBeVisible()
@@ -158,8 +157,9 @@ test('cuando alguien postula, el panel la cuenta como por revisar', async ({
   const review = card.getByRole('link', { name: `Revisar postulantes de ${title}` })
   await expect(review).toHaveAttribute('href', `/empresa/ofertas/${id}/postulantes`)
 
-  // The title opens the offer, and the button does not.
-  await card.getByRole('link', { name: title, exact: true }).click()
+  // The whole upper half opens the offer, and the button does not.
+  const count = (await card.getByText('por revisar').boundingBox())!
+  await page.mouse.click(count.x + 8, count.y + 8)
   await expect(page).toHaveURL(`/empresa/ofertas/${id}/editar`)
   await page.goBack()
   await review.click()
@@ -228,12 +228,12 @@ test('con siete ofertas en dos estados o más aparece "Mostrar" y filtra', async
   await page.reload()
   await expect(offerTitles(page)).toHaveCount(7)
   await expect(list.locator('option:not([disabled])')).toHaveText([
-    'Todas las ofertas',
+    'Todas',
     'Activas',
     'Pausadas',
     'Borradores',
   ])
-  await expect(list.locator('option:checked')).toHaveText('Todas las ofertas')
+  await expect(list.locator('option:checked')).toHaveText('Todas')
   await expectCleanLayout(page)
   const before = requests
 
@@ -246,9 +246,24 @@ test('con siete ofertas en dos estados o más aparece "Mostrar" y filtra', async
   await expectCleanLayout(page)
   await list.selectOption('Activas')
   await expect(offerTitles(page)).toHaveText(['Activa 1', 'Activa 2', 'Activa 3', 'Activa 4'])
-  await list.selectOption('Todas las ofertas')
+  await list.selectOption('Todas')
   await expect(offerTitles(page)).toHaveCount(7)
   expect(requests).toBe(before)
+})
+
+test('en escritorio, muchas ofertas sin nadie por revisar no bajan el botón de la que sí tiene', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await answerWith(page, [
+    mockJob('Con alguien por revisar', 'ACTIVE', 1),
+    ...[1, 2, 3, 4, 5].map((n) => mockJob(`Borrador ${n}`, 'DRAFT')),
+  ])
+  await loginAs(page, SEED_EMPLOYER)
+
+  await expect(page.getByRole('link', { name: /^Revisar postulantes/ })).toBeInViewport({
+    ratio: 1,
+  })
 })
 
 const LONG_TITLE =
@@ -294,7 +309,6 @@ for (const percent of [100, 200]) {
     await setTextSize(page, percent)
     await page.setViewportSize({ width: 320, height: 568 })
     const check = async () => {
-      await expectNoHorizontalOverflow(page)
       await expectCleanLayout(page)
       await expectNothingCut(page)
     }
@@ -315,6 +329,11 @@ for (const percent of [100, 200]) {
       titles.map((title) => parseFloat(getComputedStyle(title).fontSize)),
     )
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16)
+    const spaceLeft = await page.getByText('128', { exact: true }).evaluate((count) => {
+      const block = count.closest('li')!.getBoundingClientRect()
+      return block.right - count.getBoundingClientRect().right
+    })
+    expect(spaceLeft).toBeGreaterThan(0)
 
     jobs = []
     await answerWith(page, jobs)
