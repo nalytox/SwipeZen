@@ -13,6 +13,8 @@ export function useApplicants(jobId: () => string) {
   const loading = ref(false)
   const notFound = ref(false)
   const error = ref<string | null>(null)
+  // Kept when the job changes: a decision may still be on its way, and if the person comes back and
+  // it fails, its card has to return.
   const decided = ref(new Set<string>())
   let controller = new AbortController()
 
@@ -48,7 +50,6 @@ export function useApplicants(jobId: () => string) {
     nextCursor.value = null
     hasLoaded.value = false
     notFound.value = false
-    decided.value = new Set()
     void load()
   }
 
@@ -68,7 +69,7 @@ export function useApplicants(jobId: () => string) {
     notFound: readonly(notFound),
     error: readonly(error),
     retry: load,
-    // Saving the decision arrives with B4.2: until then it only moves the deck forward.
     markDecided: (id: string) => decided.value.add(id),
+    restore: (id: string) => decided.value.delete(id),
   }
 }

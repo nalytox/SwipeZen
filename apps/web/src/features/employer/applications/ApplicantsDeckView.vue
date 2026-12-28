@@ -1,19 +1,39 @@
 <script setup lang="ts">
+import type { ApplicationForEmployer, ReviewDecision } from '@swipzen/shared/common'
 import { nextTick, useTemplateRef } from 'vue'
+import { reviewApplication } from '../../../api/employer/applications'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
+import { useToast } from '../../../composables/useToast'
 import ApplicantCard from './ApplicantCard.vue'
+import { reviewFailure } from './reviewFailure'
 import { useApplicants } from './useApplicants'
 
 const props = defineProps<{ id: string }>()
 
-const { remaining, jobTitle, hasLoaded, hasMore, notFound, error, retry, markDecided } =
+const toast = useToast()
+const { remaining, jobTitle, hasLoaded, hasMore, notFound, error, retry, markDecided, restore } =
   useApplicants(() => props.id)
 const root = useTemplateRef<HTMLElement>('root')
+
+// The card leaves at once and the decision is saved behind it, even if the person leaves the screen.
+async function decide({ id, candidate }: ApplicationForEmployer, decision: ReviewDecision) {
+  markDecided(id)
+  try {
+    await reviewApplication(id, decision)
+  } catch (cause) {
+    const { isSettled, notice } = reviewFailure(
+      cause,
+      `${candidate.firstName} ${candidate.lastName}`,
+    )
+    if (!isSettled) restore(id)
+    toast.show(notice, 'error')
+  }
+}
 
 // The button that was pressed is gone with the state that showed it.
 async function retryLoad() {
@@ -33,8 +53,8 @@ async function retryLoad() {
       :label="jobTitle ? `Postulantes de ${jobTitle}` : 'Postulantes'"
       accept-label="Aceptar"
       reject-label="Rechazar"
-      @swipe-left="markDecided($event.id)"
-      @swipe-right="markDecided($event.id)"
+      @swipe-left="decide($event, 'REJECT')"
+      @swipe-right="decide($event, 'ACCEPT')"
     >
       <template #card="{ item }">
         <ApplicantCard :application="item" />
@@ -68,11 +88,5 @@ async function retryLoad() {
         </EmptyState>
       </template>
     </SwipeDeck>
-    <!-- Without height, so it takes none from the card. On a short phone it is further down. -->
-    <div v-if="!notFound" class="h-0">
-      <p role="note" class="px-2 pt-3 text-sm text-ink-muted max-lg:pb-menu lg:px-0">
-        Tus decisiones aún no se guardan.
-      </p>
-    </div>
   </div>
 </template>

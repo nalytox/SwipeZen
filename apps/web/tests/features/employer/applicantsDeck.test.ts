@@ -1,9 +1,10 @@
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getApplicants } from '../../../src/api/employer/applications'
+import { getApplicants, reviewApplication } from '../../../src/api/employer/applications'
 import { getJob } from '../../../src/api/employer/jobs'
 import { ApiRequestError } from '../../../src/api/client'
+import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import { mountEmployer } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
@@ -15,7 +16,12 @@ type Page = Paginated<ApplicationForEmployer>
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
-const NOT_SAVED = 'Tus decisiones aún no se guardan.'
+const ALREADY_REVIEWED = new ApiRequestError(409, 'ALREADY_REVIEWED', 'Ya fue evaluada.')
+const notSaved = (number: number) =>
+  `No se guardó tu decisión sobre Persona ${number} Solbrisa. Inténtalo de nuevo.`
+
+const { toasts, dismiss } = useToast()
+const messages = () => toasts.value.map(({ message }) => message)
 const JOB = SAMPLE_APPLICANTS[0]!.jobOffer
 const OTHER_JOB = { id: 'e51bfb9d-9cf9-4867-aaa3-b0a2f774bd4f', title: 'Soporte' }
 const pathOf = (jobId: string) => `/empresa/ofertas/${jobId}/postulantes`
@@ -62,6 +68,7 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  for (const { id } of [...toasts.value]) dismiss(id)
 })
 
 describe('mazo de postulantes', () => {
@@ -104,10 +111,10 @@ describe('mazo de postulantes', () => {
     expect(deckLabel()).toBe(`Postulantes de ${JOB.title}`)
   })
 
-  it('dice que las decisiones aún no se guardan', async () => {
+  it('ya no avisa que las decisiones no se guardan', async () => {
     const { main } = await open()
 
-    expect(main.get('[role="note"]').text()).toBe(NOT_SAVED)
+    expect(main.find('[role="note"]').exists()).toBe(false)
   })
 
   it('pide la página siguiente con el cursor cuando quedan tres, una sola vez', async () => {
@@ -232,5 +239,124 @@ describe('mazo de postulantes', () => {
     await flushPromises()
 
     expect(signal.aborted).toBe(true)
+  })
+})
+
+describe('decidir en el mazo', () => {
+  it.each([
+    ['Aceptar', 'ACCEPT'],
+    ['Rechazar', 'REJECT'],
+  ])('%s guarda la decisión y la tarjeta sale sin esperar', async (button, decision) => {
+    vi.mocked(reviewApplication).mockReturnValue(deferred<ApplicationForEmployer>().promise)
+    const { name, click } = await open()
+
+    await click(button)
+
+    expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(applicant(1).id, decision)
+    expect(name()).toBe('Persona 2 Solbrisa')
+    expect(messages()).toEqual([])
+  })
+
+  it.each([
+    ['ArrowRight', 'ACCEPT'],
+    ['ArrowLeft', 'REJECT'],
+  ])('la flecha %s también guarda', async (key, decision) => {
+    const { card } = await open()
+
+    await card().trigger('keydown', { key })
+    await flushPromises()
+
+    expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(applicant(1).id, decision)
+  })
+
+  it('si no se guarda, la tarjeta vuelve con un aviso y se puede decidir de nuevo', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { name, click } = await open()
+    await click('Aceptar')
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(name()).toBe('Persona 1 Solbrisa')
+    expect(messages()).toEqual([notSaved(1)])
+
+    await click('Rechazar')
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(1).id, 'REJECT')
+    expect(name()).toBe('Persona 2 Solbrisa')
+  })
+
+  it('vuelve también si era la última', async () => {
+    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+    vi.mocked(reviewApplication).mockRejectedValue(OFFLINE)
+    const { name, click } = await open()
+
+    await click('Aceptar')
+
+    expect(name()).toBe('Persona 1 Solbrisa')
+  })
+
+  it('si ya estaba resuelta avisa y no vuelve', async () => {
+    vi.mocked(reviewApplication).mockRejectedValue(ALREADY_REVIEWED)
+    const { name, click } = await open()
+
+    await click('Aceptar')
+
+    expect(name()).toBe('Persona 2 Solbrisa')
+    expect(messages()).toEqual(['Ya habías respondido a Persona 1 Solbrisa.'])
+  })
+
+  it('de dos decisiones seguidas solo vuelve la que falla', async () => {
+    const first = deferred<ApplicationForEmployer>()
+    const second = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    const { main, name, click } = await open()
+    await click('Aceptar')
+    await click('Rechazar')
+
+    second.resolve(applicant(2))
+    first.reject(OFFLINE)
+    await flushPromises()
+
+    expect(name()).toBe('Persona 1 Solbrisa')
+    expect(messages()).toEqual([notSaved(1)])
+    await click('Aceptar')
+    expect(main.find('[data-swipe-card]').exists()).toBe(false)
+  })
+
+  it('al cambiar de oferta y volver no olvida la decisión en camino', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { router, name, click } = await open()
+    await click('Aceptar')
+
+    vi.mocked(getApplicants).mockResolvedValueOnce({
+      items: [applicant(9, OTHER_JOB)],
+      nextCursor: null,
+    })
+    await router.push(pathOf(OTHER_JOB.id))
+    await flushPromises()
+    await router.push(pathOf(JOB.id))
+    await flushPromises()
+    expect(name()).toBe('Persona 2 Solbrisa')
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(name()).toBe('Persona 1 Solbrisa')
+  })
+
+  it('si la persona ya salió, el aviso aparece igual', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { router, click } = await open()
+    await click('Aceptar')
+
+    vi.mocked(getJob).mockRejectedValue(OFFLINE)
+    await router.push('/empresa/matches')
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(messages()).toEqual([notSaved(1)])
   })
 })
