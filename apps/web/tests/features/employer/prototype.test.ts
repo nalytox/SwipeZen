@@ -33,12 +33,16 @@ const { toasts, dismiss } = useToast()
 beforeEach(() => {
   // Reduced motion: the deck changes card at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  // Half a second between clicks: one that comes sooner does not count.
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
 })
 
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const toast of toasts.value) dismiss(toast.id)
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
