@@ -341,6 +341,9 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
   await expect(topCard(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
   await expect(topCard(page)).toBeInViewport()
 
+  // The next notice says the same, so this one has to be gone to tell them apart.
+  await expect(notice('Tapicera')).toHaveCount(0)
+
   // The last one leaves the deck empty for a moment, and still has to come back.
   cut = await holdThenAbort(page)
   await decide(page, 'Descartar')
