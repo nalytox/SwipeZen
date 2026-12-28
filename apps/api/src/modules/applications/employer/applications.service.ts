@@ -1,10 +1,11 @@
 import { InstantSchema } from '@swipzen/shared/candidate'
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
-import type { ApplicantsQuery } from '@swipzen/shared/employer'
+import type { ApplicantsQuery, ReviewInput } from '@swipzen/shared/employer'
 import { z } from 'zod'
-import type { Prisma } from '../../../generated/prisma/client'
+import { Prisma } from '../../../generated/prisma/client'
 import { AppError } from '../../../lib/errors'
 import { prisma } from '../../../lib/prisma'
+import { applyTransition } from '../application-status'
 
 const PAGE_SIZE = 10
 
@@ -137,12 +138,42 @@ export async function listApplicants(
   return { items, nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last) : null }
 }
 
-export async function getApplication(userId: string, id: string): Promise<ApplicationForEmployer> {
+export async function getApplication(
+  userId: string,
+  id: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<ApplicationForEmployer> {
   // Sin mirar deletedAt: un Match no se pierde por borrar la oferta (D-008).
-  const application = await prisma.application.findFirst({
+  const application = await db.application.findFirst({
     where: { id, jobOffer: { employer: { userId } } },
     select: applicationFields,
   })
   if (!application) throw new AppError('NOT_FOUND')
   return toApplication(application)
+}
+
+export async function reviewApplication(
+  userId: string,
+  id: string,
+  { decision }: ReviewInput,
+): Promise<ApplicationForEmployer> {
+  return prisma.$transaction(async (tx) => {
+    // applyTransition no revisa de quién es (C-01).
+    await getApplication(userId, id, tx)
+    const { id: employerId } = await tx.employerProfile.findUniqueOrThrow({
+      where: { userId },
+      select: { id: true },
+    })
+    // Antes que la transición: a una ya evaluada le corresponde ALREADY_REVIEWED, no INVALID_TRANSITION.
+    await tx.applicationReview
+      .create({ data: { applicationId: id, employerId, decision } })
+      .catch((err: unknown) => {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new AppError('ALREADY_REVIEWED')
+        }
+        throw err
+      })
+    await applyTransition(tx, id, decision)
+    return getApplication(userId, id, tx)
+  })
 }

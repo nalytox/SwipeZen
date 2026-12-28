@@ -1,6 +1,6 @@
 # Postulaciones para la empresa
 
-Rutas bajo `/api/v1/employer`, todas con rol EMPLOYER. `ApplicantsQuery` está en `@swipzen/shared/employer`; `ApplicationForEmployer` y `Paginated`, en `@swipzen/shared/common`.
+Rutas bajo `/api/v1/employer`, todas con rol EMPLOYER. `ApplicantsQuery` y `ReviewInput` están en `@swipzen/shared/employer`; `ApplicationForEmployer` y `Paginated`, en `@swipzen/shared/common`.
 
 El correo y el teléfono del candidato no salen de estas rutas: se entregan con el Match (C-04).
 
@@ -132,4 +132,33 @@ HTTP/1.1 200 OK
     "title": "Analista de datos"
   }
 }
+```
+
+### POST /employer/applications/:id/review
+- Rol: EMPLOYER
+- Body: `ReviewInput`
+
+| Campo | Regla |
+|---|---|
+| `decision` | Obligatorio: `ACCEPT` o `REJECT` |
+
+- 200: `ApplicationForEmployer` actualizada, con `status` `ACCEPTED` o `REJECTED` y `decidedAt`
+- Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (no existe, es de una oferta de otra empresa o el id está mal formado) · 409 ALREADY_REVIEWED (ya se había evaluado, aunque la persona se haya retirado después) · 409 INVALID_TRANSITION (la persona retiró la postulación antes de la evaluación)
+- La decisión es definitiva. De dos que llegan a la vez se guarda una y la otra recibe ALREADY_REVIEWED.
+- Se puede evaluar aunque la oferta se haya borrado.
+- Ejemplo:
+
+```http
+POST /api/v1/employer/applications/9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d/review
+Authorization: Bearer <accessToken>
+
+{ "decision": "REJECT" }
+```
+
+La respuesta tiene la misma forma que la de `GET /employer/applications/:id`, con `"status": "REJECTED"`.
+
+```http
+HTTP/1.1 409 Conflict
+
+{ "error": { "code": "ALREADY_REVIEWED", "message": "Esta postulación ya fue evaluada." } }
 ```

@@ -1,4 +1,4 @@
-import { ApplicantsQuerySchema } from '@swipzen/shared/employer'
+import { ApplicantsQuerySchema, ReviewInputSchema } from '@swipzen/shared/employer'
 import { Router } from 'express'
 import { requireRole } from '../../../middleware/auth'
 import { idParams, validate } from '../../../middleware/validate'
@@ -16,4 +16,9 @@ employerApplicationsRouter.get(
   '/applications/:id',
   validate({ params: idParams }),
   controller.getApplication,
+)
+employerApplicationsRouter.post(
+  '/applications/:id/review',
+  validate({ params: idParams, body: ReviewInputSchema }),
+  controller.reviewApplication,
 )
