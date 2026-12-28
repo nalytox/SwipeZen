@@ -4,6 +4,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { ApiRequestError } from '../../../src/api/client'
+import { getMatches } from '../../../src/api/employer/matches'
 import { getOwnProfile, removeCompanyImage } from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { useUpload } from '../../../src/composables/useUpload'
@@ -12,6 +13,7 @@ import { deferred } from '../../deferred'
 import { filePicker } from './filePicker'
 import { mountEmployer } from './mountEmployer'
 
+vi.mock('../../../src/api/employer/matches')
 vi.mock('../../../src/api/employer/profile')
 vi.mock('../../../src/composables/useUpload')
 vi.mock('../../../src/features/employer/profile/imageCrop', { spy: true })
@@ -98,6 +100,8 @@ beforeEach(() => {
   uploadError.value = null
   vi.mocked(useUpload).mockReturnValue({ upload, progress, uploading, error: uploadError })
   vi.mocked(cropPhoto).mockResolvedValue(CROP)
+  // Some tests leave this screen for Matches.
+  vi.mocked(getMatches).mockResolvedValue({ items: [], nextCursor: null })
   upload.mockImplementation(async (path: string) => ({
     ...PROFILE,
     imageFileId: NEW_ID,

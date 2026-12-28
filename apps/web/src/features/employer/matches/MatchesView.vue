@@ -1,49 +1,216 @@
 <script setup lang="ts">
+import type { MatchDetail } from '@swipzen/shared/common'
+import type { JobOfferSummary } from '@swipzen/shared/employer'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { getJobs } from '../../../api/employer/jobs'
+import { wordWidth } from '../../../components/swipe/titleSize'
+import AppButton from '../../../components/ui/AppButton.vue'
+import AppSelect from '../../../components/ui/AppSelect.vue'
+import AppSpinner from '../../../components/ui/AppSpinner.vue'
+import EmptyState from '../../../components/ui/EmptyState.vue'
+import ErrorState from '../../../components/ui/ErrorState.vue'
+import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
-import SampleNotice from '../../../components/ui/SampleNotice.vue'
-import { formatDay } from '../format'
-import { SAMPLE_MATCHES } from '../sample'
+import SplitCard from '../../../components/ui/SplitCard.vue'
+import { useToast } from '../../../composables/useToast'
+import { telHref } from '../format'
+import { useMatches } from './useMatches'
+
+// Up to this many, all of them are found at a glance.
+const MAX_UNFILTERED = 6
+
+const toast = useToast()
+const root = useTemplateRef<HTMLElement>('root')
+
+// Not '', which AppSelect keeps for its disabled placeholder.
+const filter = ref('ALL')
+const { matches, error, hasMore, reload, loadMore } = useMatches(() =>
+  filter.value === 'ALL' ? undefined : filter.value,
+)
+
+// Only for the filter: without them the list is shown the same.
+const jobs = shallowRef<JobOfferSummary[]>([])
+const jobsSettled = ref(false)
+const offers = computed(() => jobs.value.filter(({ counts }) => counts.MATCH > 0))
+const canFilter = computed(
+  () =>
+    offers.value.length > 1 &&
+    offers.value.reduce((total, { counts }) => total + counts.MATCH, 0) > MAX_UNFILTERED,
+)
+const options = computed(() => [
+  { value: 'ALL', label: 'Todas' },
+  ...offers.value.map(({ id, title }) => ({ value: id, label: title })),
+])
+
+const leaving = new AbortController()
+onBeforeUnmount(() => leaving.abort())
+
+async function loadJobs() {
+  try {
+    jobs.value = await getJobs(leaving.signal)
+  } catch {
+    // No filter then.
+  }
+  jobsSettled.value = true
+}
+
+// The button is about to go, so the focus waits in the title.
+function retry() {
+  root.value?.querySelector('h1')?.focus()
+  void reload()
+}
+
+const loadingMore = ref(false)
+
+function changeFilter(value: string) {
+  filter.value = value
+  // What was on its way belongs to the previous list.
+  loadingMore.value = false
+}
+
+// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
+function isFocusLost() {
+  const active = document.activeElement
+  return !active || active === document.body || active.matches(':disabled')
+}
+
+async function showMore(event: MouseEvent) {
+  if (loadingMore.value) return
+  const button = event.currentTarget as HTMLElement
+  const shownCount = matches.value?.length ?? 0
+  loadingMore.value = true
+  try {
+    if (!(await loadMore())) return
+  } catch {
+    toast.show('No pudimos cargar más Matches. Inténtalo de nuevo.', 'error')
+  }
+  const movesFocus = isFocusLost()
+  loadingMore.value = false
+  await nextTick()
+  if (!movesFocus) return
+  const names = root.value?.querySelectorAll<HTMLElement>('article h2')
+  const firstNew = names?.[shownCount]
+  if (firstNew) firstNew.focus()
+  else if (button.isConnected) button.focus()
+  else names?.[shownCount - 1]?.focus()
+}
+
+function contactLinks({ email, phone }: MatchDetail['counterpartContact']) {
+  const links: { label: string; text: string; href: string }[] = []
+  if (email) {
+    const address = encodeURIComponent(email).replace('%40', '@')
+    links.push({ label: 'Correo', text: email, href: `mailto:${address}` })
+  }
+  if (phone) links.push({ label: 'Teléfono', text: phone, href: telHref(phone) })
+  return links
+}
+
+// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
+// for that breaks before it gets too small to read. With some room to spare, because the width is of
+// the title font and the text one is a bit wider.
+function fitWord(text: string, size: string) {
+  return { fontSize: `max(0.75rem, min(${size}, 100cqw / ${1.08 * wordWidth(text)}))` }
+}
+
+void loadJobs()
 </script>
 
 <template>
-  <div class="pb-8">
+  <div ref="root" class="w-full max-w-3xl pb-8">
     <PageHeader title="Matches" />
-    <SampleNotice class="-mt-2 mb-4.5 lg:-mt-4.5 lg:mb-7.5" />
 
-    <ul class="grid gap-10 pt-3 pl-2 lg:grid-cols-2 lg:pl-0">
-      <li
-        v-for="match in SAMPLE_MATCHES"
-        :key="match.id"
-        class="flex flex-wrap items-start gap-x-5 gap-y-4"
+    <!-- It waits for both answers, so the filter does not push the list down later. -->
+    <AppSpinner
+      v-if="!jobsSettled"
+      size="lg"
+      label="Buscando tus Matches"
+      class="w-full justify-center py-12"
+    />
+    <template v-else>
+      <SplitCard v-if="canFilter" tone="fields" class="mb-3.5 lg:mb-5 lg:max-w-80">
+        <AppSelect
+          :model-value="filter"
+          label="Oferta"
+          :options="options"
+          @update:model-value="changeFilter"
+        />
+      </SplitCard>
+
+      <ErrorState
+        v-if="error"
+        class="*:first:px-[24px]!"
+        title="No pudimos cargar tus Matches"
+        :description="error"
+        @retry="retry"
+      />
+      <AppSpinner
+        v-else-if="!matches"
+        size="lg"
+        label="Buscando tus Matches"
+        class="w-full justify-center py-12"
+      />
+      <EmptyState
+        v-else-if="matches.length === 0"
+        class="*:first:px-[24px]!"
+        title="Aún no tienes Matches"
+        description="Cuando una persona que aceptaste confirme, verás aquí su contacto."
       >
-        <!-- The two halves, aligned: it is the drawing of a Match. -->
-        <div class="flex flex-col gap-1 pt-0.5" aria-hidden="true">
-          <span class="h-8 w-16 rounded-t-full bg-lilac" />
-          <span class="h-8 w-16 rounded-b-full bg-ink" />
-        </div>
-        <div class="min-w-0 flex-1 basis-44">
-          <h2 class="text-[1.5625rem]/[1.06] font-bold tracking-[-0.02em]">
-            {{ match.counterpart.name }}
-          </h2>
-          <p class="mt-1.25 text-ink-muted">{{ match.jobOffer.title }}</p>
-          <p class="mt-0.75 text-sm text-ink-muted">
-            Match desde el {{ formatDay(match.createdAt) }}
-          </p>
-          <p v-if="match.counterpartContact.email" class="mt-5">
-            <!-- A long address breaks before its @ and not at any letter. -->
-            <a :href="`mailto:${match.counterpartContact.email}`" class="link max-w-full"
-              ><template v-for="part in match.counterpartContact.email.split(/(?=@)/)" :key="part"
-                ><wbr />{{ part }}</template
-              ></a
-            >
-          </p>
-          <p v-if="match.counterpartContact.phone" class="mt-2.5">
-            <a :href="`tel:${match.counterpartContact.phone.replaceAll(' ', '')}`" class="link">{{
-              match.counterpartContact.phone
-            }}</a>
-          </p>
-        </div>
-      </li>
-    </ul>
+        <LinkButton :to="{ name: 'employer.home' }">Ir a Ofertas</LinkButton>
+      </EmptyState>
+      <template v-else>
+        <ul class="grid grid-cols-1 gap-10 px-[8px] pt-3 lg:grid-cols-2 lg:px-0">
+          <li v-for="match in matches" :key="match.id">
+            <!-- With a large text, the halves go above to leave it all the width. -->
+            <article class="flex flex-wrap items-start gap-x-[20px] gap-y-4">
+              <!-- The two halves, aligned: it is the drawing of a Match. -->
+              <div class="flex flex-col gap-1 pt-0.5" aria-hidden="true">
+                <span class="h-[32px] w-[64px] rounded-t-full bg-lilac" />
+                <span class="h-[32px] w-[64px] rounded-b-full bg-ink" />
+              </div>
+              <div class="@container min-w-0 flex-1 basis-44">
+                <h2
+                  tabindex="-1"
+                  class="leading-[1.06] font-bold tracking-[-0.02em]"
+                  :style="fitWord(match.counterpart.name, '1.5625rem')"
+                >
+                  {{ match.counterpart.name }}
+                </h2>
+                <p
+                  class="mt-1.25 text-pretty text-ink-muted"
+                  :style="fitWord(match.jobOffer.title, '1rem')"
+                >
+                  {{ match.jobOffer.title }}
+                </p>
+
+                <!-- The gap leaves room for the finger area of each link. -->
+                <dl class="mt-4 flex flex-col gap-5.5">
+                  <div v-for="link in contactLinks(match.counterpartContact)" :key="link.label">
+                    <dt class="sr-only">{{ link.label }}</dt>
+                    <dd>
+                      <!-- A long address breaks before its @ and not at any letter. -->
+                      <a :href="link.href" class="link max-w-full"
+                        ><template v-for="(part, index) in link.text.split(/(?=@)/)" :key="index"
+                          ><wbr v-if="index > 0" />{{ part }}</template
+                        ></a
+                      >
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </article>
+          </li>
+        </ul>
+
+        <AppButton
+          v-if="hasMore"
+          variant="secondary"
+          class="mt-10 w-full"
+          :loading="loadingMore"
+          @click="showMore"
+        >
+          Ver más
+        </AppButton>
+      </template>
+    </template>
   </div>
 </template>

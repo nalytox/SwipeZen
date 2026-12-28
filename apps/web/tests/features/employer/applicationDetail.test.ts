@@ -9,12 +9,14 @@ import {
 } from '../../../src/api/employer/applications'
 import { ApiRequestError } from '../../../src/api/client'
 import { wordWidth } from '../../../src/components/swipe/titleSize'
+import { getMatches } from '../../../src/api/employer/matches'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import { mountEmployer } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
 
 vi.mock('../../../src/api/candidate/files')
+vi.mock('../../../src/api/employer/matches')
 vi.mock('../../../src/api/employer/applications')
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
@@ -47,6 +49,8 @@ async function visit(id: string) {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(getApplicants).mockResolvedValue({ items: [], nextCursor: null })
+  // Some tests leave this screen for Matches.
+  vi.mocked(getMatches).mockResolvedValue({ items: [], nextCursor: null })
 })
 
 enableAutoUnmount(afterEach)
