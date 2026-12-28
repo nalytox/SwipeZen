@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import type { JobOfferSummary } from '@swipzen/shared/employer'
+import { wordWidth } from '../../../components/swipe/titleSize'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { describeJob } from '../format'
-import type { JobPanelItem } from '../sample'
 
-defineProps<{ job: JobPanelItem }>()
+defineProps<{ job: JobOfferSummary }>()
 
 const MAX_HALVES = 3
 </script>
@@ -13,10 +14,16 @@ const MAX_HALVES = 3
   <SplitCard
     class="*:first:flex *:first:flex-col *:first:pb-0 lg:*:first:min-h-100 lg:*:first:px-9 lg:*:first:pt-8.5"
   >
+    <!-- On a narrow screen or with a large text, only as big as its longest word fits. -->
     <h2
-      class="text-xl text-[length:min(var(--text-xl),(100cqw-3rem)/7)] font-bold lg:max-w-140 lg:text-[2.5rem]/[1.03] lg:tracking-[-0.024em]"
+      class="text-xl text-[length:min(var(--text-xl),(100cqw-3rem)/var(--word))] font-bold lg:max-w-140 lg:text-[length:min(2.5rem,(100cqw-4.5rem)/var(--word))] lg:leading-[1.03] lg:tracking-[-0.024em]"
+      :style="{ '--word': wordWidth(job.title) }"
     >
-      {{ job.title }}
+      <RouterLink
+        :to="{ name: 'employer.job.edit', params: { id: job.id } }"
+        class="hover:underline"
+        >{{ job.title }}</RouterLink
+      >
     </h2>
     <p class="mt-2 lg:mt-3.5">{{ describeJob(job) }}</p>
 
