@@ -23,7 +23,7 @@ Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 se cierra con sus E2E contra l
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
 | A4.1 | Fusionada (#30). E2E con la API real, en revisión | feat/a4.1-api-real | #30 |
-| A4.2 | En curso, a la espera de D-032 en la API | feat/a4.2-matches | |
+| A4.2 | En revisión: PR en borrador, a la espera de D-032 en la API | feat/a4.2-matches | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
