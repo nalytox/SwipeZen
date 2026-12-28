@@ -4,8 +4,9 @@ import {
   JobStatusSchema,
   MatchDetailSchema,
 } from '@swipzen/shared/common'
-import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getApplicants } from '../../../src/api/employer/applications'
 import { getJobs } from '../../../src/api/employer/jobs'
 import { useToast } from '../../../src/composables/useToast'
 import {
@@ -15,6 +16,7 @@ import {
 } from '../../../src/features/employer/sample'
 import { mountEmployer } from './mountEmployer'
 
+vi.mock('../../../src/api/employer/applications')
 vi.mock('../../../src/api/employer/jobs')
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000'
@@ -36,6 +38,7 @@ beforeEach(() => {
   // Reduced motion: the deck changes card at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   vi.mocked(getJobs).mockResolvedValue([])
+  vi.mocked(getApplicants).mockResolvedValue({ items: [], nextCursor: null })
 })
 
 enableAutoUnmount(afterEach)
@@ -74,7 +77,6 @@ describe('datos de ejemplo de la empresa', () => {
 
 describe('pantallas de la empresa', () => {
   it.each([
-    [applicantsPath, 'Postulantes'],
     [`/empresa/postulaciones/${firstPending.id}`, fullName(firstPending)],
     ['/empresa/matches', 'Matches'],
   ])('%s muestra su título y el aviso de datos de ejemplo', async (path, title) => {
@@ -106,7 +108,7 @@ describe('pantallas de la empresa', () => {
     expect(lit.map((a) => [a.text(), a.attributes('aria-current')])).toEqual([['Ofertas', current]])
   })
 
-  it.each([`/empresa/ofertas/${UNKNOWN_ID}/postulantes`, `/empresa/postulaciones/${UNKNOWN_ID}`])(
+  it.each([`/empresa/postulaciones/${UNKNOWN_ID}`])(
     '%s muestra el estado vacío con un enlace para volver',
     async (path) => {
       const { wrapper } = await mountEmployer(path)
@@ -117,36 +119,9 @@ describe('pantallas de la empresa', () => {
   )
 })
 
-describe('mazo de postulantes', () => {
-  it('muestra solo las pendientes de la oferta y avanza con los botones', async () => {
-    const { wrapper } = await mountEmployer(applicantsPath)
-
-    const ofThisJob = pendingApplicants.filter((a) => a.jobOffer.id === jobWithPending.id)
-    for (const [index, application] of ofThisJob.entries()) {
-      const card = wrapper.get('[data-swipe-card]')
-      const { profession, bio, skills, city, country } = application.candidate
-      expect(card.text()).toContain(fullName(application))
-      for (const text of [profession, bio, skills.join(', '), `${city}, ${country}`]) {
-        if (text) expect(card.text()).toContain(text)
-      }
-      expect(card.get('a').attributes('href')).toBe(`/empresa/postulaciones/${application.id}`)
-      const action = index % 2 === 0 ? 'Aceptar' : 'Rechazar'
-      await wrapper
-        .findAll('button')
-        .find((button) => button.text() === action)!
-        .trigger('click')
-      await flushPromises()
-    }
-
-    expect(wrapper.find('[data-swipe-card]').exists()).toBe(false)
-    expect(wrapper.get('main h2').text()).toBe('No quedan postulantes por revisar')
-  })
-})
-
 describe('contacto del candidato', () => {
-  it('no aparece en el mazo ni en el detalle', async () => {
+  it('no aparece en el detalle', async () => {
     const paths = [
-      applicantsPath,
       ...SAMPLE_APPLICANTS.map((application) => `/empresa/postulaciones/${application.id}`),
     ]
     const contacts = SAMPLE_MATCHES.flatMap((m) => Object.values(m.counterpartContact))
