@@ -44,9 +44,15 @@ HTTP/1.1 201 Created
 
 ### GET /matches
 - Rol: CANDIDATE o EMPLOYER
-- Query: `MatchesQuery`. `cursor` es opcional: el `nextCursor` de la página anterior
+- Query: `MatchesQuery`
+
+| Campo | Regla |
+|---|---|
+| `jobOfferId` | Opcional. Solo los Matches de esa oferta. Con una ajena, la lista viene vacía |
+| `cursor` | Opcional. El `nextCursor` de la página anterior, pedida con el mismo `jobOfferId` |
+
 - 200: `Paginated<MatchDetail>`, solo los propios, del más nuevo al más antiguo, 20 por página. Cada uno trae el contacto de la otra parte, igual que `GET /matches/:id` (D-032)
-- Errores: 400 VALIDATION_ERROR (`cursor` no es un uuid) · 401 UNAUTHENTICATED
+- Errores: 400 VALIDATION_ERROR (`cursor` o `jobOfferId` no es un uuid) · 401 UNAUTHENTICATED
 - En la última página, `nextCursor` es null. Sin perfil, lista vacía.
 - Ejemplo, visto por la empresa:
 

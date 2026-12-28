@@ -6,6 +6,7 @@ import { applyTransition } from '../../src/modules/applications/application-stat
 import { loginWithoutProfile } from '../candidates/helpers'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
+import { createJobOffer } from '../helpers/factories'
 import { raceWhile } from '../jobs/helpers'
 import {
   app,
@@ -261,14 +262,46 @@ describe('GET /matches', () => {
     expect(body.nextCursor).toBeNull()
   })
 
-  it.each(['no-es-un-id', ''])('con un cursor inválido (%j) da 400', async (cursor) => {
+  it('con una oferta trae solo los suyos, también al cambiar de página', async () => {
+    const [company, person] = await Promise.all([createCompany(), createPerson()])
+    const job = await createJobOffer(company.profileId)
+    const own: string[] = []
+    for (let day = 1; day <= 21; day++) {
+      const createdAt = new Date(Date.UTC(2026, 0, day))
+      const { match } = await createMatch(await createPerson(), company, { createdAt }, job)
+      own.unshift(match.id)
+      // De otra oferta, mezclados entre los que se piden.
+      if (day % 7 === 0) await createMatch(person, company, { createdAt })
+    }
+
+    const query = { jobOfferId: job.id }
+    const first = (await listMatches(company.headers, query).expect(200)).body
+    expect(first.items.map(({ id }: { id: string }) => id)).toEqual(own.slice(0, 20))
+    const second = (
+      await listMatches(company.headers, { ...query, cursor: first.nextCursor }).expect(200)
+    ).body
+    expect(second.items.map(({ id }: { id: string }) => id)).toEqual(own.slice(20))
+    expect(second.nextCursor).toBeNull()
+  })
+
+  it('con la oferta de otra empresa, la lista viene vacía', async () => {
+    const { forPerson } = await matched()
+    const outsider = await createCompany()
+    const { body } = await listMatches(outsider.headers, {
+      jobOfferId: forPerson.jobOffer.id,
+    }).expect(200)
+    expect(body).toEqual({ items: [], nextCursor: null })
+  })
+
+  it.each([
+    ['cursor', 'no-es-un-id'],
+    ['cursor', ''],
+    ['jobOfferId', 'no-es-un-id'],
+  ])('con %s inválido (%j) da 400', async (path, value) => {
     const { headers } = await loginAs('CANDIDATE')
-    const res = await listMatches(headers, { cursor })
+    const res = await listMatches(headers, { [path]: value })
     expect(res.status).toBe(400)
-    expect(res.body.error).toMatchObject({
-      code: 'VALIDATION_ERROR',
-      details: [{ path: 'cursor' }],
-    })
+    expect(res.body.error).toMatchObject({ code: 'VALIDATION_ERROR', details: [{ path }] })
   })
 })
 
