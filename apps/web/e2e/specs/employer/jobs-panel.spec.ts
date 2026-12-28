@@ -255,6 +255,7 @@ const LONG_TITLE =
   'Técnica o técnico Electromecánico de Mantenimiento Industrial y Automatización para Plantas de Procesamiento de Alimentos'
     .padEnd(120, 's')
     .slice(0, 120)
+const TITLE_WITHOUT_SPACES = 'DESARROLLADOR/PROGRAMADOR/ANALISTA'
 
 // Every line of text, inside the screen and inside whatever clips it.
 async function expectNothingCut(page: Page) {
@@ -301,13 +302,19 @@ for (const percent of [100, 200]) {
     let jobs: unknown[] = [
       mockJob(LONG_TITLE, 'ACTIVE', 128, 12),
       mockJob(LONG_TITLE, 'PAUSED', 0, 12),
+      mockJob(TITLE_WITHOUT_SPACES, 'ACTIVE', 1),
+      mockJob(TITLE_WITHOUT_SPACES, 'CLOSED'),
       ...[1, 2, 3, 4, 5].map((n) => mockJob(`Electromecánico ${n}`, 'DRAFT')),
     ]
     await answerWith(page, jobs)
     await loginAs(page, SEED_EMPLOYER)
-    await expect(offerTitles(page)).toHaveCount(7)
+    await expect(offerTitles(page)).toHaveCount(9)
     await expect(page.getByLabel('Mostrar')).toBeVisible()
     await check()
+    const sizes = await offerTitles(page).evaluateAll((titles) =>
+      titles.map((title) => parseFloat(getComputedStyle(title).fontSize)),
+    )
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16)
 
     jobs = []
     await answerWith(page, jobs)

@@ -115,7 +115,7 @@ void load()
             class="@container relative transition-[background-color] hover:bg-lilac-100 lg:flex lg:grow lg:flex-col lg:justify-between lg:gap-4 lg:px-8 lg:py-7.5"
           >
             <h2
-              class="text-lg text-[length:min(var(--text-lg),100cqw/var(--word))] font-semibold lg:text-[length:min(1.625rem,100cqw/var(--word))] lg:leading-[1.06] lg:font-bold lg:tracking-[-0.02em]"
+              class="text-lg text-[length:max(16px,min(var(--text-lg),100cqw/var(--word)))] font-semibold lg:text-[length:max(16px,min(1.625rem,100cqw/var(--word)))] lg:leading-[1.06] lg:font-bold lg:tracking-[-0.02em]"
               :style="{ '--word': wordWidth(job.title) }"
             >
               <!-- The whole block opens the offer, so a finger does not have to aim at the title. -->
