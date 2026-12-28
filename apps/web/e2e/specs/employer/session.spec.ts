@@ -27,7 +27,7 @@ test('recorre todas las pantallas del menú sin desborde horizontal', async ({ p
   for (const [link, path, isSample] of [
     ['Matches', '/empresa/matches', true],
     ['Perfil', '/empresa/perfil', false],
-    ['Ofertas', '/empresa', true],
+    ['Ofertas', '/empresa', false],
   ] as const) {
     await menu(page, 'Empresa').getByRole('link', { name: link }).click()
     await expect(page).toHaveURL(path)

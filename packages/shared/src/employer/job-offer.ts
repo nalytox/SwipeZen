@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  ApplicationStatusSchema,
   ComunaCodeSchema,
   ContractTypeSchema,
   EducationLevelSchema,
@@ -74,3 +75,12 @@ export const JobOfferForEmployerSchema = JobOfferPublicSchema.omit({
   questions: true,
 }).extend({ comunaCode: z.string().nullable(), status: JobStatusSchema })
 export type JobOfferForEmployer = z.infer<typeof JobOfferForEmployerSchema>
+
+// Una oferta en el panel. MATCH cuenta los Matches: cada uno es una postulación en ese estado.
+export const JobOfferSummarySchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  status: JobStatusSchema,
+  counts: z.record(ApplicationStatusSchema, z.int().nonnegative()),
+})
+export type JobOfferSummary = z.infer<typeof JobOfferSummarySchema>

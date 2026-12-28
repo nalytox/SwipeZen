@@ -23,12 +23,12 @@ describe('oferta con postulantes por revisar', () => {
     expect(wrapper.get('h2').text()).toBe('Bodeguera o bodeguero')
     expect(wrapper.text()).toContain('12 por revisar')
     expect(wrapper.text()).toContain('Activa. 1 aceptada.')
-    const link = wrapper.getComponent(RouterLinkStub)
-    expect(link.text()).toBe('Revisar postulantes de Bodeguera o bodeguero')
-    expect(link.props('to')).toEqual({
-      name: 'employer.applicants',
-      params: { id: '855517d1-28ab-4a1a-a3c4-48aae4044226' },
-    })
+    const params = { id: '855517d1-28ab-4a1a-a3c4-48aae4044226' }
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    expect(links.map((link) => [link.text(), link.props('to')])).toEqual([
+      ['Bodeguera o bodeguero', { name: 'employer.job.edit', params }],
+      ['Revisar postulantes de Bodeguera o bodeguero', { name: 'employer.applicants', params }],
+    ])
   })
 
   it.each([

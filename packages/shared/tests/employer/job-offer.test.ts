@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { JobOfferForEmployerSchema, JobOfferInputSchema } from '../../src/employer'
+import {
+  JobOfferForEmployerSchema,
+  JobOfferInputSchema,
+  JobOfferSummarySchema,
+} from '../../src/employer'
 
 const required = {
   title: 'Analista de datos',
@@ -200,5 +204,24 @@ describe('JobOfferForEmployerSchema', () => {
       isInclusive: false,
     }
     expect(JobOfferForEmployerSchema.parse(old)).toEqual(old)
+  })
+})
+
+describe('JobOfferSummarySchema', () => {
+  const counts = { PENDING: 2, ACCEPTED: 1, REJECTED: 0, WITHDRAWN: 0, MATCH: 1 }
+  const summary = {
+    id: '2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69',
+    title: 'Analista de datos',
+    status: 'ACTIVE',
+    counts,
+  }
+
+  it('trae la oferta con el conteo de cada estado', () => {
+    expect(JobOfferSummarySchema.parse(summary)).toEqual(summary)
+  })
+
+  it('exige los cinco estados, también los que están en cero', () => {
+    const incomplete = { PENDING: 2, ACCEPTED: 1, REJECTED: 0, WITHDRAWN: 0 }
+    expect(JobOfferSummarySchema.safeParse({ ...summary, counts: incomplete }).success).toBe(false)
   })
 })

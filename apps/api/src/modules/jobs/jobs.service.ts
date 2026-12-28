@@ -3,6 +3,7 @@ import {
   canChangeJobStatus,
   type JobOfferForEmployer,
   type JobOfferInput,
+  type JobOfferSummary,
 } from '@swipzen/shared/employer'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
@@ -42,9 +43,13 @@ function toJobOffer({ publishedAt, ...job }: JobRow): JobOfferForEmployer {
   return { ...job, publishedAt: publishedAt?.toISOString() ?? null }
 }
 
+function ownJobs(userId: string): Prisma.JobOfferWhereInput {
+  return { deletedAt: null, employer: { userId } }
+}
+
 // Una oferta ajena o borrada queda igual que una que no existe.
 function ownJob(userId: string, id: string): Prisma.JobOfferWhereInput {
-  return { id, deletedAt: null, employer: { userId } }
+  return { id, ...ownJobs(userId) }
 }
 
 function findEmployer(userId: string) {
@@ -52,6 +57,27 @@ function findEmployer(userId: string) {
     where: { userId },
     select: { id: true, companyName: true },
   })
+}
+
+const NO_APPLICATIONS = { PENDING: 0, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MATCH: 0 }
+
+export async function listJobs(userId: string): Promise<JobOfferSummary[]> {
+  const jobs = await prisma.jobOffer.findMany({
+    where: ownJobs(userId),
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, title: true, status: true },
+  })
+  // Una sola consulta agrupada para todas, en vez de una por oferta.
+  const totals = await prisma.application.groupBy({
+    by: ['jobOfferId', 'status'],
+    where: { jobOfferId: { in: jobs.map((job) => job.id) } },
+    _count: true,
+  })
+  const summaries = new Map(jobs.map((job) => [job.id, { ...job, counts: { ...NO_APPLICATIONS } }]))
+  for (const { jobOfferId, status, _count } of totals) {
+    summaries.get(jobOfferId)!.counts[status] = _count
+  }
+  return [...summaries.values()]
 }
 
 export async function createJob(
