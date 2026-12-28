@@ -152,7 +152,8 @@ void loadJobs()
       <LinkButton :to="{ name: 'employer.home' }">Ir a Ofertas</LinkButton>
     </EmptyState>
     <template v-else>
-      <ul class="grid grid-cols-1 gap-10 px-[8px] pt-3 lg:grid-cols-2 lg:px-0">
+      <!-- No padding on the right: on a 375 px phone it would break a common address in two lines. -->
+      <ul class="grid grid-cols-1 gap-10 pt-3 pl-[8px] lg:grid-cols-2 lg:pl-0">
         <li v-for="match in matches" :key="match.id">
           <!-- With a large text, the halves go above to leave it all the width. -->
           <article class="flex flex-wrap items-start gap-x-[20px] gap-y-4">
