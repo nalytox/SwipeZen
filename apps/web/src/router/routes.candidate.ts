@@ -52,4 +52,12 @@ export const candidateRoutes: RouteRecordRaw[] = [
       },
     ],
   },
+  // Without the layout, because it takes the whole screen.
+  {
+    path: '/candidato/matches/:id',
+    name: 'candidate.match',
+    props: true,
+    component: () => import('../features/candidate/matches/MatchCreatedView.vue'),
+    meta: { role: 'CANDIDATE' },
+  },
 ]

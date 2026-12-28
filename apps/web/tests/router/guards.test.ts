@@ -48,6 +48,16 @@ describe('createAuthGuard', () => {
     expect(router.currentRoute.value.name).toBe('employer.home')
   })
 
+  it('Hay Match, que va sin el menú, también es solo para CANDIDATE', async () => {
+    const employer = setup({ ...candidate, role: 'EMPLOYER' })
+    await employer.router.push('/candidato/matches/1')
+    expect(employer.router.currentRoute.value.name).toBe('employer.home')
+
+    const own = setup(candidate)
+    await own.router.push('/candidato/matches/1')
+    expect(own.router.currentRoute.value.name).toBe('candidate.match')
+  })
+
   it('sin sesión manda a /ingresar con la ruta pedida en redirect', async () => {
     const { router } = setup(null)
     await router.push('/candidato?tab=1')

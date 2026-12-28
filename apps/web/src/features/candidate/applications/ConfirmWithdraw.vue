@@ -2,12 +2,12 @@
 import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { withdrawApplication } from '../../../api/candidate/applications'
-import { ApiRequestError } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { hasChanged } from './hasChanged'
 
 const props = defineProps<{ application: ApplicationForCandidate }>()
 const emit = defineEmits<{
@@ -30,12 +30,6 @@ const words = computed(() =>
 
 function close() {
   if (!sending.value) emit('close', apiError.value !== null)
-}
-
-function hasChanged(error: unknown) {
-  return (
-    error instanceof ApiRequestError && ['INVALID_TRANSITION', 'NOT_FOUND'].includes(error.code)
-  )
 }
 
 async function confirm() {
