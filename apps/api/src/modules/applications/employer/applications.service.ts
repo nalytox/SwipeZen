@@ -138,13 +138,9 @@ export async function listApplicants(
   return { items, nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last) : null }
 }
 
-export async function getApplication(
-  userId: string,
-  id: string,
-  db: Prisma.TransactionClient = prisma,
-): Promise<ApplicationForEmployer> {
+export async function getApplication(userId: string, id: string): Promise<ApplicationForEmployer> {
   // Sin mirar deletedAt: un Match no se pierde por borrar la oferta (D-008).
-  const application = await db.application.findFirst({
+  const application = await prisma.application.findFirst({
     where: { id, jobOffer: { employer: { userId } } },
     select: applicationFields,
   })
@@ -157,16 +153,16 @@ export async function reviewApplication(
   id: string,
   { decision }: ReviewInput,
 ): Promise<ApplicationForEmployer> {
-  return prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     // applyTransition no revisa de quién es (C-01).
-    await getApplication(userId, id, tx)
-    const { id: employerId } = await tx.employerProfile.findUniqueOrThrow({
-      where: { userId },
-      select: { id: true },
+    const own = await tx.application.findFirst({
+      where: { id, jobOffer: { employer: { userId } } },
+      select: { jobOffer: { select: { employerId: true } } },
     })
+    if (!own) throw new AppError('NOT_FOUND')
     // Antes que la transición: a una ya evaluada le corresponde ALREADY_REVIEWED, no INVALID_TRANSITION.
     await tx.applicationReview
-      .create({ data: { applicationId: id, employerId, decision } })
+      .create({ data: { applicationId: id, employerId: own.jobOffer.employerId, decision } })
       .catch((err: unknown) => {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
           throw new AppError('ALREADY_REVIEWED')
@@ -174,6 +170,6 @@ export async function reviewApplication(
         throw err
       })
     await applyTransition(tx, id, decision)
-    return getApplication(userId, id, tx)
   })
+  return getApplication(userId, id)
 }
