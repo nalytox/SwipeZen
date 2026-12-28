@@ -20,8 +20,8 @@ const onCard = (page: Page) => card(page).getByRole('heading', { level: 2 })
 const noMore = (page: Page) =>
   page.getByRole('heading', { name: 'No quedan postulantes por revisar' })
 const notice = (page: Page, text: string) => page.getByText(text, { exact: true })
-const unsure = (name: string) =>
-  `No sabemos si se guardó tu decisión sobre ${name}. Inténtalo de nuevo.`
+const unsure = (name: string) => `No sabemos si se guardó tu decisión sobre ${name}.`
+const cardReturns = (name: string) => `${unsure(name)} Su tarjeta volverá a aparecer.`
 
 const reviewed = (page: Page) =>
   page.waitForResponse(
@@ -165,7 +165,7 @@ test('desde el detalle: si no se guarda, lo dice y los botones siguen', async ({
   await page.route(REVIEW_REQUEST, (route) => route.abort())
 
   await button(page, 'Aceptar').click()
-  await expect(notice(page, unsure(elena!.name))).toBeVisible()
+  await expect(notice(page, `${unsure(elena!.name)} Inténtalo de nuevo.`)).toBeVisible()
   await expect(button(page, 'Aceptar')).toBeEnabled()
   await expect(button(page, 'Rechazar')).toBeEnabled()
   await expect(button(page, 'Aceptar')).toBeFocused()
@@ -231,7 +231,7 @@ test('si se pierde la respuesta, la persona vuelve detrás y vale la primera dec
   )
 
   await button(page, 'Aceptar').click()
-  await expect(notice(page, unsure(elena!.name))).toBeVisible()
+  await expect(notice(page, cardReturns(elena!.name))).toBeVisible()
   expect(saved).toBe(200)
   await expect(onCard(page)).toHaveText(bruno!.name)
   await expect(card(page)).not.toHaveAttribute('data-pull')
@@ -264,7 +264,7 @@ test('sin conexión, la tarjeta vuelve y el segundo intento la guarda', async ({
   await page.route(REVIEW_REQUEST, (route) => route.abort(), { times: 1 })
 
   await button(page, 'Aceptar').click()
-  await expect(notice(page, unsure(elena!.name))).toBeVisible()
+  await expect(notice(page, cardReturns(elena!.name))).toBeVisible()
   await expect(onCard(page)).toHaveText(elena!.name)
   await expect(card(page)).not.toHaveAttribute('data-pull')
   await expect(card(page)).toBeInViewport()

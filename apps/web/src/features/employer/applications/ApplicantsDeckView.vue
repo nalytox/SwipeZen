@@ -23,30 +23,32 @@ const { remaining, jobTitle, hasLoaded, hasMore, notFound, error, retry, markDec
 const root = useTemplateRef<HTMLElement>('root')
 
 const CLICK_PAUSE_MS = 500
-let lastDecisionAt = -Infinity
+let cardChangedAt = -Infinity
 
-// A double click or tap must not also decide on the next person, whom nobody has seen yet.
-function ignoreQuickClick(event: MouseEvent) {
-  if (performance.now() - lastDecisionAt >= CLICK_PAUSE_MS) return
-  event.stopPropagation()
-  // Without the router's handler, the link of the card would reload the page.
-  event.preventDefault()
+// A double click or tap must not also decide on the card that comes next, which nobody has seen yet.
+function ignoreQuickDecision(event: MouseEvent) {
+  const isDecision = event.target instanceof Element && event.target.closest('[data-decision]')
+  if (isDecision && performance.now() - cardChangedAt < CLICK_PAUSE_MS) event.stopPropagation()
 }
 
 // The card leaves at once and the decision is saved behind it, even if the person leaves the screen.
 async function decide({ id, candidate }: ApplicationForEmployer, decision: ReviewDecision) {
-  lastDecisionAt = performance.now()
+  cardChangedAt = performance.now()
   markDecided(id)
   try {
     await reviewApplication(id, decision)
   } catch (cause) {
     const name = formatName(candidate)
-    let { isSettled, notice } = reviewFailure(cause, name)
-    if (!isSettled) restore(id)
-    else if (cause instanceof ApiRequestError && cause.code === 'ALREADY_REVIEWED') {
-      notice = (await describeStandingAnswer(id, name)) ?? notice
+    const { isSettled, notice } = reviewFailure(cause, name)
+    if (!isSettled) {
+      restore(id)
+      cardChangedAt = performance.now()
+      // Not "try again": the card in view is probably someone else's.
+      toast.show(`${notice} Su tarjeta volverá a aparecer.`, 'error')
+      return
     }
-    toast.show(notice, isSettled ? 'info' : 'error')
+    const isReviewed = cause instanceof ApiRequestError && cause.code === 'ALREADY_REVIEWED'
+    toast.show((isReviewed && (await describeStandingAnswer(id, name))) || notice, 'info')
   }
 }
 
@@ -73,7 +75,7 @@ async function retryLoad() {
   <div
     ref="root"
     class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col"
-    @click.capture="ignoreQuickClick"
+    @click.capture="ignoreQuickDecision"
   >
     <PageHeader compact title="Postulantes" />
     <!-- Keyed by job, so the card that was leaving does not stay on the next one. -->

@@ -1,7 +1,8 @@
 import { ApiRequestError } from '../../../api/client'
 
 export interface ReviewFailure {
-  // The application no longer waits for an answer, so there is nothing to try again.
+  // The application no longer waits for an answer, so there is nothing to try again. When it still
+  // does, each screen says how to do it.
   isSettled: boolean
   notice: string
 }
@@ -15,9 +16,6 @@ export function reviewFailure(error: unknown, name: string): ReviewFailure {
     case 'NOT_FOUND':
       return { isSettled: true, notice: `La postulación de ${name} ya no está disponible.` }
     default:
-      return {
-        isSettled: false,
-        notice: `No sabemos si se guardó tu decisión sobre ${name}. Inténtalo de nuevo.`,
-      }
+      return { isSettled: false, notice: `No sabemos si se guardó tu decisión sobre ${name}.` }
   }
 }

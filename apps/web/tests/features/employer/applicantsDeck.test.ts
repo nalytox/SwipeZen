@@ -22,7 +22,7 @@ const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el s
 const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
 const ALREADY_REVIEWED = new ApiRequestError(409, 'ALREADY_REVIEWED', 'Ya fue evaluada.')
 const notSaved = (number: number) =>
-  `No sabemos si se guardó tu decisión sobre Persona ${number} Solbrisa. Inténtalo de nuevo.`
+  `No sabemos si se guardó tu decisión sobre Persona ${number} Solbrisa. Su tarjeta volverá a aparecer.`
 
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ kind, message }) => [kind, message])
@@ -396,16 +396,33 @@ describe('clics seguidos en el mazo', () => {
     expect(reviewApplication).toHaveBeenLastCalledWith(applicant(2).id, 'REJECT')
   })
 
-  it('tampoco abre el detalle ni recarga la página', async () => {
-    const { router, card, click } = await open()
+  it('solo esperan Aceptar y Rechazar: lo demás responde de inmediato', async () => {
+    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+    const { router, main, click } = await open()
     await click('Aceptar')
 
-    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-    card().get('a').element.dispatchEvent(event)
-    await flushPromises()
+    await main.get('section a').trigger('click')
 
-    expect(event.defaultPrevented).toBe(true)
-    expect(router.currentRoute.value.path).toBe(pathOf(JOB.id))
+    // The other screen loads its own file.
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/empresa'))
+  })
+
+  it('un clic que venía en camino no decide sobre la tarjeta que acaba de volver', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+    const { name, click, clickNow } = await open()
+    await click('Aceptar')
+
+    now += 5000
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(name()).toBe('Persona 1 Solbrisa')
+    await clickNow('Rechazar')
+    expect(reviewApplication).toHaveBeenCalledOnce()
+
+    await click('Rechazar')
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(1).id, 'REJECT')
   })
 
   it('las flechas no esperan', async () => {
