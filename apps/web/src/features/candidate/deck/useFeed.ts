@@ -41,7 +41,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     const shown = remaining.value[0]
     const returning = offers.value.find((offer) => offer.id === id)
     decided.value.delete(id)
-    if (!shown || !returning || shown === returning) return
+    if (!shown || !returning) return
     const others = offers.value.filter((offer) => offer !== returning)
     others.splice(others.indexOf(shown) + 1, 0, returning)
     offers.value = others

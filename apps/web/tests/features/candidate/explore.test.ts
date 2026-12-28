@@ -436,6 +436,28 @@ describe('filtros puestos', () => {
     ])
   })
 
+  it.each([
+    ['trae', [1, 2]],
+    ['ya no trae', [2]],
+  ])(
+    'si la lista nueva %s la oferta que falló, no cambia la que está a la vista',
+    async (_case, ids) => {
+      const answer = deferred<void>()
+      vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+
+      const { click, router, topCard } = await mountExplore()
+      await click('Me interesa')
+      vi.mocked(getFeed).mockResolvedValue(page(cards(...ids)))
+      await router.replace('/candidato?area=Salud')
+      await flushPromises()
+      answer.reject(OFFLINE)
+      await flushPromises()
+
+      expect(topCard().text()).toContain('Cargo 2')
+      expect(messages()).toHaveLength(1)
+    },
+  )
+
   it('una página que trae solo lo ya decidido pasa a la siguiente', async () => {
     vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
     vi.mocked(getFeed)
