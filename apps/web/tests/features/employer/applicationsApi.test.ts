@@ -63,6 +63,11 @@ describe('API de postulantes de la empresa', () => {
   it.each([
     ['la lista', () => api.getApplicants(JOB_ID), { items: [{ id: 'x' }], nextCursor: null }],
     ['el detalle', () => api.getApplication(APPLICATION.id), { ...APPLICATION, status: 'OTRO' }],
+    [
+      'una que trae el teléfono',
+      () => api.getApplication(APPLICATION.id),
+      { ...APPLICATION, candidate: { ...APPLICATION.candidate, phone: '+56 9 0000 0000' } },
+    ],
   ])('si %s no cumple el esquema es un error', async (_name, call, answer) => {
     fetchMock.mockResolvedValue(Response.json(answer))
 

@@ -47,7 +47,7 @@ async function openResume(current: ApplicationForEmployer, event: MouseEvent) {
   await openFile(current)
   await nextTick()
   // It lost the focus while it was disabled.
-  if (document.activeElement === document.body) button.focus()
+  if (document.activeElement === document.body) button.focus({ preventScroll: true })
 }
 
 // Plain dates have no time zone: without UTC, the first day of a month shows as the previous one.
@@ -150,7 +150,10 @@ function formatPeriod(start: string, end: string | null) {
 
           <section>
             <h2 class="text-lg font-semibold">Su perfil</h2>
-            <p v-if="application.candidate.bio" class="max-w-prose leading-[1.55]">
+            <p
+              v-if="application.candidate.bio"
+              class="max-w-prose leading-[1.55] whitespace-pre-line"
+            >
               {{ application.candidate.bio }}
             </p>
             <p v-if="application.candidate.skills.length > 0">
@@ -158,6 +161,16 @@ function formatPeriod(start: string, end: string | null) {
             </p>
             <p v-if="application.candidate.areaOfInterest" class="text-ink-muted">
               Área de interés: {{ application.candidate.areaOfInterest }}
+            </p>
+            <p
+              v-if="
+                !application.candidate.bio &&
+                !application.candidate.skills.length &&
+                !application.candidate.areaOfInterest
+              "
+              class="text-ink-muted"
+            >
+              No agregó una presentación.
             </p>
           </section>
 
@@ -170,7 +183,10 @@ function formatPeriod(start: string, end: string | null) {
                   {{ experience.company }},
                   {{ formatPeriod(experience.startDate, experience.endDate) }}
                 </p>
-                <p v-if="experience.description" class="mt-1 max-w-prose leading-[1.55]">
+                <p
+                  v-if="experience.description"
+                  class="mt-1 max-w-prose leading-[1.55] whitespace-pre-line"
+                >
                   {{ experience.description }}
                 </p>
               </li>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ApplicationForEmployerSchema, type Paginated } from '@swipzen/shared/common'
+import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import type { ApplicationStatus } from '../../../src/generated/prisma/client'
@@ -19,11 +19,6 @@ import { createQuestion } from '../candidate/helpers'
 const app = testApp()
 const ALL_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'MATCH'] as const
 const PHONE = '+56 9 8765 4321'
-
-// Estricto también por fuera y en la oferta: un campo de más hace fallar el parse.
-const StrictSchema = ApplicationForEmployerSchema.extend({
-  jobOffer: ApplicationForEmployerSchema.shape.jobOffer.strict(),
-}).strict()
 
 function listApplicants(headers: AuthHeaders, jobId: string, query: object = {}) {
   return request(app).get(`/api/v1/employer/jobs/${jobId}/applications`).query(query).set(headers)
@@ -114,7 +109,7 @@ async function fullApplication() {
     where: { id: application.id },
     data: { coverLetter: 'Me interesa el equipo.' },
   })
-  const view = {
+  const view: ApplicationForEmployer = {
     id: application.id,
     status: 'PENDING',
     submittedAt: application.submittedAt.toISOString(),
@@ -175,8 +170,7 @@ describe('GET /employer/jobs/:id/applications', () => {
     const { headers, job, email, view } = await fullApplication()
     const res = await listApplicants(headers, job.id)
     expect(res.status).toBe(200)
-    expect(StrictSchema.array().parse(res.body.items)).toEqual([view])
-    expect(res.body.nextCursor).toBeNull()
+    expect(res.body).toEqual({ items: [view], nextCursor: null })
     expect(res.text).not.toContain(email)
     expect(res.text).not.toContain(PHONE)
   })
@@ -300,7 +294,7 @@ describe('GET /employer/applications/:id', () => {
     const { headers, application, email, view } = await fullApplication()
     const res = await getApplication(headers, application.id)
     expect(res.status).toBe(200)
-    expect(StrictSchema.parse(res.body)).toEqual(view)
+    expect(res.body).toEqual(view)
     expect(res.text).not.toContain(email)
     expect(res.text).not.toContain(PHONE)
   })

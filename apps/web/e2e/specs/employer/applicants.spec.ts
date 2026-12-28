@@ -7,7 +7,7 @@ import { button, expectCleanLayout, requiredJob, test } from '../../pages/employ
 import { offerCard, PANEL } from '../../pages/employer/jobsPanel'
 import { expectNothingCut } from '../../pages/employer/layout'
 import { loginAs, SEED_EMPLOYER } from '../../support/auth'
-import { mouseDrag } from '../../support/drag'
+import { mouseDrag, touchDrag } from '../../support/drag'
 import { setTextSize } from '../../support/textSize'
 
 const API_URL = 'http://localhost:3000/api/v1'
@@ -48,7 +48,11 @@ async function expectNoDecision(page: Page) {
 
 test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha y arrastre', async ({
   page,
+  isMobile,
 }) => {
+  const drag = (deltaX: number) =>
+    isMobile ? touchDrag(card(page), deltaX) : mouseDrag(page, card(page), deltaX)
+
   await loginAs(page, SEED_EMPLOYER)
   await reviewSeedOffer(page)
 
@@ -71,9 +75,9 @@ test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha
   // Nothing was saved, so both are there again.
   await reviewSeedOffer(page)
   await expect(onCard(page)).toHaveText(FIRST)
-  await mouseDrag(page, card(page), 250)
+  await drag(160)
   await expect(onCard(page)).toHaveText(SECOND)
-  await mouseDrag(page, card(page), -250)
+  await drag(-160)
   await expect(noMore(page)).toBeVisible()
 })
 
@@ -123,6 +127,7 @@ test('quien postula aparece en el mazo y en el detalle, con su carta y su CV, si
   await expect(page.getByRole('main')).toContainText(`Postuló a ${title} el `)
   await expect(section(page, 'Su carta')).toContainText(letter)
   await expect(page.getByRole('heading', { name: 'Lo que respondió' })).toHaveCount(0)
+  await expect(section(page, 'Su perfil')).toContainText('No agregó una presentación.')
   await expect(section(page, 'Experiencia')).toContainText('No agregó experiencia.')
   await expect(section(page, 'Formación')).toContainText('No agregó formación.')
   await expectNoContact()

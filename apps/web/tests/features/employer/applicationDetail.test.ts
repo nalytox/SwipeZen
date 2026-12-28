@@ -87,6 +87,7 @@ describe('detalle de postulación', () => {
     ]) {
       expect(text).toContain(expected)
     }
+    expect(text).not.toContain('No agregó una presentación.')
     expect(main.findAll('dd').map((dd) => dd.text())).toEqual(['Sí', 'Sí', 'Sí'])
     expect(main.get('a').attributes('href')).toBe(`/empresa/ofertas/${jobOffer.id}/postulantes`)
   })
@@ -95,6 +96,23 @@ describe('detalle de postulación', () => {
     const { headings } = await open({ ...MAIRA, answers: [] })
 
     expect(headings()).toEqual(['Su carta', 'Su perfil', 'Experiencia', 'Formación'])
+  })
+
+  it('sin presentación, habilidades ni área, "Su perfil" lo dice', async () => {
+    const candidate = { ...MAIRA.candidate, bio: null, skills: [], areaOfInterest: null }
+    const { main } = await open({ ...MAIRA, candidate })
+
+    expect(main.text()).toContain('No agregó una presentación.')
+  })
+
+  it('respeta los saltos de línea de lo que escribió la persona', async () => {
+    const { main } = await open()
+
+    const { candidate, coverLetter } = MAIRA
+    for (const written of [coverLetter, candidate.bio, candidate.experiences[0]!.description]) {
+      const paragraph = main.findAll('p').find((p) => p.text() === written)!
+      expect(paragraph.classes()).toContain('whitespace-pre-line')
+    }
   })
 
   it('mide la palabra más larga del nombre para no cortarla', async () => {
@@ -176,22 +194,17 @@ describe('detalle de postulación', () => {
 
     expect(main.get('h1').text()).toBe('Teo Marlunar')
   })
-
-  it('no muestra correos ni teléfonos', async () => {
-    const { wrapper } = await open()
-
-    expect(wrapper.find('a[href^="mailto:"], a[href^="tel:"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toMatch(/@|\+\d[\d ]{6,}/)
-  })
 })
 
 describe('CV del postulante', () => {
   const downloads: [string, string][] = []
+  let tab: { closed: boolean; opener: Window | null }
   let openTab: ReturnType<typeof vi.fn<typeof window.open>>
 
   beforeEach(() => {
     downloads.length = 0
-    openTab = vi.fn<typeof window.open>(() => window)
+    tab = { closed: false, opener: window }
+    openTab = vi.fn<typeof window.open>(() => tab as Window)
     vi.spyOn(window, 'open').mockImplementation(openTab)
     URL.createObjectURL = vi.fn(() => 'blob:cv')
     URL.revokeObjectURL = vi.fn()
@@ -204,9 +217,8 @@ describe('CV del postulante', () => {
     vi.mocked(fetchFile).mockResolvedValue(new Blob(['<p>hola</p>'], { type: 'text/html' }))
   })
 
-  it('se abre en otra pestaña, siempre como PDF, y la URL se libera al minuto', async () => {
+  it('se abre en otra pestaña, siempre como PDF y sin acceso a la nuestra', async () => {
     const { click } = await open()
-    vi.useFakeTimers()
 
     await click('Ver su CV')
 
@@ -214,28 +226,42 @@ describe('CV del postulante', () => {
     const blob = vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob
     expect(blob.type).toBe('application/pdf')
     expect(openTab).toHaveBeenCalledExactlyOnceWith('blob:cv', '_blank')
+    expect(tab.opener).toBeNull()
     expect(downloads).toEqual([])
+  })
 
-    vi.advanceTimersByTime(59_000)
+  it('la URL sirve mientras la pestaña siga abierta, y se libera al cerrarla', async () => {
+    const { click } = await open()
+    vi.useFakeTimers()
+    await click('Ver su CV')
+
+    vi.advanceTimersByTime(10 * 60_000)
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1_000)
+
+    tab.closed = true
+    vi.advanceTimersByTime(5_000)
     expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:cv')
   })
 
   it('si el navegador bloquea la pestaña, se descarga con el nombre de la persona', async () => {
     openTab.mockReturnValue(null)
     const { click } = await open()
+    vi.useFakeTimers()
 
     await click('Ver su CV')
 
     expect(downloads).toEqual([['blob:cv', 'CV de Maira Solbrisa.pdf']])
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(60_000)
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:cv')
   })
 
-  it('mientras llega el botón carga y no lo pide dos veces; después recupera el foco', async () => {
+  it('mientras llega el botón carga y no lo pide dos veces; después recupera el foco, sin mover la página', async () => {
     const file = deferred<Blob>()
     vi.mocked(fetchFile).mockReturnValue(file.promise)
     const { button, click } = await open()
     const view = button('Ver su CV')!
+    const focus = vi.spyOn(view.element, 'focus')
 
     await click('Ver su CV')
     expect(view.attributes('aria-busy')).toBe('true')
@@ -248,6 +274,7 @@ describe('CV del postulante', () => {
     await flushPromises()
     expect(view.attributes('aria-busy')).toBeUndefined()
     expect(document.activeElement).toBe(view.element)
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
   })
 
   it('si falla, un aviso dice por qué y se puede volver a pedir', async () => {

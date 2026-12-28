@@ -233,11 +233,4 @@ describe('mazo de postulantes', () => {
 
     expect(signal.aborted).toBe(true)
   })
-
-  it('no muestra correos ni teléfonos', async () => {
-    const { wrapper } = await open()
-
-    expect(wrapper.find('a[href^="mailto:"], a[href^="tel:"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toMatch(/@|\+\d[\d ]{6,}/)
-  })
 })

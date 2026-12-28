@@ -24,11 +24,14 @@ export function useResume(applicationId: () => string) {
       if (request.signal.aborted) return
       // Forced to PDF: a blob URL runs with our origin, so it must never render as a page.
       const url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }))
-      if (!window.open(url, '_blank')) {
+      const tab = window.open(url, '_blank')
+      if (tab) {
+        // A link inside the PDF opens in that tab, and its page could send ours to another address.
+        tab.opener = null
+        freeWhenClosed(url, tab)
+      } else {
         download(url, `CV de ${candidate.firstName} ${candidate.lastName}.pdf`)
       }
-      // The new tab or the download reads it later: freeing it right away would leave it empty.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (cause) {
       if (!request.signal.aborted) {
         toast.show(`No pudimos abrir su CV. ${apiErrorMessage(cause)}`, 'error')
@@ -44,9 +47,20 @@ export function useResume(applicationId: () => string) {
   return { isOpening: readonly(isOpening), open }
 }
 
+// The viewer reads the URL again to save the file or to reload the tab.
+function freeWhenClosed(url: string, tab: Window) {
+  const timer = setInterval(() => {
+    if (!tab.closed) return
+    clearInterval(timer)
+    URL.revokeObjectURL(url)
+  }, 1000)
+}
+
 function download(url: string, name: string) {
   const link = document.createElement('a')
   link.href = url
   link.download = name
   link.click()
+  // The browser reads it later: freeing it right away would leave the file empty.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
