@@ -90,6 +90,7 @@ async function removeOwnData(client: Client) {
   const emails = [`${EMAIL_PREFIX}%@example.com`]
   const ownUsers = 'SELECT id FROM users WHERE email LIKE $1'
   const ownCandidates = `SELECT id FROM candidate_profiles WHERE user_id IN (${ownUsers})`
+  await client.query(`DELETE FROM matches WHERE candidate_id IN (${ownCandidates})`, emails)
   await client.query(`DELETE FROM applications WHERE candidate_id IN (${ownCandidates})`, emails)
   await client.query('DELETE FROM job_offers WHERE company_name = $1', [COMPANY.name])
   await client.query(`DELETE FROM resumes WHERE candidate_id IN (${ownCandidates})`, emails)
