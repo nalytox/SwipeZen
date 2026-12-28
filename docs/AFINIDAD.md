@@ -24,6 +24,13 @@ Los niveles van uno dentro del otro: lo que entra en el 3 también está en el 2
 
 Del lado del candidato, a un desarrollador web no le aparecen avisos de bodega ni de caja en ningún nivel. El sueldo, la distancia y los demás filtros siguen aparte y se aplican igual.
 
+Cuatro reglas para los casos dudosos (D-031):
+
+- Un curso cuenta como conocimiento, pero no como experiencia laboral.
+- Si piden 3 años y la persona tiene 2, queda en el nivel 2.
+- Si a alguien le falta un solo requisito por completo, sigue en el nivel 2. Con dos o más, baja al 1.
+- Quien cumple todo lo deseable sube al nivel 3, siempre que tenga los años que piden.
+
 ## Un modelo para cada uno
 
 Los niveles son los mismos, pero el problema no. La empresa mira a unas decenas de postulantes y necesita precisión. El candidato tiene al frente todas las ofertas, y ahí importa responder rápido.
@@ -37,7 +44,7 @@ Los niveles son los mismos, pero el problema no. La empresa mira a unas decenas 
 | Cuándo calcula | Una vez, al postular | Los números, al guardar la oferta o el perfil; el nivel, al buscar |
 | Su peor error | Decir que cumple todo cuando le falta algo | Esconder un trabajo que sí era para esa persona |
 
-En el de la empresa, el nivel sale de una regla. Quien cumple todos los requisitos queda en el 3. Si lo que no cumple lo tiene parecido, como Vue en vez de React, queda en el 2. Si le faltan cosas pero trabaja en el mismo rubro, en el 1. Con eso también puede explicarse: "Cumple JavaScript. React no, pero sabe Vue."
+En el de la empresa, el nivel sale de una regla. Quien cumple todos los requisitos queda en el 3. Si lo que no cumple lo tiene parecido, como Vue en vez de React, o le falta un solo requisito por completo, queda en el 2. Sube al 3 si cumple todo lo deseable y tiene los años que piden. Si le faltan dos o más pero trabaja en el mismo rubro, en el 1. Con eso también puede explicarse: "Cumple JavaScript. React no, pero sabe Vue."
 
 ## Cómo se hacen
 
@@ -45,7 +52,7 @@ La IA escribe casi todo el código. Lo que hace bueno al modelo lo ponen ustedes
 
 | Paso | Ustedes | La IA |
 |---|---|---|
-| 1. Guía de niveles (juntos) | Resuelven unos 30 casos dudosos. ¿Un curso de React cuenta como saber React? | Propone los casos y redacta la guía con lo que decidieron |
+| 1. Guía de niveles (juntos) | Resuelven unos 30 casos dudosos más. Si piden 5 años, ¿sirve alguien con 1? | Propone los casos y redacta la guía con lo que decidieron |
 | 2. Examen (juntos) | Etiquetan a mano unas 200 parejas de oferta y persona, cada uno por su lado, y conversan donde no coincidan | Inventa las ofertas y los perfiles, y arma la planilla. No propone respuestas |
 | 3. Punto de partida | Corren el modelo tal como viene y anotan cuánto acierta en el examen | Escribe el cuaderno y explica cada parte |
 | 4. Ejemplos para entrenar (juntos) | Revisan 100 al azar. Si coinciden con la IA tanto como entre ustedes, sirven | Etiqueta unas 3.000 parejas siguiendo la guía |
@@ -89,5 +96,6 @@ No conviene sacar avisos de otros portales: sus condiciones suelen prohibirlo.
 
 1. Cómo parte cada lado. Propuesta: el candidato en nivel 1, para que no vea avisos de otro rubro, y la empresa apagado, para que nadie quede fuera sin que ella lo haya elegido.
 2. De dónde salen los requisitos de un aviso. Propuesta: la app muestra lo que encontró ("JavaScript, React") y la empresa confirma qué no puede faltar.
-3. Cuántos requisitos puede no tener alguien y seguir en el nivel 2. Es parte del paso 1.
+3. Dos casos de las reglas de D-031. Tal como están, alguien a quien le falta un requisito por completo llega igual al nivel 3 si cumple todo lo deseable y tiene los años. Propuesta: que no llegue, porque el 3 es para quien cumple todo lo que se pide. Y falta decir hasta cuántos años de diferencia valen: 2 de 3 entra, pero no se sabe si 1 de 5 también.
 4. Si alguno lo va a presentar en un ramo o en la tesis. Ahí hay que preguntar antes cuánta ayuda de IA se permite y qué métricas piden.
+5. Dónde marca la empresa lo deseable. La oferta ya pide los años por tramos, pero no separa lo deseable de lo que no puede faltar.
