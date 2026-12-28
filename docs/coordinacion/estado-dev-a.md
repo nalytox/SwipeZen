@@ -22,7 +22,7 @@ Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 está en curso contra C-04, co
 | A3.1 | Fusionada | feat/a3.1-asistente | #24 |
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
-| A4.1 | En curso, a la espera de B4.3 para cerrarse | feat/a4.1-hay-match | |
+| A4.1 | En curso: PR en borrador, a la espera de B4.3 | feat/a4.1-hay-match | #30 |
 | A4.2 | Bloqueada por B4.3 | | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
