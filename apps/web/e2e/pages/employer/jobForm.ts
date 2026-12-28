@@ -128,8 +128,8 @@ export async function expectCleanLayout(page: Page) {
 }
 
 interface Company {
-  // Leaves the page in the session of a new company, with its profile complete.
-  signUp: () => Promise<void>
+  // Leaves the page in the session of a new company, with its profile complete. Gives its email.
+  signUp: () => Promise<string>
   // The offers created from the page.
   created: Promise<{ id: string }>[]
 }
@@ -148,9 +148,10 @@ export const test = offersTest.extend<{ company: Company }>({
       created,
       signUp: async () => {
         // Shares its cookies with the page, so the next page.goto() is already signed in.
+        const email = `e2e-${randomUUID()}@example.com`
         const registered = await page.request.post(`${API_URL}/auth/register`, {
           data: {
-            email: `e2e-${randomUUID()}@example.com`,
+            email,
             password: SEED_PASSWORD,
             role: 'EMPLOYER',
           },
@@ -160,6 +161,7 @@ export const test = offersTest.extend<{ company: Company }>({
         headers = { Authorization: `Bearer ${accessToken}` }
         const saved = await page.request.put(`${API_URL}/employers/me`, { headers, data: PROFILE })
         expect(saved.ok()).toBe(true)
+        return email
       },
     })
 
