@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { ApplicationForEmployer, ReviewDecision } from '@swipzen/shared/common'
 import { nextTick, useTemplateRef } from 'vue'
-import { reviewApplication } from '../../../api/employer/applications'
+import { getApplication, reviewApplication } from '../../../api/employer/applications'
+import { ApiRequestError } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -9,6 +10,7 @@ import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
+import { formatName } from '../format'
 import ApplicantCard from './ApplicantCard.vue'
 import { reviewFailure } from './reviewFailure'
 import { useApplicants } from './useApplicants'
@@ -20,18 +22,42 @@ const { remaining, jobTitle, hasLoaded, hasMore, notFound, error, retry, markDec
   useApplicants(() => props.id)
 const root = useTemplateRef<HTMLElement>('root')
 
+const CLICK_PAUSE_MS = 500
+let lastDecisionAt = -Infinity
+
+// A double click or tap must not also decide on the next person, whom nobody has seen yet.
+function ignoreQuickClick(event: MouseEvent) {
+  if (performance.now() - lastDecisionAt >= CLICK_PAUSE_MS) return
+  event.stopPropagation()
+  // Without the router's handler, the link of the card would reload the page.
+  event.preventDefault()
+}
+
 // The card leaves at once and the decision is saved behind it, even if the person leaves the screen.
 async function decide({ id, candidate }: ApplicationForEmployer, decision: ReviewDecision) {
+  lastDecisionAt = performance.now()
   markDecided(id)
   try {
     await reviewApplication(id, decision)
   } catch (cause) {
-    const { isSettled, notice } = reviewFailure(
-      cause,
-      `${candidate.firstName} ${candidate.lastName}`,
-    )
+    const name = formatName(candidate)
+    let { isSettled, notice } = reviewFailure(cause, name)
     if (!isSettled) restore(id)
-    toast.show(notice, 'error')
+    else if (cause instanceof ApiRequestError && cause.code === 'ALREADY_REVIEWED') {
+      notice = (await describeStandingAnswer(id, name)) ?? notice
+    }
+    toast.show(notice, isSettled ? 'info' : 'error')
+  }
+}
+
+// The card is gone, so the notice is the only place to say which answer counts.
+async function describeStandingAnswer(id: string, name: string): Promise<string | undefined> {
+  try {
+    const { status } = await getApplication(id)
+    if (status === 'ACCEPTED' || status === 'MATCH') return `Ya habías aceptado a ${name}.`
+    if (status === 'REJECTED') return `Ya habías rechazado a ${name}.`
+  } catch {
+    // The general notice stays.
   }
 }
 
@@ -44,7 +70,11 @@ async function retryLoad() {
 </script>
 
 <template>
-  <div ref="root" class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col">
+  <div
+    ref="root"
+    class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col"
+    @click.capture="ignoreQuickClick"
+  >
     <PageHeader compact title="Postulantes" />
     <!-- Keyed by job, so the card that was leaving does not stay on the next one. -->
     <SwipeDeck

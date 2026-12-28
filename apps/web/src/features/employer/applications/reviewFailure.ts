@@ -17,7 +17,7 @@ export function reviewFailure(error: unknown, name: string): ReviewFailure {
     default:
       return {
         isSettled: false,
-        notice: `No se guardó tu decisión sobre ${name}. Inténtalo de nuevo.`,
+        notice: `No sabemos si se guardó tu decisión sobre ${name}. Inténtalo de nuevo.`,
       }
   }
 }

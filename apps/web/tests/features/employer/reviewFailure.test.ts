@@ -19,7 +19,7 @@ describe('decisión que no se guardó', () => {
     (error) => {
       expect(reviewFailure(error, 'Teo Marlunar')).toEqual({
         isSettled: false,
-        notice: 'No se guardó tu decisión sobre Teo Marlunar. Inténtalo de nuevo.',
+        notice: 'No sabemos si se guardó tu decisión sobre Teo Marlunar. Inténtalo de nuevo.',
       })
     },
   )

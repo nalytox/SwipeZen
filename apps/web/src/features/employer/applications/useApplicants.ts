@@ -43,6 +43,17 @@ export function useApplicants(jobId: () => string) {
     }
   }
 
+  // Behind the card in view: on top of it, a tap already on its way would decide on someone else.
+  function restore(id: string) {
+    const shown = remaining.value[0]
+    const returning = applications.value.find((application) => application.id === id)
+    decided.value.delete(id)
+    if (!shown || !returning) return
+    const others = applications.value.filter((application) => application !== returning)
+    others.splice(others.indexOf(shown) + 1, 0, returning)
+    applications.value = others
+  }
+
   function restart() {
     controller.abort()
     controller = new AbortController()
@@ -70,6 +81,6 @@ export function useApplicants(jobId: () => string) {
     error: readonly(error),
     retry: load,
     markDecided: (id: string) => decided.value.add(id),
-    restore: (id: string) => decided.value.delete(id),
+    restore,
   }
 }
