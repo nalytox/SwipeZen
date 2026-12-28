@@ -6,7 +6,7 @@ Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archiv
 
 ## Etapa actual
 
-Etapa 4. En revisión están el panel con datos reales (B2.3, lo último de la etapa 2) y los postulantes (B4.1), que va encima. Siguen decidir (B4.2) y los Matches (B4.3 y B4.4). B4.3 es la más urgente: con el #30 en `main`, el candidato ya ve "Confirmar Match" y la API todavía no lo recibe.
+Etapa 4. En revisión hay cuatro PR. Tres van uno encima del otro: el panel con datos reales (B2.3, lo último de la etapa 2), los postulantes (B4.1) y decidir (B4.2). La API de Matches (B4.3) sale directo de `main` y es la más urgente: con el #30 fusionado, el candidato ya ve "Confirmar Match". Sigue B4.4, los Matches de la empresa.
 
 ## Tarjetas
 
@@ -18,9 +18,9 @@ Etapa 4. En revisión están el panel con datos reales (B2.3, lo último de la e
 | B2.2 | Fusionada | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
 | B2.3 | En revisión (PR abierto) | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
 | B4.1 | En revisión (PR abierto), encima de B2.3 | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
-| B4.2 | Lista cuando se fusione B4.1 | | |
-| B4.3 | Bloqueada por B4.2 | | |
-| B4.4 | Bloqueada por B4.3 | | |
+| B4.2 | En revisión (PR abierto), encima de B4.1 | feat/b4.2-decidir | [#34](https://github.com/nalytox/SwipeZen/pull/34) |
+| B4.3 | En revisión (PR abierto), directo desde `main` | feat/b4.3-matches | [#33](https://github.com/nalytox/SwipeZen/pull/33) |
+| B4.4 | Lista cuando se fusionen B4.1 y B4.3 | | |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
 
@@ -43,7 +43,8 @@ Ninguno.
 
 ## Solicitudes al carril A
 
-Ninguna.
+- **Contrato de la lista de Matches, antes de A4.2 y B4.4.** Las láminas `candidato/09` y `empresa/05` muestran el contacto en la lista, y por C-03 y C-04 `GET /matches` no lo trae. Propuesta: que lo traiga, con un `chore(shared)`.
+- Cuando `match.spec.ts` use los endpoints de verdad, `removeOwnData`, en `e2e/pages/candidate/offers.ts`, tiene que borrar los `matches` antes que las postulaciones.
 
 ## Respuesta a los pedidos de A para E1.1
 
@@ -57,7 +58,7 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Respuesta a los pedidos recientes de A
 
-- En B4.3, `GET /matches/:id` va a responder 404 con un id mal formado.
+- `GET /matches/:id` ya responde 404 con un id mal formado (B4.3).
 - En B3.1, cambiar las preguntas va a bloquear la oferta con `FOR UPDATE`, como `deleteJob`.
 - Los detalles del kit y mover `employer/fields.ts` a `common` van en otro `chore(shared)`, que espera el OK de Arnaldo. A la lista de A se suman estos: en `AppModal`, que el botón que descarta diga "Volver" (en "Cerrar oferta", hoy hay dos que dicen "Cerrar"); llevar `comunas.ts` y `MODALITY_LABELS` a una zona común, porque las usan los dos carriles; y decidir un solo control para elegir comuna (hoy el candidato usa una lista y la empresa escribe con sugerencias). También va `wordWidth`: fuera de la tarjeta del mazo se queda corto en un 2 %, y con la letra al 200 % algunos títulos ("Coordinador") botan la última letra. La usan pantallas de los dos carriles.
 
@@ -68,7 +69,8 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 - Propuesta de `chore(shared)`, de lo que apareció en B2.1: un nombre de archivo con un carácter nulo da 500 en cualquier subida; un email inválido responde "Inválido dirección de correo electrónico" (texto de Zod); las subidas no tienen límite por cuenta; y las imágenes públicas conservan sus metadatos (una foto de celular puede traer la ubicación) y no tienen tope de píxeles.
 - Propuesta de `chore(shared)`: al rechazar un archivo, `useUpload` dice lo mismo para el CV y para el logo, y el aviso por tamaño llega recién cuando terminó de subir. Con los límites de cada tipo en `common`, la web puede avisar antes y con el texto que corresponde.
 - Propuesta de `chore(shared)`: índice único en `token_hash` de `password_reset_tokens` y borrar las filas vencidas de las dos tablas de tokens. Con pocos usuarios no se nota. El refresh ya busca por clave primaria (D-024).
-- Propuesta de `chore(shared)`, de lo que apareció en B4.1: llevar a `lib/` el cursor por fecha e id, que hoy está en `feed.service.ts` y en los postulantes, antes de que B4.3 sea la tercera copia; llevar `fetchFile` a una zona común, porque la empresa ya la usa; y un mínimo de 16 px para el título de `CardFace`, que con un apellido largo y la letra al 200 % queda en 12.
+- Propuesta de `chore(shared)`, de lo que apareció en B4.1: llevar a `lib/` el cursor por fecha e id, que hoy está en `feed.service.ts` y en los postulantes, que son casi iguales; llevar `fetchFile` a una zona común, porque la empresa ya la usa; y un mínimo de 16 px para el título de `CardFace`, que con un apellido largo y la letra al 200 % queda en 12.
+- Propuesta de `chore(shared)`, de lo que apareció en B4.2: en `SwipeDeck`, que un doble clic o un doble toque no decida también sobre la tarjeta siguiente. Hoy lo evita solo la pantalla de postulantes, y en Explorar descarta dos ofertas. En Explorar, además, una oferta que no se pudo guardar vuelve encima de la que se está mirando.
 - Tras un rechazo o un retiro, la empresa sigue viendo el perfil y la carta: D-008 solo corta el CV y la foto.
 - Pendiente de E1.1: un login con la contraseña antigua que se cruza con restablecerla deja una sesión abierta, y D-023 promete cerrarlas todas. Hay que crear la sesión solo si la contraseña no cambió entre medio.
 - Cada worktree puede tener su base de test con `DATABASE_URL_TEST` en su `.env`: si no existe, se crea sola. Los tests de la API se corren desde `apps/api` o con `npm test`.
