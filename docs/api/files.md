@@ -37,7 +37,7 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 
 - Body: `multipart/form-data` con un solo campo, `file`. Un segundo archivo o un campo de texto da 400.
 - Límites: `CV`, PDF de hasta 5 MB; `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`, JPG, PNG o WebP de hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión.
-- `COMPANY_IMAGE`, la imagen de la empresa (D-028), todavía no tiene endpoint para subirla: llega con B2.1.
+- `COMPANY_IMAGE`, la imagen de la empresa (D-028), se sube con `POST /employers/me/image` ([employers.md](employers.md)).
 - Errores: 400 VALIDATION_ERROR (sin archivo o con el formulario mal armado) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE
 
 En la API, la ruta usa `upload(kind)`, siempre después de `requireRole`:

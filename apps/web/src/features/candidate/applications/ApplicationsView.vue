@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { ApplicationForCandidate, JobOfferCard } from '@swipzen/shared/common'
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { getApplications } from '../../../api/candidate/applications'
+import { confirmMatch } from '../../../api/candidate/matches'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -14,17 +16,21 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { useComingSoon } from '../useComingSoon'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
+import { hasChanged } from './hasChanged'
+import { useStillHere } from './useStillHere'
 
 const toast = useToast()
-const comingSoon = useComingSoon()
+const router = useRouter()
+const isStillHere = useStillHere()
 
 const root = useTemplateRef<HTMLElement>('root')
 // null until the API answers.
 const applications = ref<ApplicationForCandidate[] | null>(null)
 const loadError = ref<string | null>(null)
 const withdrawing = ref<ApplicationForCandidate | null>(null)
+// The id of the application. Meanwhile no other action starts: the answer leaves this screen.
+const confirming = ref<string | null>(null)
 
 // The ones that wait for the candidate go first, as blocks.
 const accepted = computed(() => applications.value?.filter(({ status }) => status === 'ACCEPTED'))
@@ -51,6 +57,10 @@ function retry() {
   void load()
 }
 
+function askToWithdraw(application: ApplicationForCandidate) {
+  if (!confirming.value) withdrawing.value = application
+}
+
 async function onWithdrawn(withdrawn: ApplicationForCandidate) {
   applications.value =
     applications.value?.map((item) => (item.id === withdrawn.id ? withdrawn : item)) ?? null
@@ -61,25 +71,80 @@ async function onWithdrawn(withdrawn: ApplicationForCandidate) {
   root.value?.querySelector<HTMLElement>(`[data-application="${withdrawn.id}"] h2`)?.focus()
 }
 
-// The button that opened the dialog goes with the list, so the focus waits in the title.
+// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
+function isFocusLost() {
+  const active = document.activeElement
+  return !active || active === document.body || active.matches(':disabled')
+}
+
+async function confirm(application: ApplicationForCandidate, event: MouseEvent) {
+  if (confirming.value) return
+  const button = event.currentTarget as HTMLElement
+  confirming.value = application.id
+  try {
+    const { id } = await confirmMatch(application.id)
+    if (await isStillHere()) await openMatch(id, application)
+  } catch (error) {
+    if (!(await isStillHere())) return
+    if (hasChanged(error)) {
+      await onChanged(application, 'MATCH')
+      return
+    }
+    const { companyName } = application.jobOffer
+    // It may have arrived without its answer.
+    toast.show(
+      `No sabemos si tu Match con ${companyName} quedó confirmado. Inténtalo de nuevo.`,
+      'error',
+    )
+    const movesFocus = isFocusLost()
+    confirming.value = null
+    await nextTick()
+    if (movesFocus) button.focus()
+  } finally {
+    confirming.value = null
+  }
+}
+
+async function openMatch(id: string, application: ApplicationForCandidate) {
+  try {
+    await router.push({ name: 'candidate.match', params: { id } })
+  } catch {
+    // Below, because a navigation that another one replaced does not reject.
+  }
+  // The screen could not be opened, but the Match is there.
+  if (!(await isStillHere())) return
+  await reload()
+  if (await isStillHere()) showConfirmed(application)
+}
+
+// The button that was pressed goes with the list, so the focus waits in the title.
 async function reload() {
   withdrawing.value = null
   const loaded = load()
+  // The dialog keeps the focus in it. Without one, the person may have moved it.
+  const movesFocus = !confirming.value || isFocusLost()
   await nextTick()
-  root.value?.querySelector('h1')?.focus()
+  if (movesFocus) root.value?.querySelector('h1')?.focus()
   await loaded
 }
 
-async function onChanged({ id, jobOffer }: ApplicationForCandidate) {
+function showConfirmed({ jobOffer }: ApplicationForCandidate) {
+  toast.show(
+    `Tu Match con ${jobOffer.companyName} por «${jobOffer.title}» ya está confirmado.`,
+    'success',
+  )
+}
+
+async function onChanged(application: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
   await reload()
-  if (loading.signal.aborted) return
-  const name = `Tu postulación a «${jobOffer.title}»`
+  // Without the list nobody knows how it is now, and the screen already says that it failed.
+  if (!(await isStillHere()) || !applications.value) return
+  const name = `Tu postulación a «${application.jobOffer.title}»`
+  const status = applications.value.find(({ id }) => id === application.id)?.status
   // An earlier try may have arrived without its answer.
-  if (applications.value?.find((item) => item.id === id)?.status === 'WITHDRAWN') {
-    toast.show(`${name} ya está retirada.`, 'success')
-  } else {
-    toast.show(`${name} ya había cambiado.`, 'error')
-  }
+  if (status !== wanted) toast.show(`${name} ya había cambiado.`, 'error')
+  else if (wanted === 'MATCH') showConfirmed(application)
+  else toast.show(`${name} ya está retirada.`, 'success')
 }
 
 function onClose(isUncertain: boolean) {
@@ -149,14 +214,17 @@ void load()
             <template #actions>
               <AppButton
                 variant="secondary"
+                :disabled="confirming !== null"
                 :aria-label="`Declinar ${nameOf(application.jobOffer)}`"
-                @click="withdrawing = application"
+                @click="askToWithdraw(application)"
               >
                 Declinar
               </AppButton>
               <AppButton
                 :aria-label="`Confirmar Match con ${application.jobOffer.companyName} por ${application.jobOffer.title}`"
-                @click="comingSoon"
+                :loading="confirming === application.id"
+                :disabled="confirming !== null"
+                @click="confirm(application, $event)"
               >
                 Confirmar Match
               </AppButton>
@@ -189,9 +257,10 @@ void load()
           <div v-if="application.status === 'PENDING'" class="mt-2 pl-[54px] @max-[8rem]:pl-0">
             <button
               type="button"
-              class="link-quiet text-left"
+              class="link-quiet text-left disabled:pointer-events-none"
+              :disabled="confirming !== null"
               :aria-label="`Retirar postulación a ${nameOf(application.jobOffer)}`"
-              @click="withdrawing = application"
+              @click="askToWithdraw(application)"
             >
               Retirar postulación
             </button>
@@ -204,7 +273,7 @@ void load()
       v-if="withdrawing"
       :application="withdrawing"
       @withdrawn="onWithdrawn"
-      @changed="onChanged(withdrawing)"
+      @changed="onChanged(withdrawing, 'WITHDRAWN')"
       @close="onClose"
     />
   </div>

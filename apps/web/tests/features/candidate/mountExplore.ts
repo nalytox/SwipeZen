@@ -1,4 +1,9 @@
-import { JobOfferCardSchema, type JobOfferCard, type JobOfferPublic } from '@swipzen/shared/common'
+import {
+  JobOfferCardSchema,
+  type JobOfferCard,
+  type JobOfferPublic,
+  type MatchDetail,
+} from '@swipzen/shared/common'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { vi } from 'vitest'
@@ -64,6 +69,14 @@ export function publicOffer(number: number, changes: Partial<JobOfferPublic> = {
     ...changes,
   }
 }
+
+export const matchDetail = (number: number): MatchDetail => ({
+  id: `00000000-0000-4000-a000-${String(number).padStart(12, '0')}`,
+  createdAt: '2026-12-28T12:00:00.000Z',
+  jobOffer: { id: offerCard(number).id, title: `Cargo ${number}` },
+  counterpart: { name: `Empresa ${number}`, avatarFileId: null },
+  counterpartContact: { email: `empresa${number}@example.com`, phone: '+56 9 1234 5678' },
+})
 
 export const page = (items: JobOfferCard[], nextCursor: string | null = null) => ({
   items,
