@@ -2,11 +2,11 @@
 
 Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-27, con todo hasta el #22 en `main`.
+**Última actualización:** 2026-12-28, con todo hasta el #30 en `main`.
 
 ## Etapa actual
 
-Etapa 2. En revisión están la imagen de la empresa (B2.1) y el formulario de ofertas (B2.2), cada uno en su PR. Con los dos fusionados queda B2.3, el panel con datos reales.
+Etapa 2, terminando. El panel con datos reales (B2.3) está en revisión y es lo último que le queda al carril. Después viene la etapa 4: postulantes (B4.1), decidir (B4.2) y los Matches (B4.3 y B4.4).
 
 ## Tarjetas
 
@@ -14,9 +14,9 @@ Etapa 2. En revisión están la imagen de la empresa (B2.1) y el formulario de o
 |---|---|---|---|
 | E1.0 | Fusionada | feat/e1.0-monorepo | [#1](https://github.com/nalytox/SwipZen/pull/1) |
 | E1.1 | Fusionada | feat/e1.1-api-base | [#4](https://github.com/nalytox/SwipZen/pull/4) |
-| B2.1 | API y pantalla fusionadas. La imagen de la empresa y el contacto obligatorio, en revisión (PR abierto) | feat/b2.1-api-perfil-empresa, feat/b2.1-pantalla-perfil, feat/b2.1-imagen-empresa | [#8](https://github.com/nalytox/SwipZen/pull/8), [#17](https://github.com/nalytox/SwipeZen/pull/17), [#25](https://github.com/nalytox/SwipeZen/pull/25) |
-| B2.2 | API fusionada. Formulario en revisión (PR abierto) | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
-| B2.3 | Bloqueada por el formulario de B2.2 | | |
+| B2.1 | Fusionada | feat/b2.1-api-perfil-empresa, feat/b2.1-pantalla-perfil, feat/b2.1-imagen-empresa | [#8](https://github.com/nalytox/SwipZen/pull/8), [#17](https://github.com/nalytox/SwipeZen/pull/17), [#25](https://github.com/nalytox/SwipeZen/pull/25) |
+| B2.2 | Fusionada | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
+| B2.3 | En revisión (PR abierto) | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
 
@@ -29,6 +29,7 @@ Fuera de tarjeta, cada uno en su `chore(shared)`:
 | Diseño "Dos mitades" (D-027) | Fusionado | [#17](https://github.com/nalytox/SwipeZen/pull/17) |
 | Datos para filtros e imagen de la empresa (D-028) | Fusionado | [#18](https://github.com/nalytox/SwipeZen/pull/18) |
 | Niveles de afinidad (D-029) y contacto de la empresa (D-030) | Fusionado. Solo documentos | [#21](https://github.com/nalytox/SwipeZen/pull/21) |
+| Reglas de los niveles (D-031) | Fusionado. Solo documentos | [#29](https://github.com/nalytox/SwipeZen/pull/29) |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -38,7 +39,7 @@ Ninguno.
 
 ## Solicitudes al carril A
 
-- `docs/api/files.md` todavía dice que `COMPANY_IMAGE` no tiene endpoint. Con el #25 ya lo tiene: `POST /employers/me/image`.
+Ninguna.
 
 ## Respuesta a los pedidos de A para E1.1
 
@@ -52,12 +53,13 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Respuesta a los pedidos recientes de A
 
+- En B4.3, `GET /matches/:id` va a responder 404 con un id mal formado.
 - En B3.1, cambiar las preguntas va a bloquear la oferta con `FOR UPDATE`, como `deleteJob`.
-- Los detalles del kit y mover `employer/fields.ts` a `common` van en otro `chore(shared)`, que espera el OK de Arnaldo. A la lista de A se suman tres: en `AppModal`, que el botón que descarta diga "Volver" (en "Cerrar oferta", hoy hay dos que dicen "Cerrar"); llevar `comunas.ts` y `MODALITY_LABELS` a una zona común, porque las usan los dos carriles; y decidir un solo control para elegir comuna (hoy el candidato usa una lista y la empresa escribe con sugerencias).
+- Los detalles del kit y mover `employer/fields.ts` a `common` van en otro `chore(shared)`, que espera el OK de Arnaldo. A la lista de A se suman estos: en `AppModal`, que el botón que descarta diga "Volver" (en "Cerrar oferta", hoy hay dos que dicen "Cerrar"); llevar `comunas.ts` y `MODALITY_LABELS` a una zona común, porque las usan los dos carriles; y decidir un solo control para elegir comuna (hoy el candidato usa una lista y la empresa escribe con sugerencias). También va `wordWidth`: fuera de la tarjeta del mazo se queda corto en un 2 %, y con la letra al 200 % algunos títulos ("Coordinador") botan la última letra. La usan pantallas de los dos carriles.
 
 ## Notas
 
-- B2.3 queda solo con el panel. `POST /employer/jobs/:id/image` ya no hace falta: la tarjeta muestra la imagen de la empresa (D-028).
+- B2.3 es solo el panel. `POST /employer/jobs/:id/image` no se hizo: la tarjeta muestra la imagen de la empresa (D-028).
 - Límites conocidos de la imagen y el logo: si la persona sale mientras sube y vuelve antes de que termine, no se ve hasta recargar (igual que el CV en A2.2). Si la base falla justo después de guardar el archivo nuevo, ese archivo queda huérfano; A2.2 lo resolvió con `discardUpload`, que se puede llevar a `storage/`.
 - Propuesta de `chore(shared)`, de lo que apareció en B2.1: un nombre de archivo con un carácter nulo da 500 en cualquier subida; un email inválido responde "Inválido dirección de correo electrónico" (texto de Zod); las subidas no tienen límite por cuenta; y las imágenes públicas conservan sus metadatos (una foto de celular puede traer la ubicación) y no tienen tope de píxeles.
 - Propuesta de `chore(shared)`: al rechazar un archivo, `useUpload` dice lo mismo para el CV y para el logo, y el aviso por tamaño llega recién cuando terminó de subir. Con los límites de cada tipo en `common`, la web puede avisar antes y con el texto que corresponde.
