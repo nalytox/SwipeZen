@@ -10,20 +10,18 @@ export function useMatches(jobOfferId: () => string | undefined) {
   const error = ref<string | null>(null)
   let controller = new AbortController()
 
-  // Resolves to false when the list it was for is no longer wanted.
-  async function loadPage(signal: AbortSignal): Promise<boolean> {
+  // An answer to a list that is no longer wanted changes nothing, not even if it is an error.
+  async function loadPage(signal: AbortSignal) {
     try {
       const query = { jobOfferId: jobOfferId(), cursor: nextCursor.value ?? undefined }
       const page = await getMatches(query, signal)
-      if (signal.aborted) return false
+      if (signal.aborted) return
       const shown = matches.value ?? []
       const ids = new Set(shown.map(({ id }) => id))
       matches.value = [...shown, ...page.items.filter(({ id }) => !ids.has(id))]
       nextCursor.value = page.nextCursor
-      return true
     } catch (cause) {
-      if (signal.aborted) return false
-      throw cause
+      if (!signal.aborted) throw cause
     }
   }
 

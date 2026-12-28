@@ -46,6 +46,7 @@ const leaving = new AbortController()
 onBeforeUnmount(() => leaving.abort())
 
 async function loadJobs() {
+  jobsSettled.value = false
   try {
     jobs.value = await getJobs(leaving.signal)
   } catch {
@@ -57,7 +58,7 @@ async function loadJobs() {
 // The button is about to go, so the focus waits in the title.
 function retry() {
   root.value?.querySelector('h1')?.focus()
-  void loadJobs()
+  if (jobs.value.length === 0) void loadJobs()
   void reload()
 }
 
@@ -81,7 +82,7 @@ async function showMore(event: MouseEvent) {
   const shownCount = matches.value?.length ?? 0
   loadingMore.value = true
   try {
-    if (!(await loadMore())) return
+    await loadMore()
   } catch {
     toast.show('No pudimos cargar más Matches. Inténtalo de nuevo.', 'error')
   }

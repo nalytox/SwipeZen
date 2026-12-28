@@ -312,6 +312,8 @@ describe('filtro por oferta', () => {
     await screen.click('Reintentar')
     expect(getMatches).toHaveBeenLastCalledWith({ jobOfferId: idOf(101) }, expect.any(AbortSignal))
     expect(screen.names()).toEqual(['Persona 1', 'Persona 2'])
+    // Without the chosen offer among the new ones, the filter would not say what is on the screen.
+    expect(getJobs).toHaveBeenCalledOnce()
   })
 
   it.each(['llega', 'falla'])(
@@ -327,6 +329,11 @@ describe('filtro por oferta', () => {
       const signal = vi.mocked(getMatches).mock.calls[1]![1]!
       await screen.choose(idOf(101))
       expect(signal.aborted).toBe(true)
+      // From its first page: the cursor of the other list would skip some.
+      expect(getMatches).toHaveBeenLastCalledWith(
+        { jobOfferId: idOf(101) },
+        expect.any(AbortSignal),
+      )
 
       if (end === 'llega') old.resolve(pageOf([3], 'cursor-3'))
       else old.reject(OFFLINE)
@@ -346,12 +353,18 @@ describe('filtro por oferta', () => {
   )
 
   it('sin conexión no llega nada, y "Reintentar" trae también el filtro', async () => {
-    vi.mocked(getJobs).mockRejectedValueOnce(OFFLINE)
+    const jobs = deferred<JobOfferSummary[]>()
+    vi.mocked(getJobs).mockRejectedValueOnce(OFFLINE).mockReturnValueOnce(jobs.promise)
     vi.mocked(getMatches).mockRejectedValueOnce(OFFLINE)
     const screen = await open()
     expect(screen.main.find('select').exists()).toBe(false)
 
     await screen.click('Reintentar')
+    expect(screen.names()).toEqual([])
+    expect(screen.main.get('[role="status"]').text()).toBe('Buscando tus Matches')
+
+    jobs.resolve(FILTERABLE)
+    await flushPromises()
     expect(screen.names()).toEqual(['Persona 1', 'Persona 2'])
     expect(screen.main.find('select').exists()).toBe(true)
   })

@@ -52,9 +52,10 @@ export async function applyTo(page: Page, jobId: string, coverLetter?: string) {
   await expect(heading(page)).toHaveText('Postulación enviada')
 }
 
-interface PersonName {
+interface Person {
   firstName: string
   lastName: string
+  phone?: string
 }
 
 interface Applicant {
@@ -66,7 +67,7 @@ interface Applicant {
 }
 
 // As the candidate of the page. Renames the person, because own.signUp() always gives the same name.
-async function applyByApi(page: Page, jobId: string, person: PersonName) {
+async function applyByApi(page: Page, jobId: string, person: Person) {
   const session = await (await page.request.post(`${API_URL}/auth/refresh`)).json()
   const headers = { Authorization: `Bearer ${session.accessToken}` }
   const profile = await (await page.request.get(`${API_URL}/candidates/me`, { headers })).json()
@@ -108,7 +109,7 @@ export async function offerWithApplicants(
   page: Page,
   company: { signUp: () => Promise<string> },
   own: { signUp: (options: { isReady: boolean }) => Promise<void> },
-  people: PersonName[],
+  people: Person[],
 ) {
   const job = requiredJob()
   const companyEmail = await company.signUp()
