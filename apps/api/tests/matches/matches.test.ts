@@ -185,10 +185,12 @@ async function matched() {
   const forPerson = {
     ...base,
     counterpart: { name: job.companyName, avatarFileId: company.logoFileId },
+    counterpartContact: COMPANY_CONTACT,
   }
   const forCompany = {
     ...base,
     counterpart: { name: 'Rosa Fuentes', avatarFileId: person.photoFileId },
+    counterpartContact: { email: person.accountEmail, phone: CANDIDATE_PHONE },
   }
   return { company, person, match, forPerson, forCompany }
 }
@@ -196,7 +198,7 @@ async function matched() {
 const matchId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 describe('GET /matches', () => {
-  it('cada parte ve solo los suyos, con la otra parte y sin contacto', async () => {
+  it('cada parte ve solo los suyos, con el contacto de la otra y nada más', async () => {
     const { company, person, forPerson, forCompany } = await matched()
     const asPerson = await listMatches(person.headers)
     expect(asPerson.status).toBe(200)
@@ -204,15 +206,6 @@ describe('GET /matches', () => {
     const asCompany = await listMatches(company.headers)
     expect(asCompany.status).toBe(200)
     expect(asCompany.body).toEqual({ items: [forCompany], nextCursor: null })
-    for (const secret of [
-      COMPANY_CONTACT.email,
-      COMPANY_CONTACT.phone,
-      CANDIDATE_PHONE,
-      company.accountEmail,
-      person.accountEmail,
-    ]) {
-      expect(asPerson.text + asCompany.text).not.toContain(secret)
-    }
   })
 
   it.each(['CANDIDATE', 'EMPLOYER'] as const)(
@@ -268,28 +261,14 @@ describe('GET /matches/:id', () => {
     const { person, match, forPerson } = await matched()
     const res = await getMatch(person.headers, match.id)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ ...forPerson, counterpartContact: COMPANY_CONTACT })
+    expect(res.body).toEqual(forPerson)
   })
 
   it('a la empresa le da el contacto de la persona y solo ese', async () => {
-    const { company, person, match, forCompany } = await matched()
+    const { company, match, forCompany } = await matched()
     const res = await getMatch(company.headers, match.id)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({
-      ...forCompany,
-      counterpartContact: { email: person.accountEmail, phone: CANDIDATE_PHONE },
-    })
-  })
-
-  it('sin contacto en el perfil de la empresa da null, nunca el email de la cuenta', async () => {
-    const { company, person, match } = await matched()
-    await testPrisma.employerProfile.update({
-      where: { id: company.profileId },
-      data: { contactEmail: null, phone: null },
-    })
-    const res = await getMatch(person.headers, match.id).expect(200)
-    expect(res.body.counterpartContact).toEqual({ email: null, phone: null })
-    expect(res.text).not.toContain(company.accountEmail)
+    expect(res.body).toEqual(forCompany)
   })
 
   it.each(['CANDIDATE', 'EMPLOYER'] as const)(
@@ -316,6 +295,19 @@ describe('GET /matches/:id', () => {
     expect((await getMatch(headers, match.id)).status).toBe(404)
     expect((await listMatches(headers).expect(200)).body).toEqual({ items: [], nextCursor: null })
   })
+})
+
+it('sin contacto en el perfil de la empresa da null, nunca el email de la cuenta', async () => {
+  const { company, person, match } = await matched()
+  await testPrisma.employerProfile.update({
+    where: { id: company.profileId },
+    data: { contactEmail: null, phone: null },
+  })
+  const detail = await getMatch(person.headers, match.id).expect(200)
+  expect(detail.body.counterpartContact).toEqual({ email: null, phone: null })
+  const list = await listMatches(person.headers).expect(200)
+  expect(list.body.items).toEqual([detail.body])
+  expect(detail.text + list.text).not.toContain(company.accountEmail)
 })
 
 describe.each([
