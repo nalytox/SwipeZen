@@ -27,8 +27,16 @@ export function useApplication(id: () => string) {
     }
   }
 
+  function replace(updated: ApplicationForEmployer) {
+    if (updated.id !== id()) return
+    // A load still on its way may answer with how it was before.
+    controller.abort()
+    error.value = null
+    application.value = updated
+  }
+
   watch(id, load, { immediate: true })
   onScopeDispose(() => controller.abort())
 
-  return { application, notFound: readonly(notFound), error: readonly(error), load }
+  return { application, notFound: readonly(notFound), error: readonly(error), load, replace }
 }
