@@ -345,6 +345,17 @@ describe('filtro por oferta', () => {
     },
   )
 
+  it('sin conexión no llega nada, y "Reintentar" trae también el filtro', async () => {
+    vi.mocked(getJobs).mockRejectedValueOnce(OFFLINE)
+    vi.mocked(getMatches).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    expect(screen.main.find('select').exists()).toBe(false)
+
+    await screen.click('Reintentar')
+    expect(screen.names()).toEqual(['Persona 1', 'Persona 2'])
+    expect(screen.main.find('select').exists()).toBe(true)
+  })
+
   it('si no llegan las ofertas, la lista se ve sin filtro', async () => {
     vi.mocked(getJobs).mockRejectedValue(OFFLINE)
     const { main, names } = await open()

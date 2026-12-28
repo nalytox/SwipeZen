@@ -57,6 +57,7 @@ async function loadJobs() {
 // The button is about to go, so the focus waits in the title.
 function retry() {
   root.value?.querySelector('h1')?.focus()
+  void loadJobs()
   void reload()
 }
 
@@ -119,98 +120,90 @@ void loadJobs()
   <div ref="root" class="w-full max-w-3xl pb-8">
     <PageHeader title="Matches" />
 
+    <SplitCard v-if="canFilter" tone="fields" class="mb-3.5 lg:mb-5 lg:max-w-80">
+      <AppSelect
+        :model-value="filter"
+        label="Oferta"
+        :options="options"
+        @update:model-value="changeFilter"
+      />
+    </SplitCard>
+
     <!-- It waits for both answers, so the filter does not push the list down later. -->
     <AppSpinner
-      v-if="!jobsSettled"
+      v-if="!jobsSettled || !(matches || error)"
       size="lg"
       label="Buscando tus Matches"
       class="w-full justify-center py-12"
     />
+    <ErrorState
+      v-else-if="error"
+      class="*:first:px-[24px]!"
+      title="No pudimos cargar tus Matches"
+      :description="error"
+      @retry="retry"
+    />
+    <EmptyState
+      v-else-if="!matches?.length"
+      class="*:first:px-[24px]!"
+      title="Aún no tienes Matches"
+      description="Cuando una persona que aceptaste confirme, verás aquí su contacto."
+    >
+      <LinkButton :to="{ name: 'employer.home' }">Ir a Ofertas</LinkButton>
+    </EmptyState>
     <template v-else>
-      <SplitCard v-if="canFilter" tone="fields" class="mb-3.5 lg:mb-5 lg:max-w-80">
-        <AppSelect
-          :model-value="filter"
-          label="Oferta"
-          :options="options"
-          @update:model-value="changeFilter"
-        />
-      </SplitCard>
+      <ul class="grid grid-cols-1 gap-10 px-[8px] pt-3 lg:grid-cols-2 lg:px-0">
+        <li v-for="match in matches" :key="match.id">
+          <!-- With a large text, the halves go above to leave it all the width. -->
+          <article class="flex flex-wrap items-start gap-x-[20px] gap-y-4">
+            <!-- The two halves, aligned: it is the drawing of a Match. -->
+            <div class="flex flex-col gap-1 pt-0.5" aria-hidden="true">
+              <span class="h-[32px] w-[64px] rounded-t-full bg-lilac" />
+              <span class="h-[32px] w-[64px] rounded-b-full bg-ink" />
+            </div>
+            <div class="@container min-w-0 flex-1 basis-44">
+              <h2
+                tabindex="-1"
+                class="leading-[1.06] font-bold tracking-[-0.02em]"
+                :style="fitWord(match.counterpart.name, '1.5625rem')"
+              >
+                {{ match.counterpart.name }}
+              </h2>
+              <p
+                class="mt-1.25 text-pretty text-ink-muted"
+                :style="fitWord(match.jobOffer.title, '1rem')"
+              >
+                {{ match.jobOffer.title }}
+              </p>
 
-      <ErrorState
-        v-if="error"
-        class="*:first:px-[24px]!"
-        title="No pudimos cargar tus Matches"
-        :description="error"
-        @retry="retry"
-      />
-      <AppSpinner
-        v-else-if="!matches"
-        size="lg"
-        label="Buscando tus Matches"
-        class="w-full justify-center py-12"
-      />
-      <EmptyState
-        v-else-if="matches.length === 0"
-        class="*:first:px-[24px]!"
-        title="Aún no tienes Matches"
-        description="Cuando una persona que aceptaste confirme, verás aquí su contacto."
+              <!-- The gap leaves room for the finger area of each link. -->
+              <dl class="mt-4 flex flex-col gap-5.5">
+                <div v-for="link in contactLinks(match.counterpartContact)" :key="link.label">
+                  <dt class="sr-only">{{ link.label }}</dt>
+                  <dd>
+                    <!-- A long address breaks before its @ and not at any letter. -->
+                    <a :href="link.href" class="link max-w-full"
+                      ><template v-for="(part, index) in link.text.split(/(?=@)/)" :key="index"
+                        ><wbr v-if="index > 0" />{{ part }}</template
+                      ></a
+                    >
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </article>
+        </li>
+      </ul>
+
+      <AppButton
+        v-if="hasMore"
+        variant="secondary"
+        class="mt-10 w-full"
+        :loading="loadingMore"
+        @click="showMore"
       >
-        <LinkButton :to="{ name: 'employer.home' }">Ir a Ofertas</LinkButton>
-      </EmptyState>
-      <template v-else>
-        <ul class="grid grid-cols-1 gap-10 px-[8px] pt-3 lg:grid-cols-2 lg:px-0">
-          <li v-for="match in matches" :key="match.id">
-            <!-- With a large text, the halves go above to leave it all the width. -->
-            <article class="flex flex-wrap items-start gap-x-[20px] gap-y-4">
-              <!-- The two halves, aligned: it is the drawing of a Match. -->
-              <div class="flex flex-col gap-1 pt-0.5" aria-hidden="true">
-                <span class="h-[32px] w-[64px] rounded-t-full bg-lilac" />
-                <span class="h-[32px] w-[64px] rounded-b-full bg-ink" />
-              </div>
-              <div class="@container min-w-0 flex-1 basis-44">
-                <h2
-                  tabindex="-1"
-                  class="leading-[1.06] font-bold tracking-[-0.02em]"
-                  :style="fitWord(match.counterpart.name, '1.5625rem')"
-                >
-                  {{ match.counterpart.name }}
-                </h2>
-                <p
-                  class="mt-1.25 text-pretty text-ink-muted"
-                  :style="fitWord(match.jobOffer.title, '1rem')"
-                >
-                  {{ match.jobOffer.title }}
-                </p>
-
-                <!-- The gap leaves room for the finger area of each link. -->
-                <dl class="mt-4 flex flex-col gap-5.5">
-                  <div v-for="link in contactLinks(match.counterpartContact)" :key="link.label">
-                    <dt class="sr-only">{{ link.label }}</dt>
-                    <dd>
-                      <!-- A long address breaks before its @ and not at any letter. -->
-                      <a :href="link.href" class="link max-w-full"
-                        ><template v-for="(part, index) in link.text.split(/(?=@)/)" :key="index"
-                          ><wbr v-if="index > 0" />{{ part }}</template
-                        ></a
-                      >
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            </article>
-          </li>
-        </ul>
-
-        <AppButton
-          v-if="hasMore"
-          variant="secondary"
-          class="mt-10 w-full"
-          :loading="loadingMore"
-          @click="showMore"
-        >
-          Ver más
-        </AppButton>
-      </template>
+        Ver más
+      </AppButton>
     </template>
   </div>
 </template>
