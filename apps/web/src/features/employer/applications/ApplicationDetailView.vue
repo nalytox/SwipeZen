@@ -30,8 +30,10 @@ const name = computed(() => {
   return candidate ? `${candidate.firstName} ${candidate.lastName}` : ''
 })
 
+// On a narrow screen or with a large text, only as big as its longest word fits. One that would get
+// too small to read breaks instead.
 const nameStyle = computed(() => ({
-  fontSize: `min(2.625rem, (100cqw - 3rem) / ${wordWidth(name.value)})`,
+  fontSize: `max(16px, min(2.625rem, (100cqw - 3rem) / ${wordWidth(name.value)}))`,
 }))
 
 // The button is about to go, so the focus waits here.

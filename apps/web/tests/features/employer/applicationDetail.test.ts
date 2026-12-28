@@ -103,7 +103,7 @@ describe('detalle de postulación', () => {
 
     // jsdom rewrites the calc, so the expected size goes through it too.
     const expected = document.createElement('h1')
-    expected.style.fontSize = `min(2.625rem, (100cqw - 3rem) / ${wordWidth(`Maira ${lastName}`)})`
+    expected.style.fontSize = `max(16px, min(2.625rem, (100cqw - 3rem) / ${wordWidth(`Maira ${lastName}`)}))`
     expect(main.get<HTMLElement>('h1').element.style.fontSize).toBe(expected.style.fontSize)
     expect(expected.style.fontSize).not.toBe('')
   })

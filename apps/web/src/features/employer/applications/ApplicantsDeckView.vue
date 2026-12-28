@@ -73,7 +73,7 @@ async function retryLoad() {
       </template>
     </SwipeDeck>
     <!-- Without height, so it takes none from the card. On a short phone it is further down. -->
-    <div class="h-0">
+    <div v-if="!notFound" class="h-0">
       <p role="note" class="px-2 pt-3 text-sm text-ink-muted max-lg:pb-menu lg:px-0">
         Tus decisiones todavía no se guardan. Esa parte llega pronto.
       </p>

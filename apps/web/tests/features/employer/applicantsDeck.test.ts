@@ -184,7 +184,7 @@ describe('mazo de postulantes', () => {
     const { main, link } = await open()
 
     expect(main.get('h2').text()).toBe('No encontramos esta oferta')
-    expect(main.find('[role="alert"]').exists()).toBe(false)
+    expect(main.find('[role="alert"], [role="note"]').exists()).toBe(false)
     expect(link('Ver oferta')).toBeUndefined()
     expect(link('Volver a mis ofertas')!.attributes('href')).toBe('/empresa')
   })
