@@ -276,6 +276,8 @@ test('sin conexión, la tarjeta vuelve y el segundo intento la guarda', async ({
   await expect(notice(page, cardReturns(elena!.name))).toBeVisible()
   await expect(onCard(page)).toHaveText(elena!.name)
   await expect(card(page)).not.toHaveAttribute('data-pull')
+  // It slides back in, and until it stops it sticks out of the screen.
+  await expect.poll(() => card(page).evaluate((el) => el.getAnimations().length)).toBe(0)
   await expect(card(page)).toBeInViewport()
   await expectCleanLayout(page)
   expect(await statusOf(page, elena!)).toBe('PENDING')
