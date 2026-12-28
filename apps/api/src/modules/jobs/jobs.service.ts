@@ -1,4 +1,4 @@
-import { APPLICATION_STATUSES, type JobStatus } from '@swipzen/shared/common'
+import type { JobStatus } from '@swipzen/shared/common'
 import {
   canChangeJobStatus,
   type JobOfferForEmployer,
@@ -55,11 +55,7 @@ function findEmployer(userId: string) {
   })
 }
 
-function zeroCounts() {
-  return Object.fromEntries(
-    APPLICATION_STATUSES.map((status) => [status, 0]),
-  ) as JobOfferSummary['counts']
-}
+const NO_APPLICATIONS = { PENDING: 0, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MATCH: 0 }
 
 export async function listJobs(userId: string): Promise<JobOfferSummary[]> {
   const jobs = await prisma.jobOffer.findMany({
@@ -73,7 +69,7 @@ export async function listJobs(userId: string): Promise<JobOfferSummary[]> {
     where: { jobOfferId: { in: jobs.map((job) => job.id) } },
     _count: true,
   })
-  const summaries = new Map(jobs.map((job) => [job.id, { ...job, counts: zeroCounts() }]))
+  const summaries = new Map(jobs.map((job) => [job.id, { ...job, counts: { ...NO_APPLICATIONS } }]))
   for (const { jobOfferId, status, _count } of totals) {
     summaries.get(jobOfferId)!.counts[status] = _count
   }
