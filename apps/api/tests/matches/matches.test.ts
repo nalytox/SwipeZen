@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { MatchDetail } from '@swipzen/shared/common'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { applyTransition } from '../../src/modules/applications/application-status'
@@ -208,6 +209,21 @@ describe('GET /matches', () => {
     expect(asCompany.body).toEqual({ items: [forCompany], nextCursor: null })
   })
 
+  it('cada Match trae el contacto de su propia persona', async () => {
+    const [company, older, newer] = await Promise.all([
+      createCompany(),
+      createPerson(),
+      createPerson(),
+    ])
+    await createMatch(older, company, { createdAt: new Date(Date.UTC(2026, 0, 1)) })
+    await createMatch(newer, company, { createdAt: new Date(Date.UTC(2026, 0, 2)) })
+    const items: MatchDetail[] = (await listMatches(company.headers).expect(200)).body.items
+    expect(items.map(({ counterpartContact }) => counterpartContact.email)).toEqual([
+      newer.accountEmail,
+      older.accountEmail,
+    ])
+  })
+
   it.each(['CANDIDATE', 'EMPLOYER'] as const)(
     'sin Matches, %s recibe una lista vacía',
     async (role) => {
@@ -298,16 +314,17 @@ describe('GET /matches/:id', () => {
 })
 
 it('sin contacto en el perfil de la empresa da null, nunca el email de la cuenta', async () => {
-  const { company, person, match } = await matched()
+  const { company, person, application } = await scenario()
   await testPrisma.employerProfile.update({
     where: { id: company.profileId },
     data: { contactEmail: null, phone: null },
   })
-  const detail = await getMatch(person.headers, match.id).expect(200)
-  expect(detail.body.counterpartContact).toEqual({ email: null, phone: null })
+  const created = await confirm(person.headers, { applicationId: application.id }).expect(201)
+  expect(created.body.counterpartContact).toEqual({ email: null, phone: null })
+  const detail = await getMatch(person.headers, created.body.id).expect(200)
   const list = await listMatches(person.headers).expect(200)
-  expect(list.body.items).toEqual([detail.body])
-  expect(detail.text + list.text).not.toContain(company.accountEmail)
+  expect([detail.body, ...list.body.items]).toEqual([created.body, created.body])
+  expect(created.text + detail.text + list.text).not.toContain(company.accountEmail)
 })
 
 describe.each([

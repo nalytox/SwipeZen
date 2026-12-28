@@ -14,8 +14,7 @@ const matchFields = {
   jobOffer: { select: { id: true, title: true, companyName: true } },
 } satisfies Prisma.MatchSelect
 
-// Cada select trae solo lo de la otra parte. El contacto de la empresa es el de su perfil, nunca el
-// email de la cuenta (D-020).
+// El contacto de la empresa es el de su perfil, nunca el email de la cuenta (D-020).
 const employerFields = {
   ...matchFields,
   employer: { select: { logoFileId: true, contactEmail: true, phone: true } },
