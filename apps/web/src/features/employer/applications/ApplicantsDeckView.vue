@@ -25,11 +25,7 @@ async function retryLoad() {
 
 <template>
   <div ref="root" class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col">
-    <PageHeader compact title="Postulantes">
-      <RouterLink v-if="!notFound" :to="{ name: 'employer.job.edit', params: { id } }" class="link">
-        Ver oferta
-      </RouterLink>
-    </PageHeader>
+    <PageHeader compact title="Postulantes" />
     <!-- Keyed by job, so the card that was leaving does not stay on the next one. -->
     <SwipeDeck
       :key="id"
@@ -75,7 +71,7 @@ async function retryLoad() {
     <!-- Without height, so it takes none from the card. On a short phone it is further down. -->
     <div v-if="!notFound" class="h-0">
       <p role="note" class="px-2 pt-3 text-sm text-ink-muted max-lg:pb-menu lg:px-0">
-        Tus decisiones todavía no se guardan. Esa parte llega pronto.
+        Tus decisiones aún no se guardan.
       </p>
     </div>
   </div>

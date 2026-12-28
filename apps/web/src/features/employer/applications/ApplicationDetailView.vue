@@ -131,7 +131,7 @@ function formatPeriod(start: string, end: string | null) {
                 :key="questionId"
                 class="flex flex-wrap justify-between gap-x-7 gap-y-1"
               >
-                <dt class="flex-1 basis-44">{{ questionText }}</dt>
+                <dt class="flex-1 basis-44 wrap-anywhere">{{ questionText }}</dt>
                 <dd class="font-bold">{{ answer ? 'Sí' : 'No' }}</dd>
               </div>
             </dl>

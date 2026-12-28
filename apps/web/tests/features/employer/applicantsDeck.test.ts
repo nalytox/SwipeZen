@@ -15,7 +15,7 @@ type Page = Paginated<ApplicationForEmployer>
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
-const NOT_SAVED = 'Tus decisiones todavía no se guardan. Esa parte llega pronto.'
+const NOT_SAVED = 'Tus decisiones aún no se guardan.'
 const JOB = SAMPLE_APPLICANTS[0]!.jobOffer
 const OTHER_JOB = { id: 'e51bfb9d-9cf9-4867-aaa3-b0a2f774bd4f', title: 'Soporte' }
 const pathOf = (jobId: string) => `/empresa/ofertas/${jobId}/postulantes`
@@ -47,9 +47,8 @@ async function open(jobId = JOB.id) {
       .trigger('click')
     await flushPromises()
   }
-  const link = (text: string) => main.findAll('a').find((a) => a.text() === text)
   const deckLabel = () => main.get('section').attributes('aria-label')
-  return { wrapper, router, main, card, name, click, link, deckLabel }
+  return { wrapper, router, main, card, name, click, deckLabel }
 }
 
 beforeEach(() => {
@@ -70,7 +69,7 @@ describe('mazo de postulantes', () => {
     const answer = deferred<Page>()
     vi.mocked(getApplicants).mockReturnValueOnce(answer.promise)
 
-    const { main, name, deckLabel, link } = await open()
+    const { main, name, deckLabel } = await open()
     expect(main.get('h1').text()).toBe('Postulantes')
     expect(main.get('[role="status"]').text()).toBe('Buscando postulantes')
     expect(deckLabel()).toBe('Postulantes')
@@ -80,7 +79,6 @@ describe('mazo de postulantes', () => {
     expect(main.find('[role="status"]').exists()).toBe(false)
     expect(name()).toBe('Persona 1 Solbrisa')
     expect(deckLabel()).toBe(`Postulantes de ${JOB.title}`)
-    expect(link('Ver oferta')!.attributes('href')).toBe(`/empresa/ofertas/${JOB.id}/editar`)
     expect(vi.mocked(getApplicants).mock.calls[0]!.slice(0, 2)).toEqual([JOB.id, undefined])
   })
 
@@ -106,7 +104,7 @@ describe('mazo de postulantes', () => {
     expect(deckLabel()).toBe(`Postulantes de ${JOB.title}`)
   })
 
-  it('dice que las decisiones todavía no se guardan', async () => {
+  it('dice que las decisiones aún no se guardan', async () => {
     const { main } = await open()
 
     expect(main.get('[role="note"]').text()).toBe(NOT_SAVED)
@@ -139,11 +137,10 @@ describe('mazo de postulantes', () => {
   it('sin postulantes lo dice', async () => {
     vi.mocked(getApplicants).mockResolvedValue(page([]))
 
-    const { main, link, deckLabel } = await open()
+    const { main, deckLabel } = await open()
 
     expect(main.get('h2').text()).toBe('No quedan postulantes por revisar')
     expect(deckLabel()).toBe('Postulantes')
-    expect(link('Ver oferta')).toBeDefined()
   })
 
   it('si falla al partir deja reintentar, con el foco en el título', async () => {
@@ -178,15 +175,14 @@ describe('mazo de postulantes', () => {
     expect(vi.mocked(getApplicants).mock.lastCall!.slice(0, 2)).toEqual([JOB.id, 'segunda'])
   })
 
-  it('una oferta que no existe lo dice, sin el enlace "Ver oferta"', async () => {
+  it('una oferta que no existe lo dice y lleva de vuelta', async () => {
     vi.mocked(getApplicants).mockRejectedValue(NOT_FOUND)
 
-    const { main, link } = await open()
+    const { main } = await open()
 
     expect(main.get('h2').text()).toBe('No encontramos esta oferta')
     expect(main.find('[role="alert"], [role="note"]').exists()).toBe(false)
-    expect(link('Ver oferta')).toBeUndefined()
-    expect(link('Volver a mis ofertas')!.attributes('href')).toBe('/empresa')
+    expect(main.get('section a').attributes('href')).toBe('/empresa')
   })
 
   it('al cambiar de oferta vuelve a cargar y descarta la respuesta atrasada', async () => {
