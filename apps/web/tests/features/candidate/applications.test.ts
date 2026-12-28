@@ -568,4 +568,78 @@ describe('confirmar el Match', () => {
     expect(messages()).toEqual([])
     expect(getApplications).toHaveBeenCalledOnce()
   })
+
+  it('si no se puede abrir Hay Match ni recargar la lista, dice que quedó confirmado', async () => {
+    const { click, router, main } = await open()
+    router.beforeResolve(() => {
+      throw new Error('No se pudo descargar la pantalla')
+    })
+    router.onError(() => {})
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    await click(CONFIRM_2)
+    await vi.waitFor(() => expect(messages()).toEqual([ALREADY]))
+    expect(main.get('[role="alert"]').text()).toContain(OFFLINE.message)
+  })
+
+  it('si ya no se puede y la lista no recarga, no inventa qué pasó', async () => {
+    vi.mocked(confirmMatch).mockRejectedValueOnce(TRANSITION)
+    const { click, main } = await open()
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    await click(CONFIRM_2)
+    expect(messages()).toEqual([])
+    expect(main.get('[role="alert"]').text()).toContain(OFFLINE.message)
+  })
+
+  it('si se arrepiente de salir, el resultado llega igual', async () => {
+    const answer = deferred<MatchDetail>()
+    vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(CONFIRM_2)
+    const download = deferred<void>()
+    router.beforeResolve((to) => (to.name === 'candidate.matches' ? download.promise : undefined))
+    const leaving = router.push('/candidato/matches')
+    await flushPromises()
+    await router.push('/candidato/postulaciones')
+    download.resolve()
+    await leaving
+    answer.reject(OFFLINE)
+    await vi.waitFor(() => expect(messages()).toEqual([UNSENT]))
+  })
+
+  it('si cambia de destino, espera al último antes de decidir', async () => {
+    const answer = deferred<MatchDetail>()
+    vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(CONFIRM_2)
+    const downloads = { matches: deferred<void>(), pending: deferred<void>() }
+    router.beforeResolve((to) =>
+      to.name === 'candidate.matches' ? downloads.matches.promise : downloads.pending.promise,
+    )
+    const first = router.push('/candidato/matches')
+    await flushPromises()
+    const second = router.push('/candidato/por-completar')
+    await flushPromises()
+    answer.reject(OFFLINE)
+    downloads.matches.resolve()
+    await first
+    await flushPromises()
+    expect(messages()).toEqual([])
+    downloads.pending.resolve()
+    await second
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('candidate.pending')
+    expect(messages()).toEqual([])
+  })
+
+  it('si sale mientras la lista se recarga, no le avisa en la otra pantalla', async () => {
+    vi.mocked(confirmMatch).mockRejectedValueOnce(TRANSITION)
+    const { click, router } = await open()
+    const reload = deferred<ApplicationForCandidate[]>()
+    vi.mocked(getApplications).mockReturnValueOnce(reload.promise)
+    await click(CONFIRM_2)
+    await router.push('/candidato/matches')
+    reload.resolve([application(2, 'WITHDRAWN')])
+    await flushPromises()
+    expect(messages()).toEqual([])
+  })
 })

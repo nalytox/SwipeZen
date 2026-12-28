@@ -112,7 +112,9 @@ async function openMatch(id: string, application: ApplicationForCandidate) {
     // Below, because a navigation that another one replaced does not reject.
   }
   // The screen could not be opened, but the Match is there.
-  if (await isStillHere()) await onChanged(application, 'MATCH')
+  if (!(await isStillHere())) return
+  await reload()
+  if (await isStillHere()) showConfirmed(application)
 }
 
 // The button that was pressed goes with the list, so the focus waits in the title.
@@ -126,20 +128,23 @@ async function reload() {
   await loaded
 }
 
-async function onChanged({ id, jobOffer }: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
+function showConfirmed({ jobOffer }: ApplicationForCandidate) {
+  toast.show(
+    `Tu Match con ${jobOffer.companyName} por «${jobOffer.title}» ya está confirmado.`,
+    'success',
+  )
+}
+
+async function onChanged(application: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
   await reload()
-  if (!(await isStillHere())) return
+  // Without the list nobody knows how it is now, and the screen already says that it failed.
+  if (!(await isStillHere()) || !applications.value) return
+  const name = `Tu postulación a «${application.jobOffer.title}»`
+  const status = applications.value.find(({ id }) => id === application.id)?.status
   // An earlier try may have arrived without its answer.
-  if (applications.value?.find((item) => item.id === id)?.status === wanted) {
-    toast.show(
-      wanted === 'MATCH'
-        ? `Tu Match con ${jobOffer.companyName} por «${jobOffer.title}» ya está confirmado.`
-        : `Tu postulación a «${jobOffer.title}» ya está retirada.`,
-      'success',
-    )
-  } else {
-    toast.show(`Tu postulación a «${jobOffer.title}» ya había cambiado.`, 'error')
-  }
+  if (status !== wanted) toast.show(`${name} ya había cambiado.`, 'error')
+  else if (wanted === 'MATCH') showConfirmed(application)
+  else toast.show(`${name} ya está retirada.`, 'success')
 }
 
 function onClose(isUncertain: boolean) {
