@@ -6,7 +6,6 @@ import {
   type JobOfferInput,
   type JobOfferSummary,
 } from '@swipzen/shared/employer'
-import { z } from 'zod'
 import { apiFetch } from '../client'
 
 const JOBS = '/employer/jobs'
@@ -18,7 +17,7 @@ function jobPath(id: string): string {
 }
 
 export function getJobs(signal?: AbortSignal): Promise<JobOfferSummary[]> {
-  return apiFetch(JOBS, { schema: z.array(JobOfferSummarySchema), signal })
+  return apiFetch(JOBS, { schema: JobOfferSummarySchema.array(), signal })
 }
 
 export function createJob(input: JobOfferInput): Promise<JobOfferForEmployer> {

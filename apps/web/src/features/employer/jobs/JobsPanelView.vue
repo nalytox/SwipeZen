@@ -39,7 +39,7 @@ const canFilter = computed(
   () => (jobs.value?.length ?? 0) > MAX_UNFILTERED && presentFilters.value.length > 1,
 )
 const shown = computed(
-  () => jobs.value?.filter(({ status }) => [status, 'ALL'].includes(filter.value)) ?? [],
+  () => jobs.value?.filter(({ status }) => filter.value === 'ALL' || filter.value === status) ?? [],
 )
 const toReview = computed(() => shown.value.filter(({ counts }) => counts.PENDING > 0))
 const others = computed(() => shown.value.filter(({ counts }) => counts.PENDING === 0))
