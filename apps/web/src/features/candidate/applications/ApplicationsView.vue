@@ -4,7 +4,6 @@ import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { getApplications } from '../../../api/candidate/applications'
 import { confirmMatch } from '../../../api/candidate/matches'
-import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -16,6 +15,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { fitTitle } from '../fitTitle'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
 import { hasChanged } from './hasChanged'
 import { useStillHere } from './useStillHere'
@@ -155,12 +155,6 @@ function onClose(isUncertain: boolean) {
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
 
-// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
-// for that breaks before it gets too small to read.
-function titleStyle(title: string, size: string, sides: string) {
-  return { fontSize: `max(0.75rem, min(${size}, (100cqw - ${sides}) / ${wordWidth(title)}))` }
-}
-
 void load()
 </script>
 
@@ -201,7 +195,7 @@ void load()
             <h2
               class="mt-5 mb-2 text-xl font-bold"
               :style="
-                titleStyle(
+                fitTitle(
                   `Le interesas a ${application.jobOffer.companyName}`,
                   'var(--text-xl)',
                   '48px',
@@ -248,7 +242,7 @@ void load()
             <h2
               tabindex="-1"
               class="text-[1.0625rem]/[1.2] font-semibold tracking-[-0.01em]"
-              :style="titleStyle(application.jobOffer.title, '1.0625rem', '54px')"
+              :style="fitTitle(application.jobOffer.title, '1.0625rem', '54px')"
             >
               {{ application.jobOffer.title }}
             </h2>

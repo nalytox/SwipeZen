@@ -3,13 +3,14 @@ import type { JobOfferPublic, SwipeDirection } from '@swipzen/shared/common'
 import { computed, nextTick, reactive, useTemplateRef } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { currentSession } from '../../../api/client'
-import { titleSize, wordWidth, type TitleSize } from '../../../components/swipe/titleSize'
+import { titleSize, type TitleSize } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { useStillHere } from '../applications/useStillHere'
+import { fitTitle } from '../fitTitle'
 import { describePlace, formatSalary } from '../format'
 import { saveDecision } from './decisions'
 import OfferNotFound from './OfferNotFound.vue'
@@ -32,12 +33,9 @@ const deciding = computed(() => sending.get(props.id))
 
 const TITLE_SIZES: Record<TitleSize, string> = { lg: '2.625rem', md: '2.375rem', sm: '1.875rem' }
 
-// A word too long to fit breaks before it gets too small to read.
 const titleStyle = computed(() => {
   const title = offer.value?.title ?? ''
-  return {
-    fontSize: `max(0.75rem, min(${TITLE_SIZES[titleSize(title)]}, (100cqw - 3rem) / ${wordWidth(title)}))`,
-  }
+  return fitTitle(title, TITLE_SIZES[titleSize(title)], '3rem')
 })
 
 // The same rule as the card, which keeps it to itself.
