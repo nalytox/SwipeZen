@@ -2,7 +2,7 @@ import type { PendingOffer } from '@swipzen/shared/candidate'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardPending, getPending } from '../../../src/api/candidate/feed'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import { mountExplore, NOT_FOUND, offerCard, OFFLINE } from './mountExplore'
@@ -196,7 +196,9 @@ describe('descartar', () => {
     await flushPromises()
 
     expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2', 'Cargo 3'])
-    expect(messages()).toEqual(['No pudimos quitar «Cargo 1» de la lista. Inténtalo de nuevo.'])
+    expect(messages()).toEqual([
+      'No pudimos quitar «Cargo 1 de Nube Canela Software» de la lista. Inténtalo de nuevo.',
+    ])
     expect(document.activeElement).toBe(
       screen.button('Descartar Cargo 1 de Nube Canela Software')!.element,
     )
@@ -220,6 +222,8 @@ describe('descartar', () => {
     expect(
       screen.button('Descartar Cargo 2 de Nube Canela Software')!.attributes('aria-busy'),
     ).toBe('true')
+    // The first one does not take the focus that the second is going to need.
+    expect(document.activeElement).toBe(document.body)
 
     second.reject(OFFLINE)
     await flushPromises()
@@ -240,6 +244,19 @@ describe('descartar', () => {
     second.resolve()
     await flushPromises()
     expect(focused()).toBe('Cargo 3')
+  })
+
+  it('si entró otra cuenta mientras tanto, no le avisa', async () => {
+    const answer = deferred<void>()
+    vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click('Descartar Cargo 1 de Nube Canela Software')
+    startNewSession()
+    await router.push('/candidato/matches')
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
   })
 
   it.each(['resuelve', 'falla'])(
