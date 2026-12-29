@@ -3,6 +3,7 @@ import type { JobOfferPublic, SwipeDirection } from '@swipzen/shared/common'
 import { computed, nextTick, reactive, useTemplateRef } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { swipeOffer } from '../../../api/candidate/feed'
+import { currentSession } from '../../../api/client'
 import { titleSize, wordWidth, type TitleSize } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -74,11 +75,14 @@ async function decide(direction: SwipeDirection, event: MouseEvent) {
 }
 
 async function sendDecision({ id, title }: JobOfferPublic, direction: SwipeDirection) {
+  const session = currentSession()
   let kind: SwipeFailure['kind'] | null = null
   let opensWizard = direction === 'RIGHT'
   try {
     await swipeOffer(id, direction)
   } catch (cause) {
+    // Another account must not read what this one decided.
+    if (session !== currentSession()) return
     const failure = swipeFailure(cause, title)
     kind = failure.kind
     // Already decided does not stop them from applying: the application replaces that decision.
@@ -88,7 +92,9 @@ async function sendDecision({ id, title }: JobOfferPublic, direction: SwipeDirec
   if (kind === 'unsaved') return
   const isPending = !kind && direction === 'RIGHT'
   // The person may go somewhere else, or to another offer, while waiting.
-  if (!(await isStillHere()) || props.id !== id) {
+  const isHere = await isStillHere()
+  if (session !== currentSession()) return
+  if (!isHere || props.id !== id) {
     if (isPending) toast.show(`«${title}» quedó en Por completar.`, 'success')
     return
   }
@@ -116,10 +122,11 @@ async function sendDecision({ id, title }: JobOfferPublic, direction: SwipeDirec
 
 // It rejects only when the screen cannot be downloaded, not when another navigation replaces it.
 async function openScreen(to: RouteLocationRaw, notice: string) {
+  const session = currentSession()
   try {
     await router.push(to)
   } catch {
-    toast.show(notice, 'error')
+    if (session === currentSession()) toast.show(notice, 'error')
   }
 }
 </script>

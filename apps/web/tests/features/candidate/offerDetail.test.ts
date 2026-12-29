@@ -1,7 +1,8 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getFeed, getOffer, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
+import { startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import {
@@ -41,6 +42,11 @@ function dropFocus(element: HTMLElement) {
   element.blur()
   expect(document.activeElement).toBe(document.body)
 }
+
+// Its first load may take longer than vi.waitFor does.
+beforeAll(async () => {
+  await import('../../../src/features/candidate/applications/ApplyView.vue')
+}, 60_000)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -358,8 +364,6 @@ describe('decidir en el detalle', () => {
     vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
     const second = publicOffer(2)
     const { click, router } = await mountExplore(PATH)
-    // As already downloaded, so that a wrong move would be seen.
-    await import('../../../src/features/candidate/applications/ApplyView.vue')
     await click('Me interesa')
     vi.mocked(getOffer).mockResolvedValue(second)
     await router.push(`/candidato/ofertas/${second.id}`)
@@ -382,6 +386,35 @@ describe('decidir en el detalle', () => {
 
     expect(router.currentRoute.value.name).toBe('candidate.matches')
     expect(messages()).toEqual(['«Cargo 1» quedó en Por completar.'])
+  })
+
+  it.each([
+    ['se guarda', null],
+    ['falla', OFFLINE],
+  ])('si entró otra cuenta y %s, no le avisa', async (_name, error) => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const { click, router } = await mountExplore(PATH)
+    await click('Me interesa')
+    startNewSession()
+    await router.push('/candidato/matches')
+    if (error) answer.reject(error)
+    else answer.resolve()
+    await flushPromises()
+
+    expect(messages()).toEqual([])
+  })
+
+  it('ni si no se pudo descargar la pantalla siguiente', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { click, router } = await mountExplore(PATH)
+    const download = holdNavigation(router)
+    await click('Me interesa')
+    startNewSession()
+    download.reject(new TypeError('Failed to fetch dynamically imported module'))
+    await flushPromises()
+
+    expect(messages()).toEqual([])
   })
 
   it.each([
