@@ -56,7 +56,26 @@ export function appLog(): string[] {
     .filter((line) => line.includes(APP_ID) || pids.has(Number(line.trim().split(/\s+/)[2])))
 }
 
-export function pressBack(): void {
+// A slow emulator can hang the launcher, and its «isn't responding» window stays on top of the app and
+// takes every key and touch. When it is SwipeZen the one that hangs, the test has to fail.
+async function closeHungApps(): Promise<void> {
+  await expect
+    .poll(() => {
+      const hung = currentFocus().match(/Application Not Responding: ([\w.]+)/)?.[1]
+      if (!hung || hung === APP_ID) return true
+      console.log(`${hung} no responde: se cierra`)
+      adb('shell', 'am', 'force-stop', hung)
+      return false
+    })
+    .toBe(true)
+}
+
+function currentFocus(): string {
+  return adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0] ?? ''
+}
+
+export async function pressBack(): Promise<void> {
+  await closeHungApps()
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 }
 
@@ -69,12 +88,12 @@ export function currentActivity(): string {
 // Back goes to the window with the focus, and an open keyboard takes the first one.
 export function inputState(): string {
   const keyboard = adb('shell', 'dumpsys', 'input_method').match(/mInputShown=\w+/)?.[0]
-  const focus = adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0]
-  return [keyboard, focus, currentActivity()].join('\n')
+  return [keyboard, currentFocus(), currentActivity()].join('\n')
 }
 
 // Taps in what does not belong to the page, such as the file picker of the system.
 export async function tapNative(description: string, matches: (node: string) => boolean) {
+  await closeHungApps()
   await expect
     .poll(
       () => {

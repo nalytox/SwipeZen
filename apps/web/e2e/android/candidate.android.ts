@@ -96,7 +96,7 @@ test('ingresa', async () => {
 test('Atrás cierra los filtros y la app sigue abierta', async () => {
   await page.getByRole('link', { name: 'Filtros' }).click()
   await expect(page).toHaveURL(/filtros=1/)
-  pressBack()
+  await pressBack()
   await expect(page).toHaveURL(/\/candidato$/)
   await expect(topCard()).toBeVisible()
   expect(currentActivity()).toContain('MainActivity')
@@ -121,7 +121,7 @@ test('elige su CV con el selector del sistema y lo comparte', async () => {
   await expect(download).toHaveAccessibleDescription(/^Vigente/)
   await download.click()
   await expect.poll(currentActivity).toContain('ChooserActivity')
-  pressBack()
+  await pressBack()
   await expect.poll(currentActivity).toContain('MainActivity')
   // Closing the menu without choosing is not an error.
   await expect(download).toHaveAccessibleDescription(/^Vigente/)
@@ -131,15 +131,15 @@ test('elige su CV con el selector del sistema y lo comparte', async () => {
 test('el botón Atrás cierra la ventana, vuelve y al final sale', async () => {
   await page.getByRole('button', { name: /^Agregar experiencia/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  pressBack()
+  await pressBack()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page).toHaveURL(/\/candidato\/perfil$/)
 
-  pressBack()
+  await pressBack()
   await expect(page).toHaveURL(/\/candidato\/por-completar$/)
-  pressBack()
+  await pressBack()
   await expect(page).toHaveURL(/\/candidato$/)
-  pressBack()
+  await pressBack()
   await expect.poll(currentActivity).not.toContain('cl.swipezen.app')
 })
 
@@ -171,7 +171,7 @@ test('postula: preguntas, carta con el teclado abierto y envío', async () => {
   adb('shell', 'input', 'text', LETTER.replaceAll(' ', '%s'))
   await expect(letter).toHaveValue(LETTER)
   // The first one only hides the keyboard.
-  pressBack()
+  await pressBack()
   await expect.poll(windowHeight).toBe(height)
   await expect(title()).toHaveText('Carta de interés')
 
@@ -216,7 +216,7 @@ test('el teclado no tapa el campo donde se escribe', async () => {
   await openKeyboard('La contraseña', (node) => node.includes('password="true"'))
   await expect(page.getByLabel('Contraseña')).toBeFocused()
   await expect(page.getByLabel('Contraseña')).toBeInViewport({ ratio: 1 })
-  pressBack()
+  await pressBack()
 })
 
 // The last one, because the picker of photos is not the same in every version of Android.
