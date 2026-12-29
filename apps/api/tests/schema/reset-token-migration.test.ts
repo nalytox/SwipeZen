@@ -24,12 +24,14 @@ afterAll(async () => {
 
 it('con tokens repetidos no falla: queda uno por token, y el vigente si lo hay', async () => {
   const { userId } = await createCandidate()
-  // Todo se deshace al final: el índice vuelve a su lugar aunque algo falle.
+  // Todo se deshace al final: los índices vuelven a su lugar aunque algo falle.
   await client.query('BEGIN')
   try {
     // Con otra zona horaria, comparar con now() a secas tomaría por vencido uno vigente.
     await client.query(`SET LOCAL TIME ZONE 'Pacific/Auckland'`)
-    await client.query('DROP INDEX password_reset_tokens_token_hash_key')
+    await client.query(
+      'DROP INDEX password_reset_tokens_token_hash_key, refresh_tokens_expires_at_idx',
+    )
     await client.query(
       `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, used_at, created_at, updated_at)
        SELECT gen_random_uuid(), $1, hash, utc + ttl, CASE WHEN used THEN utc END, utc + age, utc

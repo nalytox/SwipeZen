@@ -13,3 +13,6 @@ DELETE FROM "password_reset_tokens" WHERE "id" IN (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "password_reset_tokens_token_hash_key" ON "password_reset_tokens"("token_hash");
+
+-- CreateIndex
+CREATE INDEX "refresh_tokens_expires_at_idx" ON "refresh_tokens"("expires_at");

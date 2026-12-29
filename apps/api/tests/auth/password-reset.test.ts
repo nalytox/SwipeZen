@@ -12,7 +12,7 @@ import { createOpaqueToken, hashToken } from '../../src/modules/auth/auth.tokens
 import { testApp } from '../helpers/app'
 import { resetDb, testPrisma } from '../helpers/db'
 import { createCandidate } from '../helpers/factories'
-import { createSession, raceOn, waitForLocks } from './helpers'
+import { createSession, raceOn, runInOrder } from './helpers'
 
 const HOUR = 60 * 60 * 1000
 const app = testApp()
@@ -270,33 +270,46 @@ describe('POST /auth/reset-password', () => {
       }
     }
 
-    // Los dos pedidos terminan escribiendo en refresh_tokens: bloquearla fija quién va primero.
-    async function runInOrder<T>(first: () => PromiseLike<T>, second: () => PromiseLike<T>) {
-      const { results } = await testPrisma.$transaction(async (tx) => {
-        await tx.$executeRaw`LOCK TABLE refresh_tokens IN SHARE MODE`
-        const one = Promise.resolve(first())
-        await waitForLocks(tx, 1)
-        const two = Promise.resolve(second())
-        await waitForLocks(tx, 2)
-        return { results: Promise.all([one, two]) }
-      })
-      return results
-    }
-
     it('con el cambio ya en curso, el login da 401 y no abre sesión', async () => {
       const { login, reset, openSessions } = await setup()
       const [resetRes, loginRes] = await runInOrder(reset, login)
-      expect(resetRes?.status).toBe(204)
-      expect(loginRes?.status).toBe(401)
-      expect(loginRes?.body.error.code).toBe('INVALID_CREDENTIALS')
+      expect(resetRes.status).toBe(204)
+      expect(loginRes.status).toBe(401)
+      expect(loginRes.body.error.code).toBe('INVALID_CREDENTIALS')
       expect(await openSessions()).toBe(0)
     })
 
     it('con el login ya en curso, el cambio cierra esa sesión', async () => {
       const { login, reset, openSessions } = await setup()
       const [loginRes, resetRes] = await runInOrder(login, reset)
-      expect(loginRes?.status).toBe(200)
-      expect(resetRes?.status).toBe(204)
+      expect(loginRes.status).toBe(200)
+      expect(resetRes.status).toBe(204)
+      expect(await openSessions()).toBe(0)
+    })
+  })
+
+  describe('si se cruza con un refresh de una sesión abierta', () => {
+    async function setup() {
+      const { userId, refreshToken } = await createSession()
+      const token = await createResetToken(userId)
+      return {
+        refresh: () => post('refresh', { refreshToken }),
+        reset: () => post('reset-password', { token, password: 'Clave-nueva-2' }),
+        openSessions: () => testPrisma.refreshToken.count({ where: { userId, revokedAt: null } }),
+      }
+    }
+
+    it('si el cambio llega primero, no queda ninguna sesión abierta', async () => {
+      const { refresh, reset, openSessions } = await setup()
+      const [resetRes] = await runInOrder(reset, refresh)
+      expect(resetRes.status).toBe(204)
+      expect(await openSessions()).toBe(0)
+    })
+
+    it('si el refresh llega primero, el cambio cierra también la sesión renovada', async () => {
+      const { refresh, reset, openSessions } = await setup()
+      const [, resetRes] = await runInOrder(refresh, reset)
+      expect(resetRes.status).toBe(204)
       expect(await openSessions()).toBe(0)
     })
   })
