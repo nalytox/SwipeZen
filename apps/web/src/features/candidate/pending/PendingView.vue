@@ -87,6 +87,9 @@ function focusCard(index: number) {
   target?.focus()
 }
 
+// The same title may be in two companies.
+const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
+
 // On a narrow screen or with a large text, only as big as its longest word fits.
 function titleStyle(title: string, size: '--text-xl' | '--text-lg') {
   return { fontSize: `min(var(${size}), (100cqw - 3rem) / ${wordWidth(title)})` }
@@ -130,14 +133,14 @@ void load()
             <AppButton
               variant="secondary"
               :loading="discarding.has(offer.id)"
-              :aria-label="`Descartar ${offer.title}`"
+              :aria-label="`Descartar ${nameOf(offer)}`"
               @click="discard(offer, $event)"
             >
               Descartar
             </AppButton>
             <AppButton
               :disabled="discarding.has(offer.id)"
-              :aria-label="`Postular a ${offer.title}`"
+              :aria-label="`Postular a ${nameOf(offer)}`"
               @click="router.push({ name: 'candidate.apply', params: { id: offer.id } })"
             >
               Postular
@@ -159,7 +162,7 @@ void load()
             <AppButton
               variant="secondary"
               :loading="discarding.has(offer.id)"
-              :aria-label="`Quitar de la lista ${offer.title}`"
+              :aria-label="`Quitar de la lista ${nameOf(offer)}`"
               @click="discard(offer, $event)"
             >
               Quitar de la lista
