@@ -58,9 +58,14 @@ async function open(buffer: Buffer): Promise<Buffer> {
         message: `La imagen es demasiado grande. Una de este tipo puede tener hasta ${Math.floor(max)} megapíxeles.`,
       })
     }
-    // Con el esfuerzo normal, un WebP grande tarda más del doble y pesa casi lo mismo. force: false
-    // deja los demás formatos como vienen.
-    return await image.autoOrient().webp({ effort: 2, force: false }).toBuffer()
+    // Con el esfuerzo normal, un WebP grande tarda más del doble y pesa casi lo mismo. Optimizar el
+    // JPEG lo guarda entero en memoria, hasta 140 MB más, para que pese un poco menos. force: false
+    // deja cada formato como viene.
+    return await image
+      .autoOrient()
+      .webp({ effort: 2, force: false })
+      .jpeg({ optimiseCoding: false, force: false })
+      .toBuffer()
   } catch (err) {
     if (err instanceof AppError) throw err
     logger.warn({ err }, 'No se pudo abrir una imagen subida')

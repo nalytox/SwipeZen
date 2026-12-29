@@ -46,7 +46,7 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 | PNG de 16 bits por canal, a color | 12,5; con transparencia, 9,375 |
 
 - Antes de guardar una imagen, la API la endereza y le quita los metadatos, que pueden decir dónde se tomó. Una animación queda en su primer cuadro. Vale también para `PHOTO`, aunque sea privada: la ven las empresas a las que esa persona postula. El CV se guarda tal como llega.
-- Los límites de peso valen para el archivo que llega. Una imagen se vuelve a comprimir al limpiarla, y lo guardado puede pesar algo más de 3 MB.
+- Los límites de peso valen para el archivo que llega. Una imagen se vuelve a comprimir al limpiarla, y lo guardado puede pesar más de 3 MB.
 - También se rechaza, como una imagen dañada, un archivo hecho para ocupar a la API: un JPEG de más de 100 pasadas o un WebP de más de 1000 cuadros. Una foto progresiva normal tiene unas 10 pasadas. Se cuentan las marcas de pasada o de cuadro en todo el archivo, también en los metadatos y después del final.
 - La API abre las imágenes de a una, para no quedarse sin memoria ni frenar el ingreso. Si ya hay 10 esperando, responde 429 enseguida.
 - Cada cuenta puede subir 30 archivos cada 15 minutos, sumando todos los tipos y también los intentos que fallan.
