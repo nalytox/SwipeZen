@@ -57,6 +57,7 @@ Si dice que la app no se instaló o que la firma no coincide, desinstala la ante
 - El refresh token se guarda con `@aparajita/capacitor-secure-storage`: cifrado con una clave del [Keystore de Android](https://developer.android.com/privacy-and-security/keystore), que no sale del teléfono. No entra en las copias de seguridad.
 - La app pide el modo móvil de C-05 y no usa cookies. La web de navegador sigue con su cookie.
 - Quedarse sin red no cierra la sesión. La cierran salir, entrar con otra cuenta o que la API rechace el token.
+- Si la app se abre sin red, muestra el ingreso con un aviso y un botón Reintentar. También prueba sola cada 10 segundos y al volver a la app. Cuando la API responde, la persona entra a su inicio.
 - El registro de Capacitor está apagado porque escribe en el log del teléfono lo que recibe cada plugin, también el token.
 
 Se eligió ese plugin entre los que se publican en npm:
@@ -73,9 +74,13 @@ La app solo declara el de internet. El CV y las fotos se eligen con el selector 
 
 Al descargar un CV se abre el menú de compartir de Android, para guardarlo, abrirlo o enviarlo.
 
+Las fotos que deja la cámara y los CV compartidos se borran del teléfono al abrir la app y al cerrar sesión. Un CV compartido hace menos de 10 minutos se queda hasta la próxima vez, porque la app que lo recibió puede estar leyéndolo.
+
 ## Prueba en el emulador
 
-El workflow `Android` instala el APK en un emulador con Android 15, levanta la API con los datos de demostración y corre `apps/web/e2e/android/candidate.android.ts`. Si falla, deja la pantalla y el logcat en Artifacts.
+El workflow `Android` instala el APK en un emulador con Android 15, levanta la API con los datos de demostración y corre `apps/web/e2e/android/candidate.android.ts`. El flujo ingresa, decide, sube un CV y una foto, postula, cierra y abre la app, y prueba el botón Atrás y el teclado. No prueba la cámara.
+
+Si falla, el log del trabajo muestra la página, las peticiones, los errores y el logcat de la app, sin contraseñas ni tokens. La captura de pantalla y el logcat completo quedan en Artifacts.
 
 Usa Playwright, que ya está en el repo y se conecta al WebView por adb. Lo que no es parte de la página, como el selector de archivos, se toca con adb. Maestro haría lo mismo, pero suma otra herramienta y otro lenguaje.
 
