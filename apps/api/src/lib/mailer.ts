@@ -30,8 +30,16 @@ export function createMailer(config: Env['mail']): Mailer {
       },
     }
   }
-  const { host, port, from } = config
-  const transport = nodemailer.createTransport({ host, port })
+  const { host, port, from, auth } = config
+  const transport = nodemailer.createTransport({
+    host,
+    port,
+    // El 465 parte cifrado; los demás se cifran después de conectar, con STARTTLS.
+    secure: port === 465,
+    // Sin esto, un servidor que no ofrece cifrado recibiría la clave en claro.
+    requireTLS: auth !== undefined,
+    auth,
+  })
   return {
     async send(mail) {
       try {
