@@ -56,7 +56,7 @@ La imagen usó 106 MB de memoria recién partida y sin carga, así que 512 MB al
 
 El costo es la espera: la primera visita después de 15 minutos tarda cerca de un minuto. El día que la muestren, abran la página un rato antes, o suban el servicio a Starter (US$7 al mes, cobrado por segundo) y bájenlo después.
 
-**R2 tiene que esperar a `STORAGE_PROVIDER=s3`, que todavía no existe.** Hasta entonces Render gratis pierde los CV y las fotos cada vez que se duerme: las cuentas y las ofertas siguen, pero esos archivos dan 404. No conviene mostrar la demo antes. Si hay apuro, la salida es Render Starter con un disco montado en `/data`.
+**R2 tiene que esperar a `STORAGE_PROVIDER=s3`, que todavía no existe.** Hasta entonces Render gratis pierde los CV y las fotos cada vez que se duerme: las cuentas y las ofertas siguen, pero esos archivos dan 404. Hay que esperar a que exista antes de mostrar la demo. Un Render Starter con un disco montado en `/data` podría servir antes, pero está **sin comprobar**: la imagen corre con el usuario 1000 y no se encontró en la documentación de Render de quién queda el disco. Si queda de root, no se podría subir ningún archivo.
 
 ## Pasos
 
@@ -83,7 +83,7 @@ Es `DATABASE_URL`. Trae la clave: no la pegues en un chat, un PR ni un archivo d
 | Variable | Valor |
 |---|---|
 | `DATABASE_URL` | La de Neon, sin `-pooler` |
-| `WEB_ORIGIN` | `https://<nombre>.onrender.com`, la dirección que Render le da al servicio. Va en los enlaces de los correos |
+| `WEB_ORIGIN` | `https://<nombre>.onrender.com`, sin barra al final. Va en los enlaces de los correos. Se confirma en el punto 6 |
 | `JWT_ACCESS_SECRET` | Uno nuevo: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `TRUST_PROXY_HOPS` | `1` para partir; se ajusta en el paso 5 |
 | `MAIL_TRANSPORT` | `memory`, o `smtp` con las del paso 6 |
@@ -92,7 +92,8 @@ Es `DATABASE_URL`. Trae la clave: no la pegues en un chat, un PR ni un archivo d
 No pongas `NODE_ENV`, `PORT`, `STORAGE_DIR` ni `WEB_DIST_DIR`: la imagen ya los trae, y `PORT` lo cambia Render.
 
 4. En "Health Check Path" escribe `/api/v1/health` **solo con el tipo Free**. Esa ruta consulta la base, y en un servicio que no se duerme mantendría a Neon encendida las 720 horas del mes, sobre las 400 gratis. Con Starter, deja `/`.
-5. Crea el servicio. Al partir, la imagen aplica las migraciones y recién después atiende. Si una falla, no parte y Render deja la versión anterior.
+5. Crea el servicio. Al partir, la imagen aplica las migraciones y recién después atiende. Si una falla, no parte. Render sigue entonces con la versión anterior, salvo en el primer despliegue: ahí no hay una anterior y la dirección queda sin servicio hasta arreglarlo. Qué hacer está en "Si una migración queda a medias".
+6. Compara `WEB_ORIGIN` con la dirección que Render muestra arriba en el servicio. Si el nombre estaba tomado, Render le agrega algo. Si no son iguales, corrige la variable y vuelve a desplegar: con otra dirección, los enlaces de los correos llevan a un sitio que no es este.
 
 ### 4. Comprobar que quedó bien
 
@@ -107,23 +108,35 @@ Después, en el navegador: crea una cuenta, recarga y comprueba que sigue abiert
 
 ### 5. Ajustar `TRUST_PROXY_HOPS`
 
-Dice cuántos proxies hay entre internet y la API. Con uno de menos, todas las personas comparten un solo límite de 10 intentos. Con uno de más, cualquiera inventa su IP y se lo salta. Render pone los suyos delante y no se encontró el número en su documentación, así que hay que medirlo:
+Dice cuántos proxies hay entre internet y la API. Con uno de menos, el límite de 10 intentos lo comparten muchas personas, o cambia de un intento a otro. Con uno de más, cualquiera inventa su IP y se lo salta. No se encontró el número de Render en su documentación, así que hay que medirlo.
+
+En Git Bash, macOS o Linux:
 
 ```bash
-# A: once intentos seguidos. El último debe dar 429.
-for i in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' $URL/api/v1/auth/login \
-  -H 'Content-Type: application/json' -d '{"email":"nadie@example.com","password":"no-existe-1"}'; done
-# B: inventando una IP distinta cada vez. Todos deben seguir en 429.
-for i in $(seq 5); do curl -s -o /dev/null -w '%{http_code}\n' $URL/api/v1/auth/login \
-  -H 'Content-Type: application/json' -H "X-Forwarded-For: 203.0.113.$i" \
-  -d '{"email":"nadie@example.com","password":"no-existe-1"}'; done
+URL=https://<nombre>.onrender.com
+intento() {
+  curl -s -o /dev/null -w '%{http_code}' "$URL/api/v1/auth/login" -H 'Content-Type: application/json' \
+    -d '{"email":"nadie@example.com","password":"no-existe-1"}' "$@"
+}
+for i in $(seq 40); do intento > /dev/null; done   # gasta el límite
+for i in $(seq 10); do
+  echo "normal $(intento)   inventada $(intento -H "X-Forwarded-For: 198.18.$((RANDOM % 256)).$((RANDOM % 256))")"
+done
 ```
 
-- Justo después de A, intenta entrar desde un teléfono con datos móviles, no con el mismo wifi. Si también queda bloqueado, falta uno: súbelo en 1, espera el despliegue y repite todo.
-- Si en B aparece un 401, sobra uno: bájalo en 1 y repite.
-- Quedó bien cuando B da siempre 429 y el teléfono puede entrar.
+`429` es bloqueado y `401` es que dejó intentar. Parte con `TRUST_PROXY_HOPS=1`, corre todo dos veces y busca el resultado:
 
-Si no hay un número que cumpla las dos, deja el más bajo: es incómodo, pero no abre nada. El límite se levanta a los 15 minutos o al reiniciar el servicio.
+| `normal` | `inventada` | Qué significa | Qué hacer |
+|---|---|---|---|
+| Algún 401 | Cualquiera | Falta al menos uno: la API ve la IP de los proxies, que son varios y cambian | Sube 1 y repite |
+| Siempre 429 | Siempre 429 | Todavía no se sabe: pasa con el valor correcto y también si falta uno y el proxy tiene una sola IP | Sube 1 y repite |
+| Siempre 429 | Siempre 401 | Sobra uno: la IP inventada se salta el límite | **Baja 1. Ese es el valor** |
+| Siempre 429 | Mezclado | La prueba quedó a medias | Repite sin cambiar nada |
+
+- Después de cada cambio, espera a que termine el despliegue. Al reiniciarse, la API olvida los intentos anteriores.
+- No te quedes con el primer valor que bloquea: hay que llegar a ver que la IP inventada se salta el límite y volver uno atrás. No dejes puesto el valor que sobra.
+- Al terminar, corre la prueba una vez más con el valor final: las dos columnas deben dar siempre 429. Como dato extra, un teléfono con datos móviles debería poder entrar mientras tu computador está bloqueado. No decidas solo por eso.
+- Si llegas a 5 y la IP inventada nunca se salta el límite, el servicio borra esa cabecera y este método no sirve. Vuelve a 1 y pregunta a su soporte cuántos proxies agrega.
 
 ### 6. El correo (tú, opcional)
 
@@ -142,11 +155,15 @@ Con usuario y clave, la API solo envía por una conexión cifrada: si el servido
 
 ### 7. Los datos de la demo
 
-El seed no corre en la imagen, a propósito. Si deciden usar sus datos, se carga desde el repo, con el mismo commit que está en línea:
+El seed no corre en la imagen, a propósito. Si deciden usar sus datos, se carga desde una copia del repo en el mismo commit que está en línea, y después del primer despliegue, que es el que crea las tablas:
 
 ```bash
+npm ci
+[ -f .env ] || cp .env.example .env
 DATABASE_URL='<la de Neon>' npm run db:seed
 ```
+
+Además de `DATABASE_URL`, el seed exige `WEB_ORIGIN`, `JWT_ACCESS_SECRET` y `MAIL_TRANSPORT` con sus variables. No las usa, así que sirven las de `.env.example`. La `DATABASE_URL` escrita en el comando gana sobre la de `.env`, y no hace falta guardarla ahí. No definas `NODE_ENV=production`: el seed se niega a correr.
 
 - **Sus cuentas usan `Demo1234!`, una contraseña publicada en el README.** Cualquiera podría entrar con ellas, cambiar los datos y ver lo que otras personas envíen a esas empresas. Sirve para mostrarla un rato, no para dejarla abierta y pedirle a la gente que suba su CV.
 - Con `local`, los CV y las imágenes del seed quedan en el computador que lo corre, no en Render. Los datos completos necesitan `s3`: ahí se pasan también las variables `S3_*`.
@@ -167,7 +184,13 @@ docker run --rm --name swipezen-app --network swipezen -p 3000:3000 -v swipezen-
 
 Si parte antes que la base, falla: repite el último comando. Abre <http://localhost:3000> con Chrome. La sesión usa una cookie `Secure`, y Chrome la acepta en `localhost` aunque sea por http. Desde otro equipo, con `http://192.168...`, la sesión no se guarda: hace falta https. Safari puede rechazarla también en `localhost`; no se probó.
 
-Para borrar todo: `docker rm -f swipezen-db; docker network rm swipezen; docker volume rm swipezen-archivos`.
+Para borrar todo, la app primero, porque la red no se puede borrar mientras alguien la use:
+
+```bash
+docker rm -f -v swipezen-app swipezen-db
+docker network rm swipezen
+docker volume rm swipezen-archivos
+```
 
 Detrás de un proxy con certificado propio, el certificado se pasa solo para construir y no queda en la imagen: `docker build --secret id=extra_ca,src=<archivo.crt> --build-arg HTTPS_PROXY=<proxy> -t swipezen .`
 
@@ -176,10 +199,26 @@ Detrás de un proxy con certificado propio, el certificado se pasa solo para con
 | Qué se ve | Qué revisar |
 |---|---|
 | No parte y dice "Variables de entorno inválidas" | Nombra la variable y qué le falta |
+| No parte y dice `P3009` | Una migración quedó a medias: más abajo |
 | No parte y dice `STORAGE_PROVIDER=s3 todavía no está disponible` | Usa `local` |
 | `/api/v1/health` da 503 | La API está arriba y la base no contesta en 3 segundos. En Neon, revisa si se acabaron las horas del mes |
 | La sesión se cierra al recargar | Se está abriendo por http, o la web y la API quedaron en dominios distintos |
 | Todas las personas reciben "Demasiados intentos" | `TRUST_PROXY_HOPS` quedó corto: paso 5 |
+| Los enlaces de los correos llevan a otra dirección | `WEB_ORIGIN` no es la del servicio |
 | Un disco montado en `/data` no deja escribir | La imagen corre con el usuario 1000, no como root: la carpeta tiene que ser de ese usuario |
 
 Para volver atrás, en Render elige un despliegue anterior y "Rollback". El código vuelve, pero las migraciones no se deshacen.
+
+### Si una migración queda a medias
+
+En los registros aparece primero el error de la base, con `P3018`, y en cada intento siguiente `P3009`: Prisma no sigue mientras haya una migración marcada como fallida. Reiniciar no lo arregla. Desde una copia del repo, con `npm ci` hecho:
+
+1. Mira cuál falló: `cd apps/api && DATABASE_URL='<la de Neon>' npx prisma migrate status`. El motivo está en los registros del primer intento.
+2. Revisa en la base si alcanzó a cambiar algo. En Postgres, una migración que falla se deshace completa, salvo que su SQL maneje sus propias transacciones o use `CONCURRENTLY`.
+3. Elige una:
+   - **No quedó nada de ella, o lo deshiciste a mano.** Márcala como deshecha y arregla la causa. Con el despliegue siguiente se aplica de nuevo:
+     `DATABASE_URL='<la de Neon>' npx prisma migrate resolve --rolled-back <nombre de la carpeta>`
+   - **Terminaste a mano todos sus pasos.** Márcala como aplicada: `DATABASE_URL='<la de Neon>' npx prisma migrate resolve --applied <nombre de la carpeta>`. Si falta un paso, la app queda andando sobre una base incompleta.
+4. Vuelve a desplegar.
+
+`migrate resolve` solo cambia la anotación de Prisma, no las tablas. Si hay datos que importan, crea antes una rama de la base en Neon, que sirve de copia. No uses `db:reset`: borra todo. Más detalle, en la [guía de Prisma](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing).
