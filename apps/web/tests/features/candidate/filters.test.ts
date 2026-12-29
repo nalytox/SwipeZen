@@ -53,16 +53,27 @@ describe('panel de filtros', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Filtros')
   })
 
-  it.each([
-    ['en el teléfono, donde ocupa la pantalla, es el título principal', false, 'H1'],
-    ['en escritorio va bajo el de Explorar', true, 'H2'],
-  ])('%s', async (_name, desktop, tag) => {
-    stubScreen({ desktop })
+  it('en escritorio su título va bajo el de Explorar, y al cambiar el ancho guarda el foco', async () => {
+    let isWide = false
+    const changes: (() => void)[] = []
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return isWide
+      },
+      addEventListener: (_type: string, listener: () => void) => changes.push(listener),
+      removeEventListener: vi.fn(),
+    }))
     const { follow } = await mountExplore()
     await follow('Filtros')
-
     const title = document.activeElement!
-    expect([title.tagName, title.textContent!.trim()]).toEqual([tag, 'Filtros'])
+    expect(title.textContent!.trim()).toBe('Filtros')
+    expect(title.getAttribute('aria-level')).toBeNull()
+
+    isWide = true
+    for (const change of changes) change()
+    await flushPromises()
+    expect(document.activeElement).toBe(title)
+    expect(title.getAttribute('aria-level')).toBe('2')
   })
 
   it('el botón Atrás lo cierra y sigue en Explorar', async () => {
@@ -189,12 +200,9 @@ describe('historial', () => {
 
   it.each([false, true])('Atrás conserva lo elegido (en escritorio: %s)', async (desktop) => {
     stubScreen({ desktop })
-    const { main, follow, click, go, titles, router } = await mountExplore(
-      '/candidato?area=Salud',
-      {
-        before: '/candidato/matches',
-      },
-    )
+    const { follow, click, go, titles, router } = await mountExplore('/candidato?area=Salud', {
+      before: '/candidato/matches',
+    })
     await follow('1 filtro')
     await click('Remoto')
     await click('Con sueldo publicado')
@@ -209,7 +217,7 @@ describe('historial', () => {
 
     await go(1)
     expect(path(router)).toBe(`${chosen}&filtros=1`)
-    expect(main.find('section[aria-label="Filtros"]').exists()).toBe(true)
+    expect(titles()).toContain('Filtros')
 
     await go(-1)
     expect(path(router)).toBe(chosen)

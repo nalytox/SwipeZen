@@ -193,22 +193,23 @@ function typedSalary() {
 
 defineExpose({ typedSalary })
 
-onMounted(() => root.value?.querySelector<HTMLElement>('h1, h2')?.focus())
+onMounted(() => root.value?.querySelector('h1')?.focus())
 onBeforeUnmount(() => clearTimeout(salaryTimer))
 </script>
 
 <template>
   <section ref="root" aria-label="Filtros">
-    <!-- As the compact PageHeader, which only has an h1. -->
+    <!-- As the compact PageHeader, which has no level to set. The tag stays, because changing it with
+         the width would drop the focus. -->
     <header class="@container px-2 pt-6.5 pb-4.5 lg:px-0">
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-3.5">
-        <component
-          :is="isDesktop ? 'h2' : 'h1'"
+        <h1
+          :aria-level="isDesktop ? 2 : undefined"
           tabindex="-1"
           class="grow text-2xl text-[length:min(var(--text-2xl),100cqw/6.5)] font-bold wrap-anywhere"
         >
           Filtros
-        </component>
+        </h1>
         <button type="button" class="link-quiet" @click="clear">Limpiar</button>
       </div>
     </header>
