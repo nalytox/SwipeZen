@@ -23,7 +23,7 @@ import { apiErrorMessage } from '../../auth/formErrors'
 import { saveDecision } from '../deck/decisions'
 import { swipeFailure } from '../deck/swipeFailure'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
-import { applyFailure, type ApplyFailure } from './applyFailure'
+import { applyFailure, mayHaveArrived, type ApplyFailure } from './applyFailure'
 import { useStillHere } from './useStillHere'
 
 const props = defineProps<{
@@ -255,12 +255,15 @@ async function onFailure(error: unknown) {
   const failure = applyFailure(error)
   if (failure === 'duplicate' || failure === 'unavailable') draft.remove()
   if (!(await isStillHere())) {
-    notifyFailure(failure)
+    notifyFailure(failure, mayHaveArrived(error))
     return
   }
   if (failure === 'unsent') {
     sending.value = false
-    sendError.value = `No pudimos enviar tu postulación. ${apiErrorMessage(error)}`
+    const notice = mayHaveArrived(error)
+      ? 'No sabemos si se envió tu postulación.'
+      : 'No pudimos enviar tu postulación.'
+    sendError.value = `${notice} ${apiErrorMessage(error)}`
     // The button lost the focus while it was disabled.
     await focus('[type="submit"]')
     return
@@ -278,12 +281,14 @@ function notify(message: string, kind: ToastKind) {
   if (draft.isSameAccount()) toast.show(message, kind)
 }
 
-function notifyFailure(failure: ApplyFailure) {
+function notifyFailure(failure: ApplyFailure, isUncertain: boolean) {
   const title = `«${props.offer.title}»`
   // It may be one that they withdrew.
   if (failure === 'duplicate') notify(`Ya habías postulado a ${title}.`, 'info')
   else if (failure === 'unavailable') notify(`${title} ya no está disponible.`, 'error')
-  else notify(`No pudimos enviar tu postulación a ${title}.`, 'error')
+  else if (isUncertain) {
+    notify(`No sabemos si se envió tu postulación a ${title}. Revísala en Postulaciones.`, 'error')
+  } else notify(`No pudimos enviar tu postulación a ${title}.`, 'error')
 }
 </script>
 
