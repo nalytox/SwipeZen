@@ -4,14 +4,14 @@ import { clearFiles } from '../../src/native/clearFiles'
 
 vi.mock('@capacitor/filesystem', () => ({
   Directory: { Cache: 'CACHE', External: 'EXTERNAL' },
-  Filesystem: { rmdir: vi.fn(), readdir: vi.fn(), deleteFile: vi.fn() },
+  Filesystem: { rmdir: vi.fn(), readdir: vi.fn() },
 }))
 vi.mock('@capacitor/share', () => ({ Share: {} }))
 
 const sharedAgo = (name: string, minutes: number): FileInfo => ({
   name,
-  type: 'file',
-  size: 1,
+  type: 'directory',
+  size: 0,
   mtime: Date.now() - minutes * 60_000,
   uri: `file:///cache/downloads/${name}`,
 })
@@ -19,7 +19,6 @@ const sharedAgo = (name: string, minutes: number): FileInfo => ({
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(Filesystem.rmdir).mockResolvedValue()
-  vi.mocked(Filesystem.deleteFile).mockResolvedValue()
   vi.mocked(Filesystem.readdir).mockResolvedValue({ files: [] })
 })
 
@@ -33,14 +32,13 @@ describe('clearFiles', () => {
     })
   })
 
-  it('borra el CV compartido, salvo que otra app todavía lo pueda estar leyendo', async () => {
+  it('borra los CV compartidos, salvo que otra app todavía los pueda estar leyendo', async () => {
     vi.mocked(Filesystem.readdir).mockResolvedValue({
-      files: [sharedAgo('viejo.pdf', 11), sharedAgo('recién.pdf', 1)],
+      files: [sharedAgo('viejo', 11), sharedAgo('reciente', 1)],
     })
     await clearFiles()
-    expect(vi.mocked(Filesystem.deleteFile).mock.calls).toEqual([
-      [{ path: 'downloads/viejo.pdf', directory: 'CACHE' }],
-    ])
+    const deleted = vi.mocked(Filesystem.rmdir).mock.calls.map(([options]) => options.path)
+    expect(deleted).toEqual(['Pictures', 'downloads/viejo'])
   })
 
   it('sin nada que borrar no falla', async () => {
