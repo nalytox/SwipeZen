@@ -32,6 +32,7 @@ export const useAuthStore = defineStore('auth', () => {
   let sessionEpoch = 0
   let refreshInFlight: Promise<boolean> | null = null
   let restorePromise: Promise<boolean> | null = null
+  let isSigningIn = false
 
   function setSession(session: AuthResponse): void {
     accessToken.value = session.accessToken
@@ -54,12 +55,26 @@ export const useAuthStore = defineStore('auth', () => {
     else clearSession()
   }
 
-  async function login(input: LoginInput): Promise<void> {
-    changeSession(await authApi.login(input))
+  // Whoever is signing in is not asking for the previous session: one that is on its way back must
+  // not open now, nor try again until this ends.
+  async function signIn(request: () => Promise<AuthResponse>): Promise<void> {
+    sessionEpoch++
+    refreshInFlight = null
+    restorePromise = null
+    isSigningIn = true
+    try {
+      changeSession(await request())
+    } finally {
+      isSigningIn = false
+    }
   }
 
-  async function register(input: RegisterInput): Promise<void> {
-    changeSession(await authApi.register(input))
+  function login(input: LoginInput): Promise<void> {
+    return signIn(() => authApi.login(input))
+  }
+
+  function register(input: RegisterInput): Promise<void> {
+    return signIn(() => authApi.register(input))
   }
 
   // Rejects and keeps the session if the API did not close it: the cookie would still be alive, so
@@ -104,9 +119,13 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function restore(): Promise<boolean> {
+    if (isSigningIn) return Promise.resolve(isAuthenticated.value)
+    const epoch = sessionEpoch
     restorePromise ??= refresh().catch((error: unknown) => {
-      restorePromise = null
-      if (!isAuthenticated.value) restoreFailed.value = true
+      if (epoch === sessionEpoch) {
+        restorePromise = null
+        restoreFailed.value = !isAuthenticated.value
+      }
       throw error
     })
     return restorePromise

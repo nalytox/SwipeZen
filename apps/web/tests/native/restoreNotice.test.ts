@@ -6,12 +6,16 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import * as authApi from '../../src/api/auth'
 import { ApiRequestError } from '../../src/api/client'
 import App from '../../src/App.vue'
+import { useToast } from '../../src/composables/useToast'
 import { isNative } from '../../src/native/platform'
 import { createAuthGuard } from '../../src/router/guards'
 import { useAuthStore } from '../../src/stores/auth'
+import { deferred } from '../deferred'
 
 vi.mock('../../src/api/auth')
 vi.mock('../../src/native/platform')
+
+const { toasts, dismiss } = useToast()
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const REJECTED = new ApiRequestError(401, 'UNAUTHENTICATED', 'Debes iniciar sesión.')
@@ -73,6 +77,7 @@ beforeEach(() => {
 enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.useRealTimers()
+  for (const { id } of [...toasts.value]) dismiss(id)
 })
 
 describe('abrir la app sin red', () => {
@@ -141,6 +146,63 @@ describe('abrir la app sin red', () => {
   it('el 401 de un proxy cuenta como falta de red', async () => {
     vi.mocked(authApi.refresh).mockRejectedValue(PROXY)
     expect((await openApp()).notice()).toBe(true)
+  })
+})
+
+describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior', () => {
+  const BEA: AuthResponse = {
+    accessToken: 'access-bea',
+    user: { ...SESSION.user, id: '0b0f2f3e-0f0b-4d1c-8b52-6a0a4c1d2e33', email: 'bea@example.com' },
+  }
+  const WRONG = new ApiRequestError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.')
+
+  function signInSlowly() {
+    const answer = deferred<AuthResponse>()
+    vi.mocked(authApi.login).mockReturnValue(answer.promise)
+    const done = useAuthStore()
+      .login({ email: 'bea@example.com', password: 'Demo1234!' })
+      .catch(() => {})
+    return { ...answer, done }
+  }
+
+  it.each([
+    ['sale bien', (login: ReturnType<typeof signInSlowly>) => login.resolve(BEA), BEA.user],
+    ['tiene la clave mala', (login: ReturnType<typeof signInSlowly>) => login.reject(WRONG), null],
+  ])('si el ingreso %s, no se cruza el reintento', async (_case, finish, expected) => {
+    const app = await openApp()
+    // One retry has already left, and more are due while the API checks the password.
+    const late = deferred<AuthResponse>()
+    vi.mocked(authApi.refresh).mockReturnValueOnce(late.promise).mockResolvedValue(SESSION)
+    await vi.advanceTimersByTimeAsync(10_000)
+    const login = signInSlowly()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(authApi.refresh).toHaveBeenCalledTimes(2)
+
+    late.resolve(SESSION)
+    await flushPromises()
+    expect(useAuthStore().user).toBeNull()
+    expect(app.text()).toContain('Ingreso')
+
+    finish(login)
+    await login.done
+    await flushPromises()
+    expect(useAuthStore().user).toEqual(expected)
+  })
+
+  it('si el ingreso falla, después vuelve a intentar', async () => {
+    const app = await openApp()
+    const late = deferred<AuthResponse>()
+    vi.mocked(authApi.refresh).mockReturnValueOnce(late.promise)
+    await vi.advanceTimersByTimeAsync(10_000)
+    const login = signInSlowly()
+    late.resolve(SESSION)
+    login.reject(OFFLINE)
+    await login.done
+    expect(app.notice()).toBe(true)
+
+    vi.mocked(authApi.refresh).mockResolvedValue(SESSION)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(app.text()).toBe('Inicio')
   })
 })
 
