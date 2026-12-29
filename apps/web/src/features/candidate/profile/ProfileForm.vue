@@ -6,7 +6,6 @@ import {
 } from '@swipzen/shared/candidate'
 import { JOB_CATEGORIES } from '@swipzen/shared/common'
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
 import { saveOwnProfile } from '../../../api/candidate/profile'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -16,11 +15,11 @@ import AppTextarea from '../../../components/ui/AppTextarea.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { isNative } from '../../../native/platform'
-import { useAuthStore } from '../../../stores/auth'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { COMUNA_OPTIONS } from '../comunas'
+import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ profile: CandidateProfile | null }>()
 const emit = defineEmits<{ saved: [profile: CandidateProfile]; cancel: [] }>()
@@ -34,7 +33,6 @@ const AREA_OPTIONS = [
 ]
 
 const toast = useToast()
-const auth = useAuthStore()
 const isStillHere = useStillHere()
 
 // D-025: a category that was renamed or removed can still be saved in a profile.
@@ -54,10 +52,10 @@ const form = reactive({
   skills: props.profile?.skills.join(', ') ?? '',
   bio: props.profile?.bio ?? '',
 })
-const initial = JSON.stringify(form)
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
 const submitting = ref(false)
+const canDiscard = useUnsavedChanges(form, submitting)
 
 const root = useTemplateRef<HTMLFormElement>('root')
 
@@ -69,24 +67,6 @@ onMounted(() => {
   // The button that opened the form is gone, so keyboard users would lose their place.
   if (props.profile) focus('input')
 })
-
-// While it saves nothing is lost, and without a session there is nowhere to stay.
-function hasUnsavedChanges() {
-  return !submitting.value && auth.user !== null && JSON.stringify(form) !== initial
-}
-
-function canDiscard() {
-  return !hasUnsavedChanges() || window.confirm('¿Descartar lo que escribiste?')
-}
-
-onBeforeRouteLeave(() => canDiscard())
-
-function onBeforeUnload(event: BeforeUnloadEvent) {
-  if (hasUnsavedChanges()) event.preventDefault()
-}
-
-window.addEventListener('beforeunload', onBeforeUnload)
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 // The back button of Android arrives as Escape (native/start.ts). In the browser the form ignores it.
 function onBack(event: KeyboardEvent) {

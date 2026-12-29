@@ -404,6 +404,33 @@ describe.each([
     await pressEscape()
     expect(dialog().exists()).toBe(false)
   })
+
+  it('con cambios también pregunta, una sola vez, al ir a otra pantalla o recargar', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const { router, click, field } = await mountItems()
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented ? 'pregunta' : 'recarga'
+    }
+    await click(edit)
+    expect(reload()).toBe('recarga')
+    await field(label).setValue('Otro título')
+    expect(reload()).toBe('pregunta')
+
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(field(label).element.value).toBe('Otro título')
+
+    confirm.mockReturnValue(true)
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(reload()).toBe('recarga')
+  })
 })
 
 describe.each([
@@ -420,8 +447,10 @@ describe.each([
     failure: 'No guardamos tu formación.',
   },
 ])('salir mientras se guarda: $kind', ({ edit, update, failure }) => {
+  const saved = { ...CURRENT, ...SCHOOL }
+
   async function leaveSaving() {
-    const answer = deferred<never>()
+    const answer = deferred<Experience & Education>()
     vi.mocked(update).mockReturnValue(answer.promise)
     const { click, submit, leave } = await mountItems()
     await click(edit)
@@ -441,10 +470,11 @@ describe.each([
     expect(toasts.value).toMatchObject([{ kind: 'error', message: `${failure} ${error.message}` }])
   })
 
-  it('si falla con otra sesión ya abierta, no avisa', async () => {
+  it.each(['falla', 'sale bien'])('si %s con otra sesión ya abierta, no avisa', async (result) => {
     const answer = await leaveSaving()
     startNewSession()
-    answer.reject(OFFLINE)
+    if (result === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(saved)
     await flushPromises()
 
     expect(toasts.value).toEqual([])

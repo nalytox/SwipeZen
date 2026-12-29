@@ -92,15 +92,20 @@ async function load() {
 }
 
 // The button is about to go, so the focus waits in the title.
-function reload() {
+async function reload() {
   root.value?.querySelector('h1')?.focus()
-  void load()
+  await load()
 }
 
 // Saving replaces the whole profile: starting from old data would undo what another tab saved.
-function edit() {
+async function edit() {
   editing.value = true
-  reload()
+  await reload()
+  // Nobody is waiting for the form if they left or the session ended.
+  if (!loadError.value || !root.value || !auth.user) return
+  toast.show(`No pudimos abrir tu perfil. ${loadError.value}`, 'error')
+  loadError.value = null
+  await closeForm()
 }
 
 async function closeForm() {
