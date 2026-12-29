@@ -11,6 +11,8 @@ import type { S3Config } from '../config/env'
 import { AppError } from '../lib/errors'
 import type { StorageProvider } from './StorageProvider'
 
+const MAX_CONNECTIONS = 500
+
 export class S3StorageProvider implements StorageProvider {
   private readonly client: S3Client
   private readonly bucket: string
@@ -33,8 +35,9 @@ export class S3StorageProvider implements StorageProvider {
       // El cliente no trae plazos: un S3 que no responde dejaría colgada la petición.
       requestHandler: {
         // El tope por defecto es 50: con 50 descargas lentas, nadie más podría subir ni bajar nada.
-        httpAgent: { maxSockets: Infinity },
-        httpsAgent: { maxSockets: Infinity },
+        // Sin tope, muchas llenan la memoria: cada una en pausa retiene unos 300 KB.
+        httpAgent: { maxSockets: MAX_CONNECTIONS },
+        httpsAgent: { maxSockets: MAX_CONNECTIONS },
         connectionTimeout: 3000,
         requestTimeout: response,
         throwOnRequestTimeout: true,
