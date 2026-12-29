@@ -1,5 +1,8 @@
 import { App } from '@capacitor/app'
+import { watch } from 'vue'
 import type { Router } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import { clearFiles } from './clearFiles'
 
 // Behind these there is only the login, or the session that was just closed.
 export const EXIT_ROUTES = ['candidate.home', 'employer.home', 'auth.login']
@@ -8,6 +11,15 @@ export function startNativeApp(router: Router): void {
   void App.addListener('backButton', ({ canGoBack }) => goBack(router, canGoBack))
   // The keyboard shrinks the WebView, which can leave the field out of sight or under the menu.
   window.addEventListener('resize', showFocusedField)
+
+  void clearFiles()
+  const auth = useAuthStore()
+  watch(
+    () => auth.isAuthenticated,
+    (isAuthenticated) => {
+      if (!isAuthenticated) void clearFiles()
+    },
+  )
 }
 
 function goBack(router: Router, canGoBack: boolean): void {
@@ -15,7 +27,10 @@ function goBack(router: Router, canGoBack: boolean): void {
   const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
   if (!document.dispatchEvent(escape)) return
 
-  if (!canGoBack || EXIT_ROUTES.includes(String(router.currentRoute.value.name))) {
+  const { name, query } = router.currentRoute.value
+  // The filters are the same route with a query, on top of the entry they were opened from.
+  const isExit = EXIT_ROUTES.includes(String(name)) && query.filtros !== '1'
+  if (!canGoBack || isExit) {
     void App.minimizeApp()
   } else {
     router.back()

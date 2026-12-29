@@ -1,10 +1,15 @@
 import { App, type BackButtonListenerEvent } from '@capacitor/app'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { clearFiles } from '../../src/native/clearFiles'
 import { EXIT_ROUTES, startNativeApp } from '../../src/native/start'
 import { routes } from '../../src/router'
+import { useAuthStore } from '../../src/stores/auth'
 
 vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn(), minimizeApp: vi.fn() } }))
+vi.mock('../../src/native/clearFiles')
 
 const component = { template: '<p />' }
 const router = createRouter({
@@ -28,6 +33,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   document.body.innerHTML = ''
   await router.push({ name: 'candidate.profile' })
+  setActivePinia(createPinia())
   startNativeApp(router)
 })
 
@@ -60,6 +66,18 @@ describe('botón Atrás', () => {
     },
   )
 
+  it('con los filtros abiertos los cierra, y con filtros puestos pero cerrados minimiza', async () => {
+    await router.push({ name: 'candidate.home', query: { modalidad: 'remoto', filtros: '1' } })
+    pressBack()
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(App.minimizeApp).not.toHaveBeenCalled()
+
+    await router.push({ name: 'candidate.home', query: { modalidad: 'remoto' } })
+    pressBack()
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(App.minimizeApp).toHaveBeenCalledTimes(1)
+  })
+
   it('sin pantalla anterior deja la app en segundo plano', () => {
     pressBack(false)
     expect(App.minimizeApp).toHaveBeenCalledTimes(1)
@@ -87,5 +105,25 @@ describe('teclado', () => {
     button.focus()
     window.dispatchEvent(new Event('resize'))
     expect(button.scrollIntoView).not.toHaveBeenCalled()
+  })
+})
+
+describe('archivos con datos personales', () => {
+  it('se borran al abrir la app y al terminar la sesión, no al ingresar', async () => {
+    expect(clearFiles).toHaveBeenCalledTimes(1)
+
+    const auth = useAuthStore()
+    auth.accessToken = 'token'
+    auth.user = {
+      id: '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13',
+      email: 'rocio@example.com',
+      role: 'CANDIDATE',
+    }
+    await nextTick()
+    expect(clearFiles).toHaveBeenCalledTimes(1)
+
+    auth.accessToken = null
+    await nextTick()
+    expect(clearFiles).toHaveBeenCalledTimes(2)
   })
 })

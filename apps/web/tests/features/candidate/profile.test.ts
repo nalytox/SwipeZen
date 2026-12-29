@@ -4,10 +4,12 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getOwnProfile, getResumes, saveOwnProfile } from '../../../src/api/candidate/profile'
 import { useToast } from '../../../src/composables/useToast'
+import { isNative } from '../../../src/native/platform'
 import { deferred } from '../../deferred'
 import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
 
 vi.mock('../../../src/api/candidate/profile')
+vi.mock('../../../src/native/platform')
 
 const RESUME: Resume = {
   id: '88888888-8888-4888-8888-888888888888',
@@ -30,6 +32,7 @@ beforeEach(() => {
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const { id } of [...toasts.value]) dismiss(id)
 })
 
@@ -426,5 +429,76 @@ describe('editar el perfil', () => {
     await submit()
 
     expect(saveOwnProfile).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('el botón Atrás de Android mientras se edita', () => {
+  const pressBack = async () => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    document.dispatchEvent(event)
+    await flushPromises()
+    // If nobody cancels it, native/start.ts goes to the previous page.
+    return event.defaultPrevented ? 'se queda' : 'sale'
+  }
+  const answer = (discard: boolean) => vi.spyOn(window, 'confirm').mockReturnValue(discard)
+
+  beforeEach(() => {
+    vi.mocked(isNative).mockReturnValue(true)
+  })
+
+  it('sin cambios vuelve a la ficha sin preguntar, y desde ahí sale', async () => {
+    const confirm = answer(false)
+    const { main, click } = await mountProfile()
+    await click('Editar perfil')
+
+    expect(await pressBack()).toBe('se queda')
+    expect(main.find('form').exists()).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(await pressBack()).toBe('sale')
+  })
+
+  it('con cambios pregunta antes de perderlos', async () => {
+    const confirm = answer(false)
+    const { main, click, field } = await mountProfile()
+    await click('Editar perfil')
+    await field('Nombre *').setValue('Otra')
+
+    expect(await pressBack()).toBe('se queda')
+    expect(confirm).toHaveBeenCalledWith('¿Descartar lo que escribiste?')
+    expect(field('Nombre *').element.value).toBe('Otra')
+
+    confirm.mockReturnValue(true)
+    expect(await pressBack()).toBe('se queda')
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+  })
+
+  it('mientras guarda no hace nada', async () => {
+    vi.mocked(saveOwnProfile).mockReturnValue(new Promise(() => {}))
+    const { main, click, submit } = await mountProfile()
+    await click('Editar perfil')
+    await submit()
+
+    expect(await pressBack()).toBe('se queda')
+    expect(main.find('form').exists()).toBe(true)
+  })
+
+  it('en el primer perfil no hay ficha detrás: sale, y pregunta si ya escribió', async () => {
+    vi.mocked(getOwnProfile).mockRejectedValue(NOT_FOUND)
+    const confirm = answer(false)
+    const { field } = await mountProfile()
+    expect(await pressBack()).toBe('sale')
+
+    await field('Nombre *').setValue('Rocío')
+    expect(await pressBack()).toBe('se queda')
+    confirm.mockReturnValue(true)
+    expect(await pressBack()).toBe('sale')
+  })
+
+  it('en el navegador Escape no cierra el formulario', async () => {
+    vi.mocked(isNative).mockReturnValue(false)
+    const { main, click } = await mountProfile()
+    await click('Editar perfil')
+    expect(await pressBack()).toBe('sale')
+    expect(main.find('form').exists()).toBe(true)
   })
 })
