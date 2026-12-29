@@ -51,8 +51,13 @@ export async function refresh(): Promise<AuthResponse> {
     if (refreshToken) await replaceRefreshToken(sent, refreshToken)
     return session
   } catch (error) {
-    // Only a 401 says that it no longer works. Offline or with a 500 it has to stay.
-    if (error instanceof ApiRequestError && error.status === 401) {
+    // Only this answer says that it no longer works. Offline, with a 500 or with the 401 of a proxy
+    // on the way it has to stay.
+    if (
+      error instanceof ApiRequestError &&
+      error.status === 401 &&
+      error.code === 'UNAUTHENTICATED'
+    ) {
       await replaceRefreshToken(sent, null)
     }
     throw error
@@ -63,7 +68,8 @@ export async function logout(): Promise<void> {
   if (!isNative()) return apiFetch<void>('/auth/logout', { method: 'POST' })
 
   const { getRefreshToken, setRefreshToken } = await secureStorage()
-  const refreshToken = await getRefreshToken()
+  // If the phone cannot read it there is nothing to send, and it must not prevent signing in.
+  const refreshToken = await getRefreshToken().catch(() => null)
   if (!refreshToken) return
   await apiFetch<void>('/auth/logout', { method: 'POST', body: { refreshToken } })
   await setRefreshToken(null)

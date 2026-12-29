@@ -75,9 +75,12 @@ describe('refresh token en el teléfono', () => {
     expect(await reading).toBe('nuevo')
   })
 
-  it('si el teléfono no puede leerlo, no hay sesión', async () => {
-    vi.mocked(SecureStorage.getItem).mockRejectedValue(new Error('osError'))
-    expect(await (await openApp()).getRefreshToken()).toBeNull()
+  it('un fallo al leerlo no se recuerda como si no hubiera sesión', async () => {
+    disk = 'uno'
+    vi.mocked(SecureStorage.getItem).mockRejectedValueOnce(new Error('osError'))
+    const tokens = await openApp()
+    await expect(tokens.getRefreshToken()).rejects.toThrow('osError')
+    expect(await tokens.getRefreshToken()).toBe('uno')
   })
 
   it('si no puede guardarlo, la sesión sirve hasta cerrar la app', async () => {
