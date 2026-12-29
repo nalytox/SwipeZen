@@ -6,10 +6,8 @@ import { useUpload } from '../../src/composables/useUpload'
 
 const BASE = 'http://localhost:3000/api/v1'
 
-const TOO_LARGE_MESSAGE =
-  'El archivo es demasiado grande. El máximo es 5 MB para el CV y 3 MB para las imágenes.'
-const UNSUPPORTED_MESSAGE =
-  'Ese tipo de archivo no está permitido. Sube un PDF para el CV o una imagen JPG, PNG o WebP.'
+const TOO_LARGE_MESSAGE = 'El CV puede pesar hasta 5 MB.'
+const UNSUPPORTED_MESSAGE = 'Ese tipo de archivo no está permitido. El CV tiene que ser un PDF.'
 
 class FakeXhr {
   static instances: FakeXhr[] = []
@@ -107,7 +105,7 @@ describe('useUpload', () => {
     const { upload } = useUpload()
     const file = pdf()
 
-    const pending = upload('/employers/me/logo', file, { field: 'logo' })
+    const pending = upload('/otra/ruta', file, { field: 'logo' })
     const xhr = lastXhr()
     xhr.respond(200, { ok: true })
 
@@ -299,4 +297,30 @@ describe('useUpload', () => {
     expect(error.value).toBe('No pudimos conectar con el servidor.')
     expect(uploading.value).toBe(false)
   })
+
+  it.each([
+    ['/candidates/me/resume', 'image/png', 1, UNSUPPORTED_MESSAGE],
+    ['/candidates/me/resume', 'application/pdf', 6, TOO_LARGE_MESSAGE],
+    ['/candidates/me/photo', 'image/png', 4, 'La foto puede pesar hasta 3 MB.'],
+    [
+      '/candidates/me/photo',
+      'image/gif',
+      1,
+      'Ese tipo de archivo no está permitido. La foto tiene que ser JPG, PNG o WebP.',
+    ],
+    ['/employers/me/logo', 'image/png', 4, 'El logo puede pesar hasta 3 MB.'],
+    ['/employers/me/image?shape=WIDE', 'image/png', 4, 'La imagen puede pesar hasta 3 MB.'],
+  ])(
+    'to %s, a %s of %i MB is refused without sending it',
+    async (path, type, megabytes, message) => {
+      const { upload, uploading, error } = useUpload()
+      const file = new File(['x'], 'archivo', { type })
+      Object.defineProperty(file, 'size', { value: megabytes * 1024 * 1024 })
+
+      await expect(upload(path, file)).rejects.toMatchObject({ message })
+      expect(FakeXhr.instances).toHaveLength(0)
+      expect(error.value).toBe(message)
+      expect(uploading.value).toBe(false)
+    },
+  )
 })
