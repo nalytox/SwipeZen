@@ -103,7 +103,7 @@ test('«Más tarde» la deja en Por completar, y desde ahí se postula una sola 
   await button(page, 'Más tarde').click()
 
   await expect(title(page)).toHaveText('Por completar')
-  await button(page, 'Postular a Tapicera').click()
+  await button(page, `Postular a Tapicera de ${COMPANY.name}`).click()
   await button(page, 'Siguiente').click()
   await goToConfirm(page)
   await button(page, 'Confirmar postulación').dblclick()
@@ -146,7 +146,7 @@ test('sin perfil ni CV lleva a completarlos y vuelve a la postulación', async (
   await back.click()
   await expect(title(page)).toHaveText('Dos preguntas')
   await button(page, 'Más tarde').click()
-  await expect(button(page, 'Postular a Tapicera')).toBeVisible()
+  await expect(button(page, `Postular a Tapicera de ${COMPANY.name}`)).toBeVisible()
 })
 
 test('si la pausan mientras confirma, lo dice y no guarda nada', async ({ page, own }) => {
