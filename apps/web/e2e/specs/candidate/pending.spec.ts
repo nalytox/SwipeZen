@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { expectNoHorizontalOverflow } from '../../support/auth'
+import { setTextSize } from '../../support/textSize'
 import { COMPANY, OWN_DECK, test } from '../../pages/candidate/offers'
 
 const PENDING = '**/api/v1/feed/pending'
@@ -42,7 +43,7 @@ test('lo que interesa queda en Por completar, y al descartarlo no vuelve', async
   await expect(page.getByRole('heading', { name: 'Nada con estos filtros' })).toBeVisible()
 })
 
-test('con la red lenta espera lo recién decidido antes de mostrar la lista', async ({
+test('con la red lenta, lo recién decidido aparece en la lista cuando se guarda', async ({
   page,
   own,
 }) => {
@@ -58,8 +59,10 @@ test('con la red lenta espera lo recién decidido antes de mostrar la lista', as
 
   await page.getByRole('button', { name: 'Me interesa', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
+  const listed = page.waitForResponse(PENDING)
   await page.getByRole('link', { name: 'Por completar', exact: true }).click()
-  await expect(page.getByRole('status')).toHaveText('Buscando tus ofertas')
+  expect(await (await listed).json()).toEqual([])
+  await expect(page.getByRole('status')).toHaveText('Guardando tu decisión')
   await expect(page.getByText('Nada por completar')).toHaveCount(0)
 
   release()
@@ -79,6 +82,37 @@ test('una que dejó de estar activa solo se puede quitar', async ({ page, own })
   await expect(offers(page)).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('link', { name: /explorar/i })).toBeVisible()
 })
+
+for (const percent of [100, 200]) {
+  test(`a 320 px y con la letra al ${percent} %, un cargo de una palabra muy larga se puede leer`, async ({
+    page,
+    own,
+  }) => {
+    const word = 'Otorrinolaringologoelectroencefalografistaneurofisiologo'
+    const [open, paused] = await own.createOffers([{ title: word }, { title: `${word}s` }])
+    await own.signUp()
+    await interestedIn(page, [word, `${word}s`])
+    await own.pause(paused!)
+    await setTextSize(page, percent)
+    await page.setViewportSize({ width: 320, height: 568 })
+
+    const expectReadable = async (count: number) => {
+      const titles = page.getByRole('main').getByRole('heading', { name: word })
+      await expect(titles).toHaveCount(count)
+      for (const title of await titles.all()) {
+        const size = await title.evaluate((element) =>
+          parseFloat(getComputedStyle(element).fontSize),
+        )
+        expect(size).toBeGreaterThanOrEqual((12 * percent) / 100)
+      }
+      await expectNoHorizontalOverflow(page)
+    }
+    await page.goto('/candidato/por-completar')
+    await expectReadable(2)
+    await page.goto(`/candidato/ofertas/${open!.id}`)
+    await expectReadable(1)
+  })
+}
 
 test('si falla la carga o el descarte, avisa y deja reintentar', async ({ page, own }) => {
   await own.createOffers([{ title: 'Tapicera' }])

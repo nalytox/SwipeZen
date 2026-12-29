@@ -42,7 +42,6 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const { id } of [...toasts.value]) dismiss(id)
-  vi.useRealTimers()
 })
 
 describe('por completar', () => {
@@ -137,47 +136,155 @@ describe('por completar', () => {
 })
 
 describe('con una decisión todavía en camino', () => {
-  async function openWhileSaving() {
+  // The screen is already open when it starts, as with a slow «Más tarde».
+  async function decideWhileOpen(list: PendingOffer[] = []) {
+    vi.mocked(getPending).mockResolvedValue(list)
     const answer = deferred<void>()
     vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
-    const screen = await mountExplore('/candidato/matches')
-    const saving = saveDecision(idOf(1), 'RIGHT').catch(() => {})
-    await screen.router.push('/candidato/por-completar')
+    const screen = await open()
+    void saveDecision(idOf(1), 'RIGHT').catch(() => {})
     await flushPromises()
-    return { ...screen, main: screen.wrapper.get('main'), answer, saving }
+    return { ...screen, answer }
   }
+  const status = ({ main }: Awaited<ReturnType<typeof open>>) => main.find('[role="status"]')
 
-  it.each(['se guarda', 'falla'])('pide la lista cuando %s', async (end) => {
-    const { main, answer } = await openWhileSaving()
-    expect(main.get('[role="status"]').text()).toBe('Buscando tus ofertas')
-    expect(getPending).not.toHaveBeenCalled()
+  it('la lista vacía no dice que no hay nada, y la oferta aparece al guardarse', async () => {
+    const screen = await decideWhileOpen()
+    expect(status(screen).text()).toBe('Guardando tu decisión')
+    expect(screen.main.text()).not.toContain('Nada por completar')
 
-    if (end === 'falla') answer.reject(OFFLINE)
-    else answer.resolve()
+    const list = deferred<PendingOffer[]>()
+    vi.mocked(getPending).mockReturnValueOnce(list.promise)
+    screen.answer.resolve()
     await flushPromises()
-    expect(getPending).toHaveBeenCalledOnce()
-    expect(main.findAll('article')).toHaveLength(3)
+    // Nor while it asks for the list again.
+    expect(status(screen).text()).toBe('Buscando tus ofertas')
+
+    list.resolve([pending(1)])
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 1'])
   })
 
-  it('si no responde, la pide igual después de diez segundos', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { main } = await openWhileSaving()
-    await vi.advanceTimersByTimeAsync(9_900)
-    expect(getPending).not.toHaveBeenCalled()
-
-    await vi.advanceTimersByTimeAsync(100)
-    vi.useRealTimers()
+  it('si empezó antes de abrir la pantalla, la lista no la espera', async () => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    vi.mocked(getPending).mockResolvedValueOnce([pending(2)])
+    const { router, wrapper } = await mountExplore('/candidato/matches')
+    void saveDecision(idOf(1), 'RIGHT')
+    await router.push('/candidato/por-completar')
     await flushPromises()
-    expect(main.findAll('article')).toHaveLength(3)
-  })
+    const titles = () => wrapper.findAll('article h2').map((h2) => h2.text())
+    expect(titles()).toEqual(['Cargo 2'])
 
-  it('si la persona ya se fue, no la pide', async () => {
-    const { answer, router } = await openWhileSaving()
-    await router.push('/candidato/matches')
+    vi.mocked(getPending).mockResolvedValue([pending(1), pending(2)])
     answer.resolve()
     await flushPromises()
-    expect(getPending).not.toHaveBeenCalled()
+    expect(titles()).toEqual(['Cargo 1', 'Cargo 2'])
   })
+
+  it('si falla y no quedó guardada, dice que no hay nada', async () => {
+    const screen = await decideWhileOpen()
+    screen.answer.reject(OFFLINE)
+    await flushPromises()
+    expect(screen.main.text()).toContain('Nada por completar')
+  })
+
+  it('un descarte en camino no cuenta', async () => {
+    vi.mocked(getPending).mockResolvedValue([])
+    vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
+    const { main } = await open()
+    void saveDecision(idOf(1), 'LEFT')
+    await flushPromises()
+    expect(main.text()).toContain('Nada por completar')
+  })
+
+  it('la oferta nueva se suma sin mover el foco ni mostrar la carga', async () => {
+    const screen = await decideWhileOpen([pending(2)])
+    const button = screen.button('Descartar Cargo 2 de Nube Canela Software')!.element
+    button.focus()
+    const list = deferred<PendingOffer[]>()
+    vi.mocked(getPending).mockReturnValueOnce(list.promise)
+    screen.answer.resolve()
+    await flushPromises()
+    expect(status(screen).exists()).toBe(false)
+
+    list.resolve([pending(1), pending(2)])
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2'])
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('si la lista no se puede pedir de nuevo, queda la que estaba', async () => {
+    const screen = await decideWhileOpen([pending(2)])
+    vi.mocked(getPending).mockRejectedValueOnce(OFFLINE)
+    screen.answer.resolve()
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 2'])
+    expect(screen.main.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('y si estaba vacía lo avisa, porque la oferta sí se guardó', async () => {
+    const screen = await decideWhileOpen()
+    vi.mocked(getPending).mockRejectedValueOnce(OFFLINE)
+    screen.answer.resolve()
+    await flushPromises()
+    expect(screen.main.get('[role="alert"]').text()).toContain(OFFLINE.message)
+
+    vi.mocked(getPending).mockResolvedValue([pending(1)])
+    await screen.click('Reintentar')
+    expect(names(screen)).toEqual(['Cargo 1'])
+  })
+
+  it('una respuesta anterior que llega tarde no cuenta', async () => {
+    const old = deferred<PendingOffer[]>()
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    vi.mocked(getPending)
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue([pending(1)])
+    const screen = await open()
+    void saveDecision(idOf(1), 'RIGHT')
+    await flushPromises()
+    answer.resolve()
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 1'])
+
+    old.reject(OFFLINE)
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 1'])
+    expect(screen.main.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it.each(['antes', 'después'])(
+    'lo que se descarta a la vez no vuelve si la lista llega %s que el descarte',
+    async (order) => {
+      const screen = await decideWhileOpen([pending(2), pending(3)])
+      const discarded = deferred<void>()
+      vi.mocked(discardPending).mockReturnValueOnce(discarded.promise)
+      await screen.click('Descartar Cargo 2 de Nube Canela Software')
+      blurDisabled()
+      const list = deferred<PendingOffer[]>()
+      vi.mocked(getPending).mockReturnValueOnce(list.promise)
+      screen.answer.resolve()
+      await flushPromises()
+
+      if (order === 'antes') {
+        // Built after the discard, whose answer is still on its way.
+        list.resolve([pending(1), pending(3)])
+        await flushPromises()
+        expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2', 'Cargo 3'])
+        discarded.resolve()
+      } else {
+        discarded.resolve()
+        await flushPromises()
+        expect(names(screen)).toEqual(['Cargo 3'])
+        list.resolve([pending(1), pending(2), pending(3)])
+      }
+      await flushPromises()
+      expect(names(screen)).toEqual(['Cargo 1', 'Cargo 3'])
+      expect(focused()).toBe('Cargo 3')
+    },
+  )
 })
 
 describe('descartar', () => {

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { PendingOffer } from '@swipzen/shared/candidate'
 import type { JobOfferCard } from '@swipzen/shared/common'
-import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { discardPending, getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
-import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -15,7 +14,8 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { decisionsSettled } from '../deck/decisions'
+import { offersBeingSaved } from '../deck/decisions'
+import { fitTitle } from '../fitTitle'
 import { describePlace } from '../format'
 import { isNotFound } from '../profile/profileItems'
 
@@ -29,20 +29,38 @@ const loadError = ref<string | null>(null)
 const discarding = ref(new Set<string>())
 let lastPressed: string | null = null
 
-const loading = new AbortController()
-onBeforeUnmount(() => loading.abort())
+// Every offer that was ever in the list.
+const seen = new Set<string>()
+const loading = shallowRef<AbortController | null>(null)
+onBeforeUnmount(() => loading.value?.abort())
 
+const savingIds = computed(() => offersBeingSaved('RIGHT'))
+
+// It only adds the offers that are new: one that is being discarded waits for its own answer, one
+// already discarded does not come back, and no button loses the focus.
 async function load() {
+  loading.value?.abort()
+  const controller = new AbortController()
+  loading.value = controller
   loadError.value = null
-  // Without an offer that is still being saved, this list would look empty.
-  await decisionsSettled()
-  if (loading.signal.aborted) return
   try {
-    pending.value = await getPending(loading.signal)
+    const answer = await getPending(controller.signal)
+    if (controller.signal.aborted) return
+    const added = answer.filter(({ offer }) => !seen.has(offer.id))
+    for (const { offer } of added) seen.add(offer.id)
+    pending.value = [...added, ...(pending.value ?? [])]
   } catch (error) {
-    if (!loading.signal.aborted) loadError.value = apiErrorMessage(error)
+    if (controller.signal.aborted) return
+    if (!pending.value?.length) loadError.value = apiErrorMessage(error)
   }
+  loading.value = null
 }
+
+// Also after one that failed: the API may have saved it without its answer arriving. With an error
+// on screen, its own button loads the list.
+watch(savingIds, (now, before) => {
+  if (!loadError.value && before.some((id) => !now.includes(id))) void load()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
@@ -98,12 +116,6 @@ function focusCard(index: number) {
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
 
-// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
-// for that breaks before it gets too small to read.
-function titleStyle(title: string, size: '--text-xl' | '--text-lg') {
-  return { fontSize: `max(0.75rem, min(var(${size}), (100cqw - 3rem) / ${wordWidth(title)}))` }
-}
-
 void load()
 </script>
 
@@ -118,9 +130,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!pending"
+      v-else-if="!pending || (pending.length === 0 && (loading || savingIds.length > 0))"
       size="lg"
-      label="Buscando tus ofertas"
+      :label="savingIds.length > 0 ? 'Guardando tu decisión' : 'Buscando tus ofertas'"
       class="w-full justify-center py-12"
     />
     <EmptyState
@@ -133,7 +145,11 @@ void load()
     <ul v-else class="flex flex-col gap-3.5">
       <li v-for="{ offer, isOpen } in pending" :key="offer.id">
         <SplitCard v-if="isOpen" as="article">
-          <h2 tabindex="-1" class="text-xl font-bold" :style="titleStyle(offer.title, '--text-xl')">
+          <h2
+            tabindex="-1"
+            class="text-xl font-bold"
+            :style="fitTitle(offer.title, 'var(--text-xl)', '3rem')"
+          >
             {{ offer.title }}
           </h2>
           <p class="mt-3">{{ offer.companyName }}</p>
@@ -160,7 +176,7 @@ void load()
           <h2
             tabindex="-1"
             class="text-lg font-semibold"
-            :style="titleStyle(offer.title, '--text-lg')"
+            :style="fitTitle(offer.title, 'var(--text-lg)', '3rem')"
           >
             {{ offer.title }}
           </h2>
