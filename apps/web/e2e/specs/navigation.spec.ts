@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { loginAs, menu, SEED_CANDIDATE } from '../support/auth'
+import { loginAs, menu, SEED_CANDIDATE, SEED_EMPLOYER } from '../support/auth'
+import { setTextSize } from '../support/textSize'
 
 test('si una pantalla no se puede descargar, avisa una vez y el enlace sirve cuando vuelve la red', async ({
   page,
@@ -50,3 +51,44 @@ test('si la sesión no se pudo recuperar, recargar el ingreso lleva a la pantall
 
   await expect(page).toHaveURL('/candidato/postulaciones')
 })
+
+for (const [area, email] of [
+  ['Candidato', SEED_CANDIDATE],
+  ['Empresa', SEED_EMPLOYER],
+] as const) {
+  for (const percent of [100, 200]) {
+    test(`${area}: a 320 px y con la letra al ${percent} %, cada enlace del menú mide 44 px y muestra su nombre entero`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(!isMobile, 'En escritorio el menú va arriba')
+      await page.setViewportSize({ width: 320, height: 640 })
+      await setTextSize(page, percent)
+      await loginAs(page, email)
+
+      const links = menu(page, area).getByRole('link')
+      await expect(links.first()).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const sizes = await links.evaluateAll((all) =>
+        all.map((link) => {
+          const { left, right, width, height } = link.getBoundingClientRect()
+          const text = document.createRange()
+          text.selectNodeContents(link)
+          const label = text.getBoundingClientRect()
+          return {
+            name: link.textContent?.trim(),
+            width: Math.round(width * 10) / 10,
+            height,
+            isWhole: label.left >= left - 0.5 && label.right <= right + 0.5,
+            isOnScreen: left >= 0 && right <= window.innerWidth,
+          }
+        }),
+      )
+      for (const size of sizes) {
+        expect(size.width, JSON.stringify(sizes)).toBeGreaterThanOrEqual(44)
+        expect(size.height).toBeGreaterThanOrEqual(44)
+        expect(size, JSON.stringify(sizes)).toMatchObject({ isWhole: true, isOnScreen: true })
+      }
+    })
+  }
+}

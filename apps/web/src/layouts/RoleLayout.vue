@@ -56,7 +56,7 @@ function ariaCurrent({ name }: NavItem) {
       :style="{ '--entries': items.length }"
     >
       <ul class="flex h-full">
-        <li v-for="item in items" :key="item.name" class="flex-auto">
+        <li v-for="item in items" :key="item.name" class="min-w-[44px] flex-auto">
           <RouterLink
             :to="{ name: item.name }"
             :aria-current="ariaCurrent(item)"
