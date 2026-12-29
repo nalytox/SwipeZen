@@ -33,10 +33,10 @@ describe('AppModal', () => {
     wrapper.unmount()
   })
 
-  it('emite update:open con false con el botón Cerrar', () => {
+  it('emite update:open con false con el botón Volver', () => {
     const wrapper = mountModal()
     const buttons = Array.from(document.body.querySelectorAll('button'))
-    buttons.find((button) => button.textContent.trim() === 'Cerrar')?.click()
+    buttons.find((button) => button.textContent.trim() === 'Volver')?.click()
     expect(wrapper.emitted('update:open')).toEqual([[false]])
     wrapper.unmount()
   })
@@ -127,7 +127,7 @@ describe('AppModal', () => {
         new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
       )
 
-      expect(document.activeElement?.textContent?.trim()).toBe('Cerrar')
+      expect(document.activeElement?.textContent?.trim()).toBe('Volver')
       wrapper.unmount()
     })
   })
