@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ones of src/styles/main.css. -->
+<resources>
+    <color name="lilac">#CDBCF5</color>
+    <color name="white">#FFFFFF</color>
+</resources>
