@@ -13,7 +13,6 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
-import PageHeader from '../../../components/ui/PageHeader.vue'
 import { MODALITY_LABELS } from '../format'
 import { CELL_BUTTON } from './cellButton'
 import DistanceField from './DistanceField.vue'
@@ -28,6 +27,7 @@ import {
   type DeckFilters,
 } from './feedFilters'
 import { useFeedCount } from './useFeedCount'
+import { useIsDesktop } from './useIsDesktop'
 
 const props = defineProps<{
   filters: DeckFilters
@@ -94,6 +94,8 @@ function toggleClasses(isPressed: boolean) {
   ]
 }
 
+// On a desktop the title of Explorar is still in view, above this one.
+const isDesktop = useIsDesktop()
 const root = useTemplateRef<HTMLElement>('root')
 const distanceField = useTemplateRef<InstanceType<typeof DistanceField>>('distanceField')
 
@@ -191,15 +193,25 @@ function typedSalary() {
 
 defineExpose({ typedSalary })
 
-onMounted(() => root.value?.querySelector('h1')?.focus())
+onMounted(() => root.value?.querySelector<HTMLElement>('h1, h2')?.focus())
 onBeforeUnmount(() => clearTimeout(salaryTimer))
 </script>
 
 <template>
   <section ref="root" aria-label="Filtros">
-    <PageHeader title="Filtros" compact>
-      <button type="button" class="link-quiet" @click="clear">Limpiar</button>
-    </PageHeader>
+    <!-- As the compact PageHeader, which only has an h1. -->
+    <header class="@container px-2 pt-6.5 pb-4.5 lg:px-0">
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-3.5">
+        <component
+          :is="isDesktop ? 'h2' : 'h1'"
+          tabindex="-1"
+          class="grow text-2xl text-[length:min(var(--text-2xl),100cqw/6.5)] font-bold wrap-anywhere"
+        >
+          Filtros
+        </component>
+        <button type="button" class="link-quiet" @click="clear">Limpiar</button>
+      </div>
+    </header>
 
     <!-- Room for the button that is fixed below, or it covers the control that Tab reaches. -->
     <div

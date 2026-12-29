@@ -53,6 +53,18 @@ describe('panel de filtros', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Filtros')
   })
 
+  it.each([
+    ['en el teléfono, donde ocupa la pantalla, es el título principal', false, 'H1'],
+    ['en escritorio va bajo el de Explorar', true, 'H2'],
+  ])('%s', async (_name, desktop, tag) => {
+    stubScreen({ desktop })
+    const { follow } = await mountExplore()
+    await follow('Filtros')
+
+    const title = document.activeElement!
+    expect([title.tagName, title.textContent!.trim()]).toEqual([tag, 'Filtros'])
+  })
+
   it('el botón Atrás lo cierra y sigue en Explorar', async () => {
     const { titles, follow, go, router } = await mountExplore()
     await follow('Filtros')
@@ -177,9 +189,12 @@ describe('historial', () => {
 
   it.each([false, true])('Atrás conserva lo elegido (en escritorio: %s)', async (desktop) => {
     stubScreen({ desktop })
-    const { follow, click, go, titles, router } = await mountExplore('/candidato?area=Salud', {
-      before: '/candidato/matches',
-    })
+    const { main, follow, click, go, titles, router } = await mountExplore(
+      '/candidato?area=Salud',
+      {
+        before: '/candidato/matches',
+      },
+    )
     await follow('1 filtro')
     await click('Remoto')
     await click('Con sueldo publicado')
@@ -194,7 +209,7 @@ describe('historial', () => {
 
     await go(1)
     expect(path(router)).toBe(`${chosen}&filtros=1`)
-    expect(titles()).toContain('Filtros')
+    expect(main.find('section[aria-label="Filtros"]').exists()).toBe(true)
 
     await go(-1)
     expect(path(router)).toBe(chosen)
