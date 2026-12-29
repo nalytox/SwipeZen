@@ -195,6 +195,20 @@ describe('POST /auth/login', () => {
     expect((await refresh(refreshToken)).status).toBe(200)
   })
 
+  it('borra las sesiones vencidas de cualquier cuenta y deja las demás', async () => {
+    const expired = await createSession()
+    const valid = await createSession()
+    await testPrisma.refreshToken.update({
+      where: { id: expired.sessionId },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    })
+    expect((await login({ email, password })).status).toBe(200)
+    const rows = await testPrisma.refreshToken.findMany({
+      where: { id: { in: [expired.sessionId, valid.sessionId] } },
+    })
+    expect(rows.map((row) => row.id)).toEqual([valid.sessionId])
+  })
+
   it('contraseña incorrecta y email desconocido dan el mismo 401', async () => {
     const wrongPassword = await login({ email, password: 'Otra-clave-2' })
     const unknownEmail = await login({ email: 'nadie@example.com', password })

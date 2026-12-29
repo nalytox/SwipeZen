@@ -1,5 +1,6 @@
 import type { Response } from 'supertest'
 import { expect, vi } from 'vitest'
+import type { Prisma } from '../../src/generated/prisma/client'
 import { createRefreshToken, hashToken } from '../../src/modules/auth/auth.tokens'
 import { testPrisma } from '../helpers/db'
 import { createCandidate } from '../helpers/factories'
@@ -43,4 +44,14 @@ export async function raceOn<T>(table: string, calls: PromiseLike<T>[]): Promise
     return { results }
   })
   return results
+}
+
+// Cuenta también a quien espera la fila de otra transacción, que en pg_locks no lleva tabla.
+export async function waitForLocks(tx: Prisma.TransactionClient, count: number): Promise<void> {
+  await vi.waitFor(async () => {
+    const waiting = await tx.$queryRaw`
+      SELECT 1 FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`
+    expect(waiting).toHaveLength(count)
+  }, 3000)
 }
