@@ -9,12 +9,16 @@ import {
   saveOwnProfile,
 } from '../../../src/api/candidate/profile'
 import { useToast } from '../../../src/composables/useToast'
+import { isNative } from '../../../src/native/platform'
+import { shareFile } from '../../../src/native/shareFile'
 import { deferred } from '../../deferred'
 import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
 import { chooseFile, fakeFile, FakeXhr, filePicker } from './uploads'
 
 vi.mock('../../../src/api/candidate/profile')
 vi.mock('../../../src/api/candidate/files')
+vi.mock('../../../src/native/platform')
+vi.mock('../../../src/native/shareFile')
 
 const CURRENT: Resume = {
   id: '88888888-8888-4888-8888-888888888888',
@@ -342,5 +346,31 @@ describe('descargar el CV', () => {
     await flushPromises()
 
     expect(saved).toMatchObject([{ name: 'cv-rocio-2026.pdf' }])
+  })
+})
+
+describe('bajar el CV en la app', () => {
+  beforeEach(() => vi.mocked(isNative).mockReturnValue(true))
+
+  it('abre el menú de compartir, porque el WebView no baja enlaces blob:', async () => {
+    const file = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    vi.mocked(fetchFile).mockResolvedValue(file)
+    const { download } = await mountResumes()
+
+    await download(CURRENT.originalName).trigger('click')
+    await vi.waitFor(() => expect(shareFile).toHaveBeenCalledWith(file, CURRENT.originalName))
+    expect(saved).toHaveLength(0)
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('si el teléfono no puede guardarlo, lo dice', async () => {
+    vi.mocked(fetchFile).mockResolvedValue(new Blob(['x']))
+    vi.mocked(shareFile).mockRejectedValue(new Error('sin espacio'))
+    const { download } = await mountResumes()
+
+    await download(CURRENT.originalName).trigger('click')
+    await vi.waitFor(() => expect(toasts.value).toHaveLength(1))
+    expect(toasts.value[0]).toMatchObject({ kind: 'error' })
+    expect(toasts.value[0]?.message).toMatch(/^No pudimos descargar tu CV\./)
   })
 })

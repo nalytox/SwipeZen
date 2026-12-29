@@ -5,11 +5,14 @@ import { currentSession } from '../../../api/client'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
+import { shrinkPhoto } from '../../../native/shrinkPhoto'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 
 const props = defineProps<{
   label: string
+  // Adds a second way to choose the file: a photo taken now.
+  cameraLabel?: string
   path: string
   schema: ZodType<T>
   types: string[]
@@ -49,16 +52,19 @@ function onClick(event: MouseEvent) {
   if (uploading.value) event.preventDefault()
 }
 
-async function onChange(event: Event) {
+async function onChange(event: Event, prepare?: (file: File) => Promise<File>) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const chosen = input.files?.[0]
   // Otherwise choosing the same file again, after an error, would not fire `change`.
   input.value = ''
-  if (!file || uploading.value) return
+  if (!chosen || uploading.value) return
 
+  const session = currentSession()
+  const file = prepare ? await prepare(chosen) : chosen
+  // Meanwhile the person can leave, sign out or choose another file.
+  if (prepare && (hasLeft || uploading.value || session !== currentSession())) return
   error.value = check(file)
   if (error.value) return
-  const session = currentSession()
   try {
     const answer = await upload(props.path, file, { schema: props.schema })
     // Whoever signed in meanwhile did not upload anything.
@@ -90,9 +96,25 @@ async function onChange(event: Event) {
           :aria-invalid="error ? true : undefined"
           :aria-describedby="describedBy"
           @click="onClick"
-          @change="onChange"
+          @change="onChange($event)"
         />
       </label>
+      <div v-if="cameraLabel && !uploading" class="mt-5.5">
+        <label
+          class="link has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink"
+        >
+          {{ cameraLabel }}
+          <!-- Not the types of the card: only `image/*` opens the camera in the WebView. -->
+          <input
+            type="file"
+            class="sr-only"
+            accept="image/*"
+            capture="user"
+            :aria-describedby="describedBy"
+            @change="onChange($event, shrinkPhoto)"
+          />
+        </label>
+      </div>
       <div
         v-if="uploading"
         role="progressbar"
