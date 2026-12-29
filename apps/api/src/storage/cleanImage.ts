@@ -10,8 +10,9 @@ const MAX_MEGAPIXELS = 25
 const MAX_OPEN_MEGABYTES = MAX_MEGAPIXELS * 3
 // Volver a comprimir un WebP usa mucha más memoria que abrirlo, sobre todo su transparencia: con 25
 // megapíxeles, o con 18 y transparencia, pasa de 400 MB. Ninguna opción de sharp lo baja lo suficiente.
-const MAX_WEBP_MEGAPIXELS = 12
-const MAX_TRANSPARENT_WEBP_MEGAPIXELS = 4
+// Caben una foto de 4032x3024 y un logo de 2048x2048.
+const MAX_WEBP_MEGAPIXELS = 12.5
+const MAX_TRANSPARENT_WEBP_MEGAPIXELS = 4.2
 const MAX_WAITING = 10
 
 // sharp guarda lo que abrió por si se repite: con cada foto quedaban unos 150 MB sin soltar.

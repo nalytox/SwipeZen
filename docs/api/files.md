@@ -41,7 +41,7 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 
 | Imagen | Megapíxeles |
 |---|---|
-| WebP | 12; con transparencia, 4 |
+| WebP | 12,5; con transparencia, 4,2 |
 | PNG con transparencia, o JPEG CMYK | 18,75 |
 | PNG de 16 bits por canal, a color | 12,5; con transparencia, 9,375 |
 

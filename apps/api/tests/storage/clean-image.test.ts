@@ -170,8 +170,8 @@ describe('cleanImage', () => {
 
     it.each([
       ['un PNG con transparencia', () => transparent(4330).png()],
-      ['un WebP con transparencia', () => transparent(2000).webp({ effort: 0 })],
-      ['un WebP', () => opaque(3464).webp({ effort: 0 })],
+      ['un WebP con transparencia', () => transparent(2048).webp({ effort: 0 })],
+      ['un WebP', () => opaque(3535).webp({ effort: 0 })],
     ])('%s en su tope pasa', async (_name, image) => {
       await cleanImage(await image().toBuffer())
     })
@@ -185,8 +185,8 @@ describe('cleanImage', () => {
         9,
         () => transparent(3100).toColourspace('rgb16').png(),
       ],
-      ['un WebP con transparencia', 4, () => transparent(2001).webp({ effort: 0 })],
-      ['un WebP', 12, () => opaque(3465).webp({ effort: 0 })],
+      ['un WebP con transparencia', 4, () => transparent(2050).webp({ effort: 0 })],
+      ['un WebP', 12, () => opaque(3536).webp({ effort: 0 })],
     ])('%s: hasta %i megapíxeles', async (_name, megapixels, image) => {
       await expect(cleanImage(await image().toBuffer())).rejects.toMatchObject(tooLarge(megapixels))
     })
