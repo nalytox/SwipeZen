@@ -246,6 +246,52 @@ describe('una oferta a la que ya postuló', () => {
     expect(screen.titles()).toEqual(['Ya postulaste'])
   })
 
+  it('borra el borrador que quedó de esa oferta', async () => {
+    const first = await open()
+    await first.answer('¿Puedes viajar?', 'Sí')
+    first.wrapper.unmount()
+    expect(draftKeys()).toEqual([OFFER.id])
+
+    vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+    expectDuplicate(await open())
+    expect(draftKeys()).toEqual([])
+  })
+
+  it('una lista vieja que llega tarde no vuelve a abrir el asistente', async () => {
+    const other = publicOffer(2, { questions: QUESTIONS })
+    vi.mocked(getOffer).mockImplementation(async (id) => (id === other.id ? other : OFFER))
+    const { router, titles } = await open()
+    const late = deferred<ApplicationForCandidate[]>()
+    vi.mocked(getApplications).mockReturnValueOnce(late.promise)
+    await router.push(pathOf(other))
+    await flushPromises()
+    vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+    await router.push(PATH)
+    await flushPromises()
+    expect(titles()).toEqual(['Ya postulaste'])
+
+    late.resolve([])
+    await flushPromises()
+    expect(titles()).toEqual(['Ya postulaste'])
+  })
+
+  it('un fallo viejo que llega tarde no tapa el asistente', async () => {
+    const other = publicOffer(2, { questions: QUESTIONS })
+    vi.mocked(getOffer).mockImplementation(async (id) => (id === other.id ? other : OFFER))
+    const { router, titles, main } = await open()
+    const late = deferred<Resume[]>()
+    vi.mocked(getResumes).mockReturnValueOnce(late.promise)
+    await router.push(pathOf(other))
+    await flushPromises()
+    await router.push(PATH)
+    await flushPromises()
+
+    late.reject(OFFLINE)
+    await flushPromises()
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(main.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('si no se puede saber, deja postular', async () => {
     vi.mocked(getApplications).mockRejectedValue(OFFLINE)
     const { titles } = await open()
@@ -477,6 +523,47 @@ describe('más tarde', () => {
     expect(push).not.toHaveBeenCalled()
 
     await click('Más tarde')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
+  })
+
+  async function goOnWhileItDownloads() {
+    const screen = await open()
+    await screen.answer('¿Puedes viajar?', 'Sí')
+    await screen.answer('¿Puedes hacer turnos?', 'No')
+    const download = deferred<void>()
+    const stop = screen.router.beforeResolve(() => download.promise)
+    await screen.click('Más tarde')
+    await screen.submit()
+    expect(screen.titles()).toEqual(['Revisa tus respuestas'])
+    return { ...screen, download, stop }
+  }
+
+  it('si siguió a otro paso mientras se descargaba Por completar, se queda ahí', async () => {
+    const { download, stop, titles, click, router } = await goOnWhileItDownloads()
+    download.resolve()
+    await flushPromises()
+    stop()
+    expect(router.currentRoute.value.name).toBe('candidate.apply')
+    expect(titles()).toEqual(['Revisa tus respuestas'])
+
+    await click('Anterior')
+    await click('Más tarde')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
+  })
+
+  it('si siguió a otro paso y Por completar no se descarga, no le avisa', async () => {
+    const { download, titles } = await goOnWhileItDownloads()
+    download.reject(new TypeError('Failed to fetch dynamically imported module'))
+    await flushPromises()
+    expect(titles()).toEqual(['Revisa tus respuestas'])
+    expect(messages()).toEqual([])
+  })
+
+  it('si después elige Por completar en el menú, la lleva', async () => {
+    const { download, wrapper, router } = await goOnWhileItDownloads()
+    const link = wrapper.findAll('nav a').find((item) => item.text() === 'Por completar')!
+    await link.trigger('click')
+    download.resolve()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
 
@@ -941,6 +1028,25 @@ describe('irse mientras se envía', () => {
       expect(messages()).toEqual([notice])
     },
   )
+
+  it('avisa aunque salte a postular a otra oferta antes de que la pantalla se descargue', async () => {
+    vi.mocked(getOffer).mockImplementation(async (id) => (id === OTHER.id ? OTHER : OFFER))
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const { router, toLastStep, submit, go, titles } = await open(PATH, { before: pathOf(OTHER) })
+    await toLastStep()
+    await submit()
+    holdDownload(router, 'candidate.matches')
+    void router.push('/candidato/matches')
+    await flushPromises()
+    answer.resolve(APPLICATION)
+    await flushPromises()
+
+    await go(-1)
+    expect(router.currentRoute.value.path).toBe(pathOf(OTHER))
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(messages()).toEqual(['Enviamos tu postulación a «Cargo 1».'])
+  })
 
   it('si la otra pantalla no se descarga, muestra el resultado aquí', async () => {
     const { response, download, leaving, titles } = await leaveSlowly()

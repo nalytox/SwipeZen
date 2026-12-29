@@ -16,6 +16,7 @@ import OfferNotFound from '../deck/OfferNotFound.vue'
 import { useOffer } from '../deck/useOffer'
 import { isNotFound } from '../profile/profileItems'
 import { currentResume, describeMissing } from '../profile/requirements'
+import { useApplyDraftStore } from './applyDraft'
 import type { ApplyFailure } from './applyFailure'
 import ApplyWizard from './ApplyWizard.vue'
 
@@ -35,6 +36,7 @@ const OUTCOMES = {
 }
 
 const toast = useToast()
+const drafts = useApplyDraftStore()
 const root = useTemplateRef<HTMLElement>('root')
 
 const { offer, notFound, error: offerError, load: loadOffer } = useOffer(() => props.id)
@@ -48,12 +50,12 @@ const candidateError = ref<string | null>(null)
 const questionsChanged = ref(false)
 const result = ref<keyof typeof OUTCOMES | null>(null)
 
-const loading = new AbortController()
+let loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
 
-async function findProfile(): Promise<CandidateProfile | null> {
+async function findProfile(signal: AbortSignal): Promise<CandidateProfile | null> {
   try {
-    return await getOwnProfile(loading.signal)
+    return await getOwnProfile(signal)
   } catch (error) {
     // D-022: the profile is born with its first save.
     if (isNotFound(error)) return null
@@ -61,9 +63,9 @@ async function findProfile(): Promise<CandidateProfile | null> {
   }
 }
 
-async function findApplications(): Promise<ApplicationForCandidate[]> {
+async function findApplications(signal: AbortSignal): Promise<ApplicationForCandidate[]> {
   try {
-    return await getApplications(loading.signal)
+    return await getApplications(signal)
   } catch {
     // Without the list they can still apply: the API refuses a second one.
     return []
@@ -71,17 +73,22 @@ async function findApplications(): Promise<ApplicationForCandidate[]> {
 }
 
 async function loadCandidate() {
+  loading.abort()
+  loading = new AbortController()
+  const { signal } = loading
   candidate.value = null
   candidateError.value = null
   try {
     const [profile, resumes, applications] = await Promise.all([
-      findProfile(),
+      findProfile(signal),
       getResumes(),
-      findApplications(),
+      findApplications(signal),
     ])
+    if (signal.aborted) return
     candidate.value = { profile, resumes, applications }
+    if (hasApplied.value) drafts.open(props.id).remove()
   } catch (error) {
-    if (!loading.signal.aborted) candidateError.value = apiErrorMessage(error)
+    if (!signal.aborted) candidateError.value = apiErrorMessage(error)
   }
 }
 
@@ -102,11 +109,10 @@ const loadError = computed(() => offerError.value ?? candidateError.value)
 const missing = computed(
   () => candidate.value && describeMissing(candidate.value.profile, candidate.value.resumes),
 )
-const outcome = computed(() => {
-  if (result.value) return result.value
-  const hasApplied = candidate.value?.applications.some(({ jobOffer }) => jobOffer.id === props.id)
-  return hasApplied ? 'duplicate' : null
-})
+const hasApplied = computed(() =>
+  candidate.value?.applications.some(({ jobOffer }) => jobOffer.id === props.id),
+)
+const outcome = computed(() => result.value ?? (hasApplied.value ? 'duplicate' : null))
 const resumeName = computed(() => currentResume(candidate.value?.resumes ?? [])?.originalName ?? '')
 
 // As in the wizard, the sides are in px, and the title only as big as its longest word fits.

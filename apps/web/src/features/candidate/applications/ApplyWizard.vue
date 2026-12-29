@@ -2,7 +2,12 @@
 import { COVER_LETTER_MAX } from '@swipzen/shared/candidate'
 import type { JobOfferPublic } from '@swipzen/shared/common'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import {
+  useRoute,
+  useRouter,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+} from 'vue-router'
 import { apply } from '../../../api/candidate/applications'
 import { getPending, swipeOffer } from '../../../api/candidate/feed'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -198,13 +203,24 @@ async function later() {
 }
 
 async function leaveTo(destination: RouteLocationRaw) {
+  // They may also change their mind while it downloads. Only this navigation is cancelled, and not
+  // one that they start meanwhile, even to the same screen.
+  let own: RouteLocationNormalized | null = null
+  const stops = [
+    router.beforeEach((to) => {
+      own ??= to
+    }),
+    router.beforeResolve((to) => to !== own || wantsToLeave),
+  ]
   try {
     await router.push(destination)
   } catch {
     // Its download failed.
-    if (await isStillHere()) {
+    if (wantsToLeave && (await isStillHere())) {
       toast.show('No pudimos abrir la pantalla. Inténtalo de nuevo.', 'error')
     }
+  } finally {
+    for (const stop of stops) stop()
   }
 }
 
