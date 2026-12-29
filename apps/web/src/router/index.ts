@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { createAuthGuard, LOGIN_PATH } from './guards'
+import { warnLoadFailures } from './loadFailure'
 import { candidateRoutes } from './routes.candidate'
 import { employerRoutes } from './routes.employer'
 
@@ -57,6 +58,8 @@ export const router = createRouter({
   // With only another query it is still the same screen.
   scrollBehavior: (to, from) => (to.path === from.path ? false : { top: 0 }),
 })
+
+warnLoadFailures(router)
 
 let authGuard: ReturnType<typeof createAuthGuard> | null = null
 
