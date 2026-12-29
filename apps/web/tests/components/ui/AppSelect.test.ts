@@ -37,4 +37,21 @@ describe('AppSelect', () => {
 
     expect(wrapper.get('span').attributes('aria-hidden')).toBe('true')
   })
+
+  it('si una opción es dejarlo vacío, la muestra en vez de la indicación', () => {
+    const wrapper = mount(AppSelect, {
+      props: {
+        label: 'Área',
+        modelValue: '',
+        options: [{ value: '', label: 'Sin especificar' }, ...options],
+      },
+    })
+
+    expect(wrapper.findAll('option').map((option) => option.text())).toEqual([
+      'Sin especificar',
+      'Remoto',
+      'Presencial',
+    ])
+    expect(wrapper.get('span').text()).toBe('Sin especificar')
+  })
 })
