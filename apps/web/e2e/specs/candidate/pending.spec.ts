@@ -42,6 +42,30 @@ test('lo que interesa queda en Por completar, y al descartarlo no vuelve', async
   await expect(page.getByRole('heading', { name: 'Nada con estos filtros' })).toBeVisible()
 })
 
+test('con la red lenta espera lo recién decidido antes de mostrar la lista', async ({
+  page,
+  own,
+}) => {
+  await own.createOffers([{ title: 'Tapicera' }])
+  await own.signUp()
+  await page.goto(OWN_DECK)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/v1/feed/jobs/*/swipe', async (route) => {
+    await held
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Me interesa', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
+  await page.getByRole('link', { name: 'Por completar', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText('Buscando tus ofertas')
+  await expect(page.getByText('Nada por completar')).toHaveCount(0)
+
+  release()
+  await expect(offerTitles(page)).toHaveText(['Tapicera'])
+})
+
 test('una que dejó de estar activa solo se puede quitar', async ({ page, own }) => {
   const [offer] = await own.createOffers([{ title: 'Tapicera' }])
   await own.signUp()

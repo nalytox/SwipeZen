@@ -1,9 +1,10 @@
 import type { PendingOffer } from '@swipzen/shared/candidate'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { discardPending, getPending } from '../../../src/api/candidate/feed'
+import { discardPending, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
+import { saveDecision } from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
 import { mountExplore, NOT_FOUND, offerCard, OFFLINE } from './mountExplore'
 
@@ -41,6 +42,7 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const { id } of [...toasts.value]) dismiss(id)
+  vi.useRealTimers()
 })
 
 describe('por completar', () => {
@@ -131,6 +133,50 @@ describe('por completar', () => {
     expect(signal.aborted).toBe(false)
     wrapper.unmount()
     expect(signal.aborted).toBe(true)
+  })
+})
+
+describe('con una decisión todavía en camino', () => {
+  async function openWhileSaving() {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const screen = await mountExplore('/candidato/matches')
+    const saving = saveDecision(idOf(1), 'RIGHT').catch(() => {})
+    await screen.router.push('/candidato/por-completar')
+    await flushPromises()
+    return { ...screen, main: screen.wrapper.get('main'), answer, saving }
+  }
+
+  it.each(['se guarda', 'falla'])('pide la lista cuando %s', async (end) => {
+    const { main, answer } = await openWhileSaving()
+    expect(main.get('[role="status"]').text()).toBe('Buscando tus ofertas')
+    expect(getPending).not.toHaveBeenCalled()
+
+    if (end === 'falla') answer.reject(OFFLINE)
+    else answer.resolve()
+    await flushPromises()
+    expect(getPending).toHaveBeenCalledOnce()
+    expect(main.findAll('article')).toHaveLength(3)
+  })
+
+  it('si no responde, la pide igual después de diez segundos', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { main } = await openWhileSaving()
+    await vi.advanceTimersByTimeAsync(9_900)
+    expect(getPending).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(100)
+    vi.useRealTimers()
+    await flushPromises()
+    expect(main.findAll('article')).toHaveLength(3)
+  })
+
+  it('si la persona ya se fue, no la pide', async () => {
+    const { answer, router } = await openWhileSaving()
+    await router.push('/candidato/matches')
+    answer.resolve()
+    await flushPromises()
+    expect(getPending).not.toHaveBeenCalled()
   })
 })
 

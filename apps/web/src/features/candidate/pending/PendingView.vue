@@ -15,6 +15,7 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { decisionsSettled } from '../deck/decisions'
 import { describePlace } from '../format'
 import { isNotFound } from '../profile/profileItems'
 
@@ -33,6 +34,9 @@ onBeforeUnmount(() => loading.abort())
 
 async function load() {
   loadError.value = null
+  // Without an offer that is still being saved, this list would look empty.
+  await decisionsSettled()
+  if (loading.signal.aborted) return
   try {
     pending.value = await getPending(loading.signal)
   } catch (error) {
