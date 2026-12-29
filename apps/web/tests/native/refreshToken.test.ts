@@ -1,5 +1,5 @@
 import { SecureStorage } from '@aparajita/capacitor-secure-storage'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deferred } from '../deferred'
 
 vi.mock('@aparajita/capacitor-secure-storage', () => ({
@@ -21,6 +21,10 @@ beforeEach(() => {
   vi.mocked(SecureStorage.getItem).mockImplementation(async () => disk)
   vi.mocked(SecureStorage.setItem).mockImplementation(async (_key, value) => void (disk = value))
   vi.mocked(SecureStorage.removeItem).mockImplementation(async () => void (disk = null))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('refresh token en el teléfono', () => {
@@ -90,6 +94,36 @@ describe('refresh token en el teléfono', () => {
     await tokens.setRefreshToken('dos')
     expect(await tokens.getRefreshToken()).toBe('dos')
     // Never the old one, which the API would take as stolen and close the session (D-024).
+    expect(disk).toBeNull()
+  })
+
+  it('si el teléfono no contesta al leer, lo dice y la próxima vez prueba de nuevo', async () => {
+    vi.useFakeTimers()
+    disk = 'uno'
+    vi.mocked(SecureStorage.getItem).mockReturnValueOnce(new Promise(() => {}))
+    const tokens = await openApp()
+    const reading = expect(tokens.getRefreshToken()).rejects.toThrow('timeout')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await reading
+    expect(await tokens.getRefreshToken()).toBe('uno')
+  })
+
+  it('si no contesta al guardar deja seguir, y una escritura tardía no revive un token viejo', async () => {
+    vi.useFakeTimers()
+    const tokens = await openApp()
+    const slow = deferred<void>()
+    vi.mocked(SecureStorage.setItem).mockImplementationOnce(async (_key, value) => {
+      await slow.promise
+      disk = value
+    })
+    const signingIn = tokens.setRefreshToken('uno')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await signingIn
+    expect(await tokens.getRefreshToken()).toBe('uno')
+
+    const signingOut = tokens.setRefreshToken(null)
+    slow.resolve()
+    await signingOut
     expect(disk).toBeNull()
   })
 })
