@@ -10,6 +10,7 @@ import {
   JOB_NOT_OPEN,
   mountExplore,
   NOT_FOUND,
+  offerCard,
   OFFLINE,
   page,
   PROFILE_INCOMPLETE,
@@ -403,6 +404,17 @@ describe('decidir en el detalle', () => {
     await flushPromises()
 
     expect(messages()).toEqual([])
+  })
+
+  it('si vuelve a Explorar antes de la respuesta, la oferta no reaparece', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page([offerCard(1), offerCard(2)]))
+    vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
+    const { click, router, wrapper } = await mountExplore(PATH)
+    await click('Descartar')
+    await router.push('/candidato')
+    await flushPromises()
+
+    expect(wrapper.get('[data-swipe-card]').text()).toContain('Cargo 2')
   })
 
   it('ni si no se pudo descargar la pantalla siguiente', async () => {

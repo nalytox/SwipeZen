@@ -2,7 +2,6 @@
 import type { JobOfferPublic, SwipeDirection } from '@swipzen/shared/common'
 import { computed, nextTick, reactive, useTemplateRef } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
-import { swipeOffer } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 import { titleSize, wordWidth, type TitleSize } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -12,6 +11,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { useStillHere } from '../applications/useStillHere'
 import { describePlace, formatSalary } from '../format'
+import { saveDecision } from './decisions'
 import OfferNotFound from './OfferNotFound.vue'
 import OfferSections from './OfferSections.vue'
 import { swipeFailure, type SwipeFailure } from './swipeFailure'
@@ -79,7 +79,7 @@ async function sendDecision({ id, title }: JobOfferPublic, direction: SwipeDirec
   let kind: SwipeFailure['kind'] | null = null
   let opensWizard = direction === 'RIGHT'
   try {
-    await swipeOffer(id, direction)
+    await saveDecision(id, direction)
   } catch (cause) {
     // Another account must not read what this one decided.
     if (session !== currentSession()) return

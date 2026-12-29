@@ -451,6 +451,17 @@ describe('más tarde', () => {
     expect(messages()).toEqual([])
   })
 
+  it('si va a Explorar mientras se guarda, la oferta no aparece ahí', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page([offerCard(1), offerCard(2)]))
+    vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
+    const { click, router, wrapper } = await open()
+    await click('Más tarde')
+    await router.push('/candidato')
+    await flushPromises()
+
+    expect(wrapper.get('[data-swipe-card]').text()).toContain('Cargo 2')
+  })
+
   it('si ya estaba, va directo', async () => {
     vi.mocked(getPending).mockResolvedValue([{ offer: offerCard(1), isOpen: true }])
     const { click, router } = await open()

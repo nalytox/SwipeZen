@@ -9,7 +9,7 @@ import {
   type RouteLocationRaw,
 } from 'vue-router'
 import { apply } from '../../../api/candidate/applications'
-import { getPending, swipeOffer } from '../../../api/candidate/feed'
+import { getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppCard from '../../../components/ui/AppCard.vue'
@@ -20,6 +20,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast, type ToastKind } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { saveDecision } from '../deck/decisions'
 import { swipeFailure } from '../deck/swipeFailure'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, type ApplyFailure } from './applyFailure'
@@ -190,7 +191,7 @@ async function later() {
     const pending = await getPending()
     // It would be saved for whoever signed in meanwhile.
     if (session !== currentSession()) return
-    if (!pending.some(({ offer }) => offer.id === id)) await swipeOffer(id, 'RIGHT')
+    if (!pending.some(({ offer }) => offer.id === id)) await saveDecision(id, 'RIGHT')
   } catch (error) {
     if (!(await isStillHere()) || session !== currentSession()) return
     const { kind, notice } = swipeFailure(error, title)
