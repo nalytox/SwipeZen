@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { SwipeDirection } from '@swipzen/shared/common'
-import { computed, nextTick, onBeforeUnmount, reactive, useTemplateRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import type { JobOfferPublic, SwipeDirection } from '@swipzen/shared/common'
+import { computed, nextTick, reactive, useTemplateRef } from 'vue'
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { swipeOffer } from '../../../api/candidate/feed'
 import { titleSize, wordWidth, type TitleSize } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -9,6 +9,7 @@ import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
+import { useStillHere } from '../applications/useStillHere'
 import { describePlace, formatSalary } from '../format'
 import OfferNotFound from './OfferNotFound.vue'
 import OfferSections from './OfferSections.vue'
@@ -20,13 +21,13 @@ const props = defineProps<{ id: string }>()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const isStillHere = useStillHere()
 
 const { offer, notFound, error, load } = useOffer(() => props.id)
 const root = useTemplateRef<HTMLElement>('root')
 // By offer, because the screen stays when the address goes from one to another.
 const sending = reactive(new Map<string, SwipeDirection>())
 const deciding = computed(() => sending.get(props.id))
-let hasLeft = false
 
 const TITLE_SIZES: Record<TitleSize, string> = { lg: '2.625rem', md: '2.375rem', sm: '1.875rem' }
 
@@ -50,53 +51,77 @@ function retry() {
   void load()
 }
 
+// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
+function isFocusLost() {
+  const active = document.activeElement
+  return !active || active === document.body || active.matches(':disabled')
+}
+
 async function decide(direction: SwipeDirection, event: MouseEvent) {
   const current = offer.value
   if (!current || sending.has(current.id)) return
-  const button = event.currentTarget as HTMLElement | null
-  // The person may go somewhere else, or to another offer, while waiting.
-  const isStillHere = () => !hasLeft && props.id === current.id
-  let kind: SwipeFailure['kind'] | null = null
-  let opensWizard = direction === 'RIGHT'
+  const button = event.currentTarget as HTMLElement
   sending.set(current.id, direction)
   try {
-    await swipeOffer(current.id, direction)
+    await sendDecision(current, direction)
+  } finally {
+    // Only now, because the next screen may take a while to download.
+    const movesFocus = isFocusLost()
+    sending.delete(current.id)
+    await nextTick()
+    if (movesFocus) button.focus()
+  }
+}
+
+async function sendDecision({ id, title }: JobOfferPublic, direction: SwipeDirection) {
+  let kind: SwipeFailure['kind'] | null = null
+  let opensWizard = direction === 'RIGHT'
+  try {
+    await swipeOffer(id, direction)
   } catch (cause) {
-    const failure = swipeFailure(cause, current.title)
+    const failure = swipeFailure(cause, title)
     kind = failure.kind
     // Already decided does not stop them from applying: the application replaces that decision.
     opensWizard &&= kind === 'decided'
     if (!opensWizard) toast.show(failure.notice, kind === 'decided' ? 'info' : 'error')
   }
-  sending.delete(current.id)
-  if (kind === 'unsaved') {
-    await nextTick()
-    // It lost the focus while it was disabled.
-    button?.focus()
-    return
-  }
-  if (!isStillHere()) {
-    if (!kind && direction === 'RIGHT') {
-      toast.show(`«${current.title}» quedó en Por completar.`, 'success')
-    }
+  if (kind === 'unsaved') return
+  const isPending = !kind && direction === 'RIGHT'
+  // The person may go somewhere else, or to another offer, while waiting.
+  if (!(await isStillHere()) || props.id !== id) {
+    if (isPending) toast.show(`«${title}» quedó en Por completar.`, 'success')
     return
   }
   if (kind === 'profile') {
-    const postular = direction === 'RIGHT' ? current.id : undefined
-    await router.push({ name: 'candidate.profile', query: { postular } })
-    return
+    const postular = direction === 'RIGHT' ? id : undefined
+    await openScreen(
+      { name: 'candidate.profile', query: { postular } },
+      'No pudimos abrir tu perfil. Inténtalo de nuevo.',
+    )
+  } else if (opensWizard) {
+    // Replaced, so that going back does not open an offer that is already decided.
+    await openScreen(
+      { name: 'candidate.apply', params: { id }, query: route.query, replace: true },
+      isPending
+        ? `«${title}» quedó en Por completar, pero no pudimos abrir la postulación. Inténtalo de nuevo.`
+        : 'No pudimos abrir la postulación. Inténtalo de nuevo.',
+    )
+  } else {
+    await openScreen(
+      { name: 'candidate.home', query: route.query, replace: true },
+      'No pudimos abrir Explorar. Inténtalo de nuevo.',
+    )
   }
-  // Replaced, so that going back does not open an offer that is already decided.
-  await router.replace(
-    opensWizard
-      ? { name: 'candidate.apply', params: { id: current.id }, query: route.query }
-      : { name: 'candidate.home', query: route.query },
-  )
 }
 
-onBeforeUnmount(() => {
-  hasLeft = true
-})
+// It rejects only when the screen cannot be downloaded, not when another navigation replaces it.
+async function openScreen(to: RouteLocationRaw, notice: string) {
+  try {
+    await router.push(to)
+  } catch {
+    toast.show(notice, 'error')
+  }
+}
 </script>
 
 <template>
