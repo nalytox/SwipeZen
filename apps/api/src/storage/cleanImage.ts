@@ -8,8 +8,9 @@ const MAX_MEGAPIXELS = 25
 // Lo que ocupa abierta una foto normal de ese tamaño: 3 canales de 1 byte. Con 4 canales (con
 // transparencia o CMYK) o 16 bits, la misma cantidad de píxeles ocupa más.
 const MAX_OPEN_MEGABYTES = MAX_MEGAPIXELS * 3
-// Volver a comprimir la transparencia de un WebP usa mucha más memoria que abrirla: con 18
-// megapíxeles pasa de 500 MB, y ninguna opción de sharp lo baja lo suficiente.
+// Volver a comprimir un WebP usa mucha más memoria que abrirlo, sobre todo su transparencia: con 25
+// megapíxeles, o con 18 y transparencia, pasa de 400 MB. Ninguna opción de sharp lo baja lo suficiente.
+const MAX_WEBP_MEGAPIXELS = 12
 const MAX_TRANSPARENT_WEBP_MEGAPIXELS = 4
 const MAX_WAITING = 10
 
@@ -34,7 +35,7 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
 }
 
 function maxMegapixels({ format, hasAlpha, channels, depth }: Metadata): number {
-  if (format === 'webp' && hasAlpha) return MAX_TRANSPARENT_WEBP_MEGAPIXELS
+  if (format === 'webp') return hasAlpha ? MAX_TRANSPARENT_WEBP_MEGAPIXELS : MAX_WEBP_MEGAPIXELS
   const bytesPerPixel = channels * (depth === 'ushort' ? 2 : 1)
   return Math.min(MAX_MEGAPIXELS, MAX_OPEN_MEGABYTES / bytesPerPixel)
 }
