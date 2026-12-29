@@ -72,7 +72,7 @@ async function phonePhoto(page: Page, name: string) {
 function stripesIn(page: Page, picture: Buffer, axis: Axis) {
   return page.evaluate(
     async ({ base64, axis }) => {
-      const file = await (await fetch(`data:image/*;base64,${base64}`)).blob()
+      const file = new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))])
       // Ten pixels in a row are enough for stripes this wide.
       const [width, height] = axis === 'x' ? [10, 1] : [1, 10]
       const context = new OffscreenCanvas(width, height).getContext('2d')!
