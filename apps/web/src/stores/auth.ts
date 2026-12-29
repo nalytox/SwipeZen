@@ -32,7 +32,7 @@ export const useAuthStore = defineStore('auth', () => {
   let sessionEpoch = 0
   let refreshInFlight: Promise<boolean> | null = null
   let restorePromise: Promise<boolean> | null = null
-  let isSigningIn = false
+  let signInsRunning = 0
 
   function setSession(session: AuthResponse): void {
     accessToken.value = session.accessToken
@@ -61,11 +61,11 @@ export const useAuthStore = defineStore('auth', () => {
     sessionEpoch++
     refreshInFlight = null
     restorePromise = null
-    isSigningIn = true
+    signInsRunning++
     try {
       changeSession(await request())
     } finally {
-      isSigningIn = false
+      signInsRunning--
     }
   }
 
@@ -119,7 +119,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function restore(): Promise<boolean> {
-    if (isSigningIn) return Promise.resolve(isAuthenticated.value)
+    if (signInsRunning > 0) return Promise.resolve(isAuthenticated.value)
     const epoch = sessionEpoch
     restorePromise ??= refresh().catch((error: unknown) => {
       if (epoch === sessionEpoch) {

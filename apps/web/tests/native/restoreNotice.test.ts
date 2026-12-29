@@ -204,6 +204,27 @@ describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior
     await vi.advanceTimersByTimeAsync(10_000)
     expect(app.text()).toBe('Inicio')
   })
+
+  it('con dos ingresos a la vez, espera a que terminen los dos', async () => {
+    await openApp()
+    const login = signInSlowly()
+    const registered = deferred<AuthResponse>()
+    vi.mocked(authApi.register).mockReturnValue(registered.promise)
+    const done = useAuthStore().register({
+      email: 'bea@example.com',
+      password: 'Demo1234!',
+      role: 'CANDIDATE',
+    })
+    login.reject(OFFLINE)
+    await login.done
+    vi.mocked(authApi.refresh).mockResolvedValue(SESSION)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(useAuthStore().user).toBeNull()
+
+    registered.resolve(BEA)
+    await done
+    expect(useAuthStore().user).toEqual(BEA.user)
+  })
 })
 
 it('sin una sesión guardada no hay aviso', async () => {
