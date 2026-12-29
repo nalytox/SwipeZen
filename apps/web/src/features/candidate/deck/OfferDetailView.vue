@@ -32,10 +32,11 @@ const deciding = computed(() => sending.get(props.id))
 
 const TITLE_SIZES: Record<TitleSize, string> = { lg: '2.625rem', md: '2.375rem', sm: '1.875rem' }
 
+// A word too long to fit breaks before it gets too small to read.
 const titleStyle = computed(() => {
   const title = offer.value?.title ?? ''
   return {
-    fontSize: `min(${TITLE_SIZES[titleSize(title)]}, (100cqw - 3rem) / ${wordWidth(title)})`,
+    fontSize: `max(0.75rem, min(${TITLE_SIZES[titleSize(title)]}, (100cqw - 3rem) / ${wordWidth(title)}))`,
   }
 })
 

@@ -98,9 +98,10 @@ function focusCard(index: number) {
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
 
-// On a narrow screen or with a large text, only as big as its longest word fits.
+// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
+// for that breaks before it gets too small to read.
 function titleStyle(title: string, size: '--text-xl' | '--text-lg') {
-  return { fontSize: `min(var(${size}), (100cqw - 3rem) / ${wordWidth(title)})` }
+  return { fontSize: `max(0.75rem, min(var(${size}), (100cqw - 3rem) / ${wordWidth(title)}))` }
 }
 
 void load()
