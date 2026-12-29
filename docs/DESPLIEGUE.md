@@ -204,6 +204,7 @@ Detrás de un proxy con certificado propio, el certificado se pasa solo para con
 | `/api/v1/health` da 503 | La API está arriba y la base no contesta en 3 segundos. En Neon, revisa si se acabaron las horas del mes |
 | La sesión se cierra al recargar | Se está abriendo por http, o la web y la API quedaron en dominios distintos |
 | Todas las personas reciben "Demasiados intentos" | `TRUST_PROXY_HOPS` quedó corto: paso 5 |
+| Alguien pidió recuperar la contraseña y el correo no llegó | Si el servicio se apagó justo después del pedido, ese correo se pierde sin aviso: hay que pedirlo otra vez |
 | Los enlaces de los correos llevan a otra dirección | `WEB_ORIGIN` no es la del servicio |
 | Un disco montado en `/data` no deja escribir | La imagen corre con el usuario 1000, no como root: la carpeta tiene que ser de ese usuario |
 
@@ -211,7 +212,7 @@ Para volver atrás, en Render elige un despliegue anterior y "Rollback". El cód
 
 ### Si una migración queda a medias
 
-En los registros aparece primero el error de la base, con `P3018`, y en cada intento siguiente `P3009`: Prisma no sigue mientras haya una migración marcada como fallida. Reiniciar no lo arregla. Desde una copia del repo, con `npm ci` hecho:
+En los registros aparece primero el error de la base, con `P3018`, y en cada intento siguiente `P3009`: Prisma no sigue mientras haya una migración marcada como fallida. Si el servicio se cortó a mitad de la migración, puede aparecer `P3009` sin un error antes: al apagarse, la imagen no espera a que la migración termine. Reiniciar no lo arregla. Desde una copia del repo, con `npm ci` hecho:
 
 1. Mira cuál falló: `cd apps/api && DATABASE_URL='<la de Neon>' npx prisma migrate status`. El motivo está en los registros del primer intento.
 2. Revisa en la base si alcanzó a cambiar algo. En Postgres, una migración que falla se deshace completa, salvo que su SQL maneje sus propias transacciones o use `CONCURRENTLY`.
