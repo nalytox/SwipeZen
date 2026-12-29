@@ -60,6 +60,18 @@ describe('botón Atrás', () => {
     },
   )
 
+  it('con los filtros abiertos los cierra, y con filtros puestos pero cerrados minimiza', async () => {
+    await router.push({ name: 'candidate.home', query: { modalidad: 'remoto', filtros: '1' } })
+    pressBack()
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(App.minimizeApp).not.toHaveBeenCalled()
+
+    await router.push({ name: 'candidate.home', query: { modalidad: 'remoto' } })
+    pressBack()
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(App.minimizeApp).toHaveBeenCalledTimes(1)
+  })
+
   it('sin pantalla anterior deja la app en segundo plano', () => {
     pressBack(false)
     expect(App.minimizeApp).toHaveBeenCalledTimes(1)
