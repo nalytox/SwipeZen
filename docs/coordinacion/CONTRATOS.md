@@ -71,7 +71,7 @@ Formato único de respuesta:
 | `UNSUPPORTED_FILE_TYPE` | 415 | Tipo real del archivo no permitido |
 | `PROFILE_INCOMPLETE` | 422 | Postular sin el perfil mínimo (C-08), o deslizar una oferta con una cuenta que aún no tiene perfil |
 | `RESUME_REQUIRED` | 422 | Postular sin CV vigente |
-| `RATE_LIMITED` | 429 | Demasiados intentos en `/auth/*` o demasiadas subidas de una cuenta (C-06) |
+| `RATE_LIMITED` | 429 | Demasiados intentos en `/auth/*`, demasiadas subidas de una cuenta, o muchas imágenes a la vez (C-06) |
 | `INTERNAL` | 500 | Error no controlado (sin detalles hacia afuera) |
 
 ---
@@ -158,9 +158,9 @@ export interface StorageProvider {
 - `LocalStorageProvider` guarda en `STORAGE_DIR` (por defecto `apps/api/storage`, ignorado por git) con una clave aleatoria. Nada de esa carpeta se sirve como estático.
 - `saveUpload({ ownerUserId, kind, buffer, mime, originalName })`, en `apps/api/src/storage/` (COMÚN), crea la fila en `files` (`owner_user_id`, `kind`, `storage_key`, `mime`, `size`, `original_name`) y llama al proveedor. Lo usan los dos carriles para subir. El nombre se guarda limpio: sin saltos de línea ni caracteres invisibles, hasta 120 caracteres, y con la extensión del tipo real aunque haya llegado con otra.
 - La descarga es `GET /files/:id`, en `modules/files/`: E1.1 la deja con archivos públicos y del dueño, y A3.3 agrega el acceso del empleador.
-- Límites: `CV` solo PDF hasta 5 MB. `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`: jpg, png o webp hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión.
+- Límites: `CV` solo PDF hasta 5 MB. `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`: jpg, png o webp hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión. Los 3 MB valen para lo que llega: al limpiarla, una imagen se vuelve a comprimir y lo guardado puede pesar algo más.
 - Visibilidad en `GET /files/:id`: `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE` son públicos. `CV` y `PHOTO` los ve el dueño y, según D-008, el empleador con una postulación activa a una oferta suya.
-- Para recibir un archivo, la ruta usa `upload(kind)` (`apps/api/src/middleware/upload.ts`), siempre después de `requireRole`. El formulario lleva un solo campo, `file`; un campo de texto da 400. Deja `req.file` con el tipo real, el nombre en UTF-8 y, si es una imagen, derecha y sin metadatos, listo para `saveUpload`. Si no, responde 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_FILE_TYPE`, 429 `RATE_LIMITED` (30 subidas cada 15 minutos por cuenta) o 400 `VALIDATION_ERROR` (también una imagen dañada o de más de 25 megapíxeles).
+- Para recibir un archivo, la ruta usa `upload(kind)` (`apps/api/src/middleware/upload.ts`), siempre después de `requireRole`. El formulario lleva un solo campo, `file`; un campo de texto da 400. Deja `req.file` con el tipo real, el nombre en UTF-8 y, si es una imagen, derecha y sin metadatos, listo para `saveUpload`. Si no, responde 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_FILE_TYPE`, 429 `RATE_LIMITED` (30 subidas cada 15 minutos por cuenta, o 10 imágenes ya esperando) o 400 `VALIDATION_ERROR` (también una imagen dañada, de más de 25 megapíxeles o hecha para que cueste mucho abrirla).
 - Si después de `saveUpload` falla la base, el service llama a `discardUpload(file)`, para no dejar un archivo sin dueño.
 - `CV` y `PHOTO` exigen `Authorization: Bearer`, así que un `<img>` o un enlace directo a `fileUrl(id)` no los carga: la web los pide con `fetch` y arma una URL local con `URL.createObjectURL`. El nombre del CV, ya limpio, viene en `Content-Disposition`. `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE` sí se cargan directo.
 
