@@ -12,13 +12,19 @@ import { createApiRouter } from './routes'
 
 const HEALTH_LIMIT_MS = 3000
 
+let ping: Promise<unknown> | undefined
+
 async function pingDatabase(): Promise<void> {
   let timer: NodeJS.Timeout | undefined
   const limit = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new Error('La base no respondió a tiempo')), HEALTH_LIMIT_MS)
   })
+  // El límite no cancela la consulta: con una por sondeo, una base colgada agotaría las conexiones.
+  ping ??= prisma.$queryRaw`SELECT 1`.finally(() => {
+    ping = undefined
+  })
   try {
-    await Promise.race([prisma.$queryRaw`SELECT 1`, limit])
+    await Promise.race([ping, limit])
   } finally {
     clearTimeout(timer)
   }

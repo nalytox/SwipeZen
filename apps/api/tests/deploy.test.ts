@@ -112,14 +112,25 @@ describe('GET /api/v1/health', () => {
     expect(logged).toHaveBeenCalledOnce()
   })
 
-  it('si la base no contesta, responde 503 a los 3 segundos', async () => {
+  it('con la base colgada responde 503 a los 3 segundos, sin acumular consultas', async () => {
+    let answer = () => {}
+    const pending = new Promise<void>((resolve) => (answer = resolve))
     const query = vi.spyOn(prisma, '$queryRaw')
-    query.mockReturnValue(new Promise(() => {}) as ReturnType<typeof prisma.$queryRaw>)
+    query.mockReturnValue(pending as ReturnType<typeof prisma.$queryRaw>)
+    const app = testApp()
+    const probe = () => request(app).get('/api/v1/health')
+
     const start = Date.now()
-    const res = await request(testApp()).get('/api/v1/health')
-    expect(res.status).toBe(503)
+    const together = await Promise.all([probe(), probe(), probe()])
+    expect(together.map((res) => res.status)).toEqual([503, 503, 503])
     expect(Date.now() - start).toBeGreaterThanOrEqual(2900)
-  })
+    expect((await probe()).status).toBe(503)
+    expect(query).toHaveBeenCalledOnce()
+
+    answer()
+    query.mockRestore()
+    expect((await probe()).status).toBe(200)
+  }, 10_000)
 })
 
 describe('límite por IP detrás de un proxy', () => {
