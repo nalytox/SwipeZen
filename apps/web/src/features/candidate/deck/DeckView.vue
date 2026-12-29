@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { fileUrl } from '../../../api/client'
+import { currentSession, fileUrl } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -11,6 +11,7 @@ import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
+import { useStillHere } from '../applications/useStillHere'
 import { countActive, NO_FILTERS, toFeedFilters } from './feedFilters'
 import FiltersPanel from './FiltersPanel.vue'
 import OfferCard from './OfferCard.vue'
@@ -23,6 +24,7 @@ import { useIsDesktop } from './useIsDesktop'
 
 const router = useRouter()
 const toast = useToast()
+const isStillHere = useStillHere()
 const isDesktop = useIsDesktop()
 
 const filtersPanel = useTemplateRef<InstanceType<typeof FiltersPanel>>('filtersPanel')
@@ -67,13 +69,15 @@ const settledDecisions = ref(0)
 // The API may have saved one of these without its answer arriving.
 const unsaved = new Map<string, Set<SwipeDirection>>()
 let sentToProfile = false
-let hasLeft = false
 
 async function onSwipe(offer: JobOfferCard, direction: SwipeDirection) {
+  const session = currentSession()
   try {
     await decide(offer.id, direction)
     settledDecisions.value++
   } catch (cause) {
+    // Another account must not read what this one decided.
+    if (session !== currentSession()) return
     const { kind, notice } = swipeFailure(
       cause,
       offer.title,
@@ -102,7 +106,7 @@ async function sendToProfile(notice: string) {
   if (sentToProfile) return
   sentToProfile = true
   toast.show(notice, 'error')
-  if (hasLeft) return
+  if (!(await isStillHere())) return
   const failure = await router.push({ name: 'candidate.profile' }).catch((error: unknown) => error)
   if (failure) sentToProfile = false
 }
@@ -125,10 +129,6 @@ function retryLoad() {
 
 watch(isOpen, (open) => {
   if (!open) void focusIn('header a')
-})
-
-onBeforeUnmount(() => {
-  hasLeft = true
 })
 </script>
 

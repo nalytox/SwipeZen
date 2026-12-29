@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
-import { fileUrl } from '../../../src/api/client'
+import { fileUrl, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import {
@@ -427,6 +427,43 @@ describe('decidir', () => {
 
     expect(messages()).toHaveLength(1)
     expect(router.currentRoute.value.name).toBe('candidate.matches')
+  })
+
+  it('sin perfil, no desvía a quien ya iba a otra pantalla', async () => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const { click, router } = await mountExplore()
+    await click('Me interesa')
+    // As a screen that takes a while to download.
+    const download = deferred<void>()
+    router.beforeResolve((to) => (to.name === 'candidate.matches' ? download.promise : undefined))
+    const leaving = router.push('/candidato/matches')
+    await flushPromises()
+    answer.reject(PROFILE_INCOMPLETE)
+    await flushPromises()
+    download.resolve()
+    await leaving
+    await flushPromises()
+
+    expect(messages()).toHaveLength(1)
+    expect(router.currentRoute.value.name).toBe('candidate.matches')
+  })
+
+  it.each([
+    ['sin conexión', OFFLINE],
+    ['sin perfil', PROFILE_INCOMPLETE],
+  ])('si entró otra cuenta y falla %s, no le avisa ni la mueve', async (_name, error) => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const { click, router } = await mountExplore()
+    const push = vi.spyOn(router, 'push')
+    await click('Descartar')
+    startNewSession()
+    answer.reject(error)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
+    expect(push).not.toHaveBeenCalled()
   })
 })
 
