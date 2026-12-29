@@ -1,0 +1,28 @@
+import { App } from '@capacitor/app'
+import type { Router } from 'vue-router'
+
+// Behind these there is only the login, or the session that was just closed.
+export const EXIT_ROUTES = ['candidate.home', 'employer.home', 'auth.login']
+
+export function startNativeApp(router: Router): void {
+  void App.addListener('backButton', ({ canGoBack }) => goBack(router, canGoBack))
+  // The keyboard shrinks the WebView, which can leave the field out of sight or under the menu.
+  window.addEventListener('resize', showFocusedField)
+}
+
+function goBack(router: Router, canGoBack: boolean): void {
+  // Same way out as in a browser: an open modal closes with Escape and cancels the event.
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+  if (!document.dispatchEvent(escape)) return
+
+  if (!canGoBack || EXIT_ROUTES.includes(String(router.currentRoute.value.name))) {
+    void App.minimizeApp()
+  } else {
+    router.back()
+  }
+}
+
+function showFocusedField(): void {
+  const field = document.activeElement
+  if (field?.matches('input, textarea, select')) field.scrollIntoView({ block: 'nearest' })
+}

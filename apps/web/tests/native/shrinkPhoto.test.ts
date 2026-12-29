@@ -1,0 +1,48 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { shrinkPhoto } from '../../src/native/shrinkPhoto'
+
+const original = new File(['x'], 'JPEG_20261229.jpg', { type: 'image/jpeg' })
+const drawImage = vi.fn()
+const close = vi.fn()
+
+function photoOf(width: number, height: number) {
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width, height, close }))
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  // jsdom does not draw.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage,
+  } as Partial<CanvasRenderingContext2D> as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback, type) => {
+    callback(new Blob(['small'], { type }))
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('shrinkPhoto', () => {
+  it('achica la foto de la cámara sin deformarla', async () => {
+    photoOf(3000, 4000)
+    const photo = await shrinkPhoto(original)
+
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1200, 1600)
+    expect(photo).toMatchObject({ name: original.name, type: 'image/jpeg', size: 5 })
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('no agranda una foto chica', async () => {
+    photoOf(640, 480)
+    await shrinkPhoto(original)
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 640, 480)
+  })
+
+  it('si no la puede leer entrega la original, y la API decide', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('no es una imagen')))
+    expect(await shrinkPhoto(original)).toBe(original)
+  })
+})
