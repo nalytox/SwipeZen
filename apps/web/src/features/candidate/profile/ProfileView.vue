@@ -91,6 +91,18 @@ async function load() {
   }
 }
 
+// The button is about to go, so the focus waits in the title.
+function reload() {
+  root.value?.querySelector('h1')?.focus()
+  void load()
+}
+
+// Saving replaces the whole profile: starting from old data would undo what another tab saved.
+function edit() {
+  editing.value = true
+  reload()
+}
+
 async function closeForm() {
   editing.value = false
   await nextTick()
@@ -130,7 +142,7 @@ void load()
       class="max-w-3xl"
       title="No pudimos cargar tu perfil"
       :description="loadError"
-      @retry="load"
+      @retry="reload"
     />
     <ProfileForm
       v-else-if="!profile || editing"
@@ -161,7 +173,7 @@ void load()
             </p>
             <template #actions>
               <!-- The focus comes here after saving, and the margin brings the title into view. -->
-              <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="editing = true">
+              <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="edit">
                 <span>Editar<span class="sr-only"> perfil</span></span>
               </AppButton>
             </template>

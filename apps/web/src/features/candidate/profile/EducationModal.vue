@@ -2,6 +2,7 @@
 import { EducationInputSchema, type Education } from '@swipzen/shared/candidate'
 import { nextTick, reactive, ref, useTemplateRef } from 'vue'
 import { createEducation, updateEducation } from '../../../api/candidate/profile'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
@@ -9,12 +10,14 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 
 const props = defineProps<{ education: Education | null }>()
 const emit = defineEmits<{ saved: [education: Education]; gone: []; close: [] }>()
 
 const toast = useToast()
+const isStillHere = useStillHere()
 
 const form = reactive({
   degree: props.education?.degree ?? '',
@@ -56,16 +59,25 @@ async function submit() {
     return
   }
 
+  const session = currentSession()
   submitting.value = true
   try {
     const saved = props.education
       ? await updateEducation(props.education.id, parsed.data)
       : await createEducation(parsed.data)
-    toast.show(props.education ? 'Guardamos los cambios.' : 'Agregamos tu formación.', 'success')
+    // Whoever signed in meanwhile did not save anything.
+    if (session === currentSession()) {
+      toast.show(props.education ? 'Guardamos los cambios.' : 'Agregamos tu formación.', 'success')
+    }
     emit('saved', saved)
   } catch (error) {
-    if (props.education && isNotFound(error)) emit('gone')
-    else apiError.value = apiErrorMessage(error)
+    const message = apiErrorMessage(error)
+    if (!(await isStillHere())) {
+      if (session === currentSession()) {
+        toast.show(`No guardamos tu formación. ${message}`, 'error')
+      }
+    } else if (props.education && isNotFound(error)) emit('gone')
+    else apiError.value = message
   } finally {
     submitting.value = false
   }

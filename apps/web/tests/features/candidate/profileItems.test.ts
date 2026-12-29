@@ -1,6 +1,7 @@
 import type { Education, Experience } from '@swipzen/shared/candidate'
 import { DOMWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startNewSession } from '../../../src/api/client'
 import {
   createEducation,
   createExperience,
@@ -402,5 +403,50 @@ describe.each([
     confirm.mockReturnValue(true)
     await pressEscape()
     expect(dialog().exists()).toBe(false)
+  })
+})
+
+describe.each([
+  {
+    kind: 'experiencia',
+    edit: EDIT_CURRENT,
+    update: updateExperience,
+    failure: 'No guardamos tu experiencia.',
+  },
+  {
+    kind: 'formación',
+    edit: EDIT_SCHOOL,
+    update: updateEducation,
+    failure: 'No guardamos tu formación.',
+  },
+])('salir mientras se guarda: $kind', ({ edit, update, failure }) => {
+  async function leaveSaving() {
+    const answer = deferred<never>()
+    vi.mocked(update).mockReturnValue(answer.promise)
+    const { click, submit, leave } = await mountItems()
+    await click(edit)
+    await submit()
+    leave()
+    return answer
+  }
+
+  it.each([
+    ['falla', OFFLINE],
+    ['ya no existe', NOT_FOUND],
+  ])('si %s, lo avisa', async (_case, error) => {
+    const answer = await leaveSaving()
+    answer.reject(error)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: `${failure} ${error.message}` }])
+  })
+
+  it('si falla con otra sesión ya abierta, no avisa', async () => {
+    const answer = await leaveSaving()
+    startNewSession()
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toEqual([])
   })
 })
