@@ -1,43 +1,27 @@
 // Archivos válidos y de pocos KB que ocupan a la API por mucho tiempo o le llenan la memoria. Su
-// tamaño en píxeles no los delata: hay que recorrer sus partes antes de abrirlos.
+// tamaño en píxeles no los delata, y el timeout de sharp no corta la lectura de pasadas ni de cuadros.
 const MAX_JPEG_SCANS = 100
 const MAX_WEBP_FRAMES = 1000
+const JPEG_SCAN = Buffer.from([0xff, 0xda])
+const WEBP_FRAME = Buffer.from('ANMF')
 
 const PNG_TEXT = ['tEXt', 'zTXt', 'iTXt']
 
-// Salta de marcador en marcador, como el decodificador: un FF DA dentro de un segmento, o después
-// del final, no es una pasada.
-function countJpegScans(image: Buffer): number {
-  let scans = 0
-  let position = 2
-  for (;;) {
-    position = image.indexOf(0xff, position)
-    if (position < 0) return scans
-    while (image[position] === 0xff) position++
-    const marker = image[position++]
-    if (marker === undefined || marker === 0xd9) return scans
-    // Estos no traen largo. FF 00 es un dato, no un marcador.
-    if (marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue
-    if (position + 2 > image.length) return scans
-    if (marker === 0xda) scans++
-    position += image.readUInt16BE(position)
+// Cuenta la marca en todo el archivo, sin seguir los largos que declara: con un largo falso, lo que
+// se salta quien los sigue lo abre igual el decodificador. Contar de más no afecta a una foto normal.
+function countMarks(image: Buffer, mark: Buffer): number {
+  let count = 0
+  let position = image.indexOf(mark)
+  while (position >= 0) {
+    count++
+    position = image.indexOf(mark, position + mark.length)
   }
-}
-
-function countWebpFrames(image: Buffer): number {
-  let frames = 0
-  let position = 12
-  while (position + 8 <= image.length) {
-    if (image.toString('latin1', position, position + 4) === 'ANMF') frames++
-    const size = image.readUInt32LE(position + 4)
-    position += 8 + size + (size % 2)
-  }
-  return frames
+  return count
 }
 
 export function isTooHeavy(image: Buffer): boolean {
-  if (image[0] === 0xff) return countJpegScans(image) > MAX_JPEG_SCANS
-  if (image[0] === 0x52) return countWebpFrames(image) > MAX_WEBP_FRAMES
+  if (image[0] === 0xff) return countMarks(image, JPEG_SCAN) > MAX_JPEG_SCANS
+  if (image[0] === 0x52) return countMarks(image, WEBP_FRAME) > MAX_WEBP_FRAMES
   return false
 }
 

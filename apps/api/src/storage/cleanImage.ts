@@ -1,13 +1,16 @@
-import sharp from 'sharp'
+import sharp, { type Metadata } from 'sharp'
 import { AppError } from '../lib/errors'
 import { logger } from '../lib/logger'
 import { isTooHeavy, withoutPngText } from './heavyImages'
 
 // Una imagen de pocos KB puede ocupar gigas al abrirla. Con 25 cabe la foto de un teléfono.
 const MAX_MEGAPIXELS = 25
-// Lo que ocupa abierta una foto normal de ese tamaño: 3 canales de 1 byte. Con transparencia o 16
-// bits, la misma cantidad de píxeles ocupa varias veces más y bota una API de 512 MB.
-const MAX_OPEN_BYTES = MAX_MEGAPIXELS * 1_000_000 * 3
+// Lo que ocupa abierta una foto normal de ese tamaño: 3 canales de 1 byte. Con 4 canales (con
+// transparencia o CMYK) o 16 bits, la misma cantidad de píxeles ocupa más.
+const MAX_OPEN_MEGABYTES = MAX_MEGAPIXELS * 3
+// Volver a comprimir la transparencia de un WebP usa mucha más memoria que abrirla: con 18
+// megapíxeles pasa de 500 MB, y ninguna opción de sharp lo baja lo suficiente.
+const MAX_TRANSPARENT_WEBP_MEGAPIXELS = 4
 const MAX_WAITING = 10
 
 // sharp guarda lo que abrió por si se repite: con cada foto quedaban unos 150 MB sin soltar.
@@ -30,6 +33,12 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
   return result
 }
 
+function maxMegapixels({ format, hasAlpha, channels, depth }: Metadata): number {
+  if (format === 'webp' && hasAlpha) return MAX_TRANSPARENT_WEBP_MEGAPIXELS
+  const bytesPerPixel = channels * (depth === 'ushort' ? 2 : 1)
+  return Math.min(MAX_MEGAPIXELS, MAX_OPEN_MEGABYTES / bytesPerPixel)
+}
+
 function cannotOpen(): AppError {
   return new AppError('VALIDATION_ERROR', {
     message: 'No pudimos abrir la imagen. Prueba con otra.',
@@ -42,12 +51,11 @@ async function open(buffer: Buffer): Promise<Buffer> {
   try {
     // El tope propio va antes de abrirla. Las advertencias de sharp las dan también fotos sanas.
     const image = sharp(withoutPngText(buffer), { limitInputPixels: false, failOn: 'error' })
-    const { width, height, channels, depth } = await image.metadata()
-    const pixels = width * height
-    const openBytes = pixels * channels * (depth === 'ushort' ? 2 : 1)
-    if (pixels > MAX_MEGAPIXELS * 1_000_000 || openBytes > MAX_OPEN_BYTES) {
+    const metadata = await image.metadata()
+    const max = maxMegapixels(metadata)
+    if (metadata.width * metadata.height > max * 1_000_000) {
       throw new AppError('VALIDATION_ERROR', {
-        message: `La imagen es demasiado grande. Puede tener hasta ${MAX_MEGAPIXELS} megapíxeles, o menos si tiene transparencia.`,
+        message: `La imagen es demasiado grande. Una de este tipo puede tener hasta ${Math.floor(max)} megapíxeles.`,
       })
     }
     // Con el esfuerzo normal, un WebP grande tarda más del doble y pesa casi lo mismo. force: false
