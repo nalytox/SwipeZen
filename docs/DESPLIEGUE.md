@@ -33,11 +33,10 @@ Con 512 MB y 4 personas ingresando sin parar:
 | 11 JPEG de 12 megapíxeles a la vez | Aguantó |
 | 11 JPEG de 25 megapíxeles a la vez | Aguantó, casi sin margen |
 | 11 PNG con transparencia de 18 megapíxeles a la vez | Aguantó, casi sin margen |
-| 11 WebP con transparencia de 4 megapíxeles, su tope, a la vez | Aguantó, casi sin margen |
-| 5 WebP sin transparencia de 12 megapíxeles a la vez | Aguantó |
-| 1 WebP sin transparencia de 25 megapíxeles | La API se reinició. Sin nadie ingresando, aguantó |
+| 11 WebP con transparencia de 4 megapíxeles, casi su tope, a la vez | Aguantó, casi sin margen |
+| 5 WebP sin transparencia de 12 megapíxeles, casi su tope, a la vez | Aguantó |
 
-Con 1 GB aguantó también 5 WebP de 25 megapíxeles. Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para dejarla abierta, usa 1 GB.
+Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para dejarla abierta, usa 1 GB.
 
 ### Postgres
 
