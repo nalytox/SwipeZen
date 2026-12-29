@@ -9,10 +9,20 @@ on:
       - apps/web/capacitor.config.ts
       - apps/web/package.json
       - apps/web/e2e/android/**
+      - apps/web/index.html
+      - apps/web/vite.config.ts
+      - apps/web/src/main.ts
+      - apps/web/src/App.vue
       - apps/web/src/native/**
       - apps/web/src/api/auth.ts
       - apps/web/src/api/client.ts
+      - apps/web/src/stores/auth.ts
+      - apps/web/src/router/**
+      - apps/web/src/composables/useUpload.ts
+      - apps/web/src/components/ui/AppModal.vue
       - apps/web/src/features/candidate/profile/**
+      - apps/api/src/modules/auth/**
+      - package-lock.json
   workflow_dispatch:
     inputs:
       api_url:
