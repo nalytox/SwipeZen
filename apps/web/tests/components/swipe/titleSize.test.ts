@@ -34,7 +34,7 @@ describe('titleSize', () => {
 })
 
 describe('wordWidth', () => {
-  // Widths in em of the title font at weight 600, with its letter spacing.
+  // Widths in em of the title font at weight 600, with the letter spacing of the card.
   it.each([
     ['Programadora', 6.56],
     ['mantenimiento', 6.81],
@@ -44,6 +44,18 @@ describe('wordWidth', () => {
     ['COORDINADORA DE BODEGA', 7.55],
     ['Administrador/a de obra', 7.27],
   ])('%s: la palabra más larga cabe, y sin achicarla de más', (title, real) => {
+    const estimated = wordWidth(title, -0.027)
+
+    expect(estimated).toBeGreaterThan(real)
+    expect(estimated).toBeLessThan(real * 1.1)
+  })
+
+  // The same, with the letter spacing of text-lg.
+  it.each([
+    ['Coordinador', 5.85],
+    ['Bodeguero', 5.14],
+    ['Administrativa', 6.59],
+  ])('%s: fuera de la tarjeta, con las letras más separadas, también cabe', (title, real) => {
     const estimated = wordWidth(title)
 
     expect(estimated).toBeGreaterThan(real)

@@ -94,7 +94,7 @@ defineExpose({
     :data-pull="pull"
     role="group"
     tabindex="0"
-    class="relative flex cursor-grab touch-pan-y flex-col rounded-t-block transition-[transform,opacity] select-none active:cursor-grabbing motion-reduce:transition-none starting:opacity-0 @max-2xs:[--halves-gap:92px]"
+    class="relative flex cursor-grab touch-pan-y flex-col rounded-t-block transition-[transform,opacity] select-none active:cursor-grabbing motion-reduce:transition-none starting:opacity-0 @max-2xs:[--halves-gap:92px] @max-2xs:[--inset:24px]"
     :class="motion"
     :style="cardStyle"
     @dragstart.prevent
