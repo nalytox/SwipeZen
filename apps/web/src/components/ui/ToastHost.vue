@@ -5,9 +5,10 @@ const { toasts, dismiss } = useToast()
 </script>
 
 <template>
+  <!-- On a desktop the menu is at the top, so they go to the corner where a modal does not reach. -->
   <div
     aria-live="polite"
-    class="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 p-4 pt-[max(1rem,env(safe-area-inset-top))]"
+    class="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 p-4 pt-[max(1rem,env(safe-area-inset-top))] lg:top-auto lg:bottom-0 lg:items-end"
   >
     <div
       v-for="toast in toasts"

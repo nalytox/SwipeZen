@@ -27,7 +27,7 @@ const { id, errorId, hintId, describedBy, invalid } = useFieldIds(
       :rows="rows"
       :aria-invalid="invalid"
       :aria-describedby="describedBy"
-      class="resize-y pr-4.5 placeholder:font-normal placeholder:text-ink-muted"
+      class="resize-y pr-[18px] placeholder:font-normal placeholder:text-ink-muted"
       :class="[CONTROL, COVER]"
     />
     <FieldMessages :error="error" :hint="hint" :error-id="errorId" :hint-id="hintId" />

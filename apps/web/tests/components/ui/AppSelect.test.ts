@@ -16,4 +16,25 @@ describe('AppSelect', () => {
     await select.setValue('ONSITE')
     expect(wrapper.emitted('update:modelValue')).toEqual([['ONSITE']])
   })
+
+  it('sin nada elegido ofrece la indicación, y con algo elegido ya no', async () => {
+    const wrapper = mount(AppSelect, {
+      props: { label: 'Modalidad', modelValue: '', options, placeholder: 'Elige una' },
+    })
+    const texts = () => wrapper.findAll('option').map((option) => option.text())
+    expect(texts()).toEqual(['Elige una', 'Remoto', 'Presencial'])
+    expect(wrapper.get('span').text()).toBe('Elige una')
+
+    await wrapper.setProps({ modelValue: 'ONSITE' })
+
+    expect(texts()).toEqual(['Remoto', 'Presencial'])
+    expect(wrapper.get('select').element.value).toBe('ONSITE')
+    expect(wrapper.get('span').text()).toBe('Presencial')
+  })
+
+  it('lo que se ve no se lee dos veces, porque el lector ya lee la lista', () => {
+    const wrapper = mount(AppSelect, { props: { label: 'Modalidad', modelValue: '', options } })
+
+    expect(wrapper.get('span').attributes('aria-hidden')).toBe('true')
+  })
 })
