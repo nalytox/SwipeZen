@@ -21,7 +21,8 @@ export function warnLoadFailures(router: Router): void {
     // Some screens catch the failure of their own navigation, after this handler, and say it better.
     const lastId = toasts.value.at(-1)?.id ?? 0
     setTimeout(() => {
-      if (!toasts.value.some(({ id }) => id > lastId)) show(NOTICE, 'error')
+      const isTold = toasts.value.some(({ id, message }) => id > lastId || message === NOTICE)
+      if (!isTold) show(NOTICE, 'error')
     })
   })
 }

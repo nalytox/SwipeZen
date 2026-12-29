@@ -24,6 +24,7 @@ const routes: RouteRecordRaw[] = [
     },
   },
   { path: '/nueva', component: Form },
+  { path: '/filtros', component: { template: '<h1 :key="$route.fullPath">Filtros</h1>' } },
   { path: '/editar', component: Form },
   { path: '/sin-titulo', component: { template: '<p>Cargando</p>' } },
 ]
@@ -31,13 +32,14 @@ const routes: RouteRecordRaw[] = [
 async function start(path = '/') {
   const router = createRouter({ history: createMemoryHistory(), routes })
   announceScreens(router)
-  await router.push(path)
+  // As the app does: the first screen arrives with the page already mounted.
   mount({ template: '<RouterView />' }, { attachTo: document.body, global: { plugins: [router] } })
+  await router.push(path)
   await flushPromises()
   return router
 }
 
-const focused = () => document.activeElement?.textContent
+const title = () => document.querySelector('h1')
 
 enableAutoUnmount(afterEach)
 beforeEach(() => {
@@ -49,7 +51,10 @@ describe('el foco', () => {
     const router = await start()
     await router.push('/lista')
     await flushPromises()
-    expect(focused()).toBe('Tus postulaciones')
+    expect(title()?.textContent).toBe('Tus postulaciones')
+    expect(document.activeElement).toBe(title())
+    // An outline there would look like something to press.
+    expect(title()?.style.outlineStyle).toBe('none')
   })
 
   it('en la carga inicial se queda donde está', async () => {
@@ -58,8 +63,8 @@ describe('el foco', () => {
   })
 
   it('no se mueve si solo cambia la consulta', async () => {
-    const router = await start('/lista')
-    await router.push('/lista?orden=fecha')
+    const router = await start('/filtros')
+    await router.push('/filtros?orden=fecha')
     await flushPromises()
     expect(document.activeElement).toBe(document.body)
   })

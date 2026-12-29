@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { loginAs, menu, SEED_CANDIDATE, SEED_EMPLOYER } from '../support/auth'
+import { loginAs, menu, SEED_CANDIDATE, SEED_EMPLOYER, SEED_PASSWORD } from '../support/auth'
 import { setTextSize } from '../support/textSize'
 
 test('si una pantalla no se puede descargar, avisa una vez y el enlace sirve cuando vuelve la red', async ({
@@ -35,6 +35,18 @@ test('un enlace lleva el foco al título de la pantalla nueva, sin contorno si f
   await expect(title).toBeFocused()
   await expect(title).toHaveCSS('outline-style', 'none')
   await expect(page).toHaveTitle('Crear cuenta · SwipeZen')
+})
+
+test('al ingresar con Enter, el foco va al título de Explorar sin contorno', async ({ page }) => {
+  await page.goto('/ingresar')
+  await page.getByLabel('Correo').fill(SEED_CANDIDATE)
+  await page.getByLabel('Contraseña', { exact: true }).fill(SEED_PASSWORD)
+  await page.keyboard.press('Enter')
+
+  await expect(page).toHaveURL('/candidato')
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toBeFocused()
+  await expect(title).toHaveCSS('outline-style', 'none')
 })
 
 test('si la sesión no se pudo recuperar, recargar el ingreso lleva a la pantalla pedida', async ({

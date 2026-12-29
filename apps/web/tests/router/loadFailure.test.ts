@@ -50,6 +50,17 @@ it('un enlace a una pantalla que no se pudo descargar avisa', async () => {
   expect(router.currentRoute.value.path).toBe('/')
 })
 
+it('con el aviso todavía a la vista, otro intento no lo repite', async () => {
+  const router = await setup(offline)
+
+  await router.push('/lenta').catch(() => {})
+  await settle()
+  await router.push('/lenta').catch(() => {})
+  await settle()
+
+  expect(messages()).toEqual([NOTICE])
+})
+
 it('si la pantalla atrapa el error y avisa, no hay un segundo aviso', async () => {
   const router = await setup(offline)
 
