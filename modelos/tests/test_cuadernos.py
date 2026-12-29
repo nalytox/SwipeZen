@@ -106,10 +106,13 @@ def test_both_notebooks_run_and_resume(colab):
         "ofertas.jsonl",
         "perfiles.jsonl",
     ]
+    review = data / "entrenamiento" / "revision.jsonl"
+    review.write_text('{"id": "ya revisado"}\n', encoding="utf-8")
     colab.clear()
     play(first)
     play(second)
     assert colab == []
+    assert guardado.read(review) == [{"id": "ya revisado"}]
 
 
 def test_the_notebook_stops_with_leftovers_of_another_split(colab):

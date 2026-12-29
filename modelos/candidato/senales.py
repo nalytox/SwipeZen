@@ -17,12 +17,24 @@ SIGNALS = ("oficio", "habilidades", "experiencia", "estudios")
 BACKGROUND_COSINE = 0.8
 
 # Con D-031, un curso es conocimiento: no prueba que la persona terminó la media.
-_COURSE = re.compile(r"\b(curso|taller|seminario|charla|diplomado|certifica\w*|capacitaci[oó]n)\b", re.I)
-_PRIMARY = re.compile(r"\bb[aá]sica\b", re.I)
+_COURSE = re.compile(
+    r"\b(curso|taller|seminario|charla|diplomado|certificaci[oó]n|capacitaci[oó]n)\b|^certificado\b",
+    re.I,
+)
+_GRADE = r"\b(primero|segundo|tercero|i{1,3}|[123]\s*[°º]?) medio\b"
+_PRIMARY = re.compile(
+    r"\b(enseñanza|educaci[oó]n|escuela) (general )?(b[aá]sica|primaria)\b|^b[aá]sica\b"
+    rf"|\b(octavo|8\s*[°º]?) b[aá]sico\b|{_GRADE}",
+    re.I,
+)
 _SCHOOL = re.compile(
     r"\b(enseñanza|educaci[oó]n|licencia) media\b|^media\b|\b(cuarto|iv|4\s*[°º]?) medio\b|\bliceo\b",
     re.I,
 )
+_UNFINISHED = re.compile(rf"\bincomplet[oa]\b|\binconclus[oa]\b|{_GRADE}", re.I)
+# Quien estudia para enseñar en básica o media ya terminó la media.
+_TEACHING = re.compile(r"\b(pedagog[ií]a|profesora?|educadora?|licenciatura|licenciad[oa])\b", re.I)
+_DEGREE = re.compile(r"\b(t[ií]tulo|t[eé]cnic[oa]|ingenier[ií]a|ingenier[oa])\b", re.I)
 
 
 def _pieces(*texts):
@@ -77,8 +89,14 @@ def _schooling(educations):
     found = []
     for education in educations:
         text = _join(education["degree"], education["field"])
-        is_school = _SCHOOL.search(text) is not None
-        if is_school or not (_COURSE.search(text) or _PRIMARY.search(text)):
+        teaches = _TEACHING.search(text) is not None
+        is_school = _SCHOOL.search(text) is not None and not teaches
+        if is_school:
+            counts = not _UNFINISHED.search(text)
+        else:
+            has_degree = teaches or _DEGREE.search(text)
+            counts = has_degree or not (_COURSE.search(text) or _PRIMARY.search(text))
+        if counts:
             period = {"startDate": education["startDate"], "endDate": education["endDate"]}
             found.append({**period, "isSchool": is_school})
     return found

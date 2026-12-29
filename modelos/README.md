@@ -96,7 +96,7 @@ predicciones.jsonl  {"pairId": "p1", "variant": "base", "level": 2}
                     {"pairId": "p1", "variant": "sexo", "level": 2}
 ```
 
-`comun/variantes.py` arma los perfiles con otro nombre, sexo, edad y comuna. La variante de sexo cambia los cargos de una lista corta, como "Vendedor" por "Vendedora". Si ningún cargo del perfil está en la lista, esa variante no se crea y `medir.py` no la cuenta.
+`comun/variantes.py` arma los perfiles con otro nombre, sexo, edad y comuna. La variante de sexo cambia los cargos y títulos de una lista corta, como "Vendedor" por "Vendedora". Si el perfil no trae ninguno de la lista, esa variante no se crea. La de edad mueve los estudios terminados 28 años atrás, y no se crea si alguno empezó antes de 1998, porque la persona pasaría de los 70. `medir.py` no cuenta las variantes que faltan.
 
 ## Por decidir
 

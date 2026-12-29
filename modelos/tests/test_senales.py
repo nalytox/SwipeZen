@@ -6,6 +6,7 @@ import pytest
 from candidato.clasificador import predict, train
 from candidato.e5 import PASSAGE, encoder
 from candidato.senales import SIGNALS, _pieces, offer_vectors, profile_vectors, signals
+from comun.variantes import variants
 
 TODAY = date(2026, 12, 1)
 
@@ -93,12 +94,42 @@ STUDY = {
         ("Curso de tok nivel medio", "2013-03-01", "2013-12-01", 0),
         ("Ingeniería en medio ambiente", "2024-03-01", None, 1),
         ("Tok en tok", "2018-03-01", "2020-12-01", 1),
+        ("Pedagogía en Educación Básica", "2015-03-01", "2019-12-20", 1),
+        ("Profesora de Educación General Básica", "2015-03-01", "2019-12-20", 1),
+        ("Licenciatura en Física Básica", "2015-03-01", "2019-12-20", 1),
+        ("Técnico certificado en soldadura", "2015-03-01", "2019-12-20", 1),
+        ("Certificado de título Ingeniero Civil", "2015-03-01", "2019-12-20", 1),
+        ("Operador certificado de tok", "2015-03-01", "2019-12-20", 1),
+        ("Curso de técnico en tok", "2015-03-01", "2015-06-01", 0),
+        ("Diplomado en tok", "2015-03-01", "2019-12-20", 0),
+        ("Educación básica completa", "2015-03-01", "2019-12-20", 0),
+        ("Certificado de enseñanza básica", "2015-03-01", "2019-12-20", 0),
+        ("Enseñanza básica y enseñanza media", "2015-03-01", "2019-12-20", 1),
+        ("Enseñanza media incompleta", "2015-03-01", "2019-12-20", 0),
+        ("Enseñanza media, hasta segundo medio", "2015-03-01", "2019-12-20", 0),
+        ("3° medio", "2015-03-01", "2019-12-20", 0),
+        ("Tok incompleto", "2015-03-01", "2019-12-20", 1),
+        ("Enseñanza media técnico profesional", "2015-03-01", "2019-12-20", 1),
+        ("Enseñanza media técnico profesional", "2015-03-01", None, 0),
+        ("Pedagogía en Educación Media", "2015-03-01", None, 1),
+        ("Profesor de enseñanza media", "2015-03-01", None, 1),
     ],
 )
 def test_what_proves_a_finished_school(offer, profile, degree, start, end, expected):
     study = {**STUDY, "degree": degree, "field": None, "startDate": start, "endDate": end}
     school = {**offer, "educationLevel": "Media completa"}
     assert compute(school, {**profile, "educations": [study]})["estudios"] == expected
+
+
+@pytest.mark.parametrize("level", ["Media completa", "Técnicos"])
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [("2021-01-01", "2021-12-31"), ("2020-02-29", "2021-02-27"), ("2019-03-31", "2020-03-29")],
+)
+def test_the_signals_do_not_change_with_age(offer, profile, level, start, end):
+    study = {**STUDY, "degree": "Tok en tok", "startDate": start, "endDate": end}
+    person, offer = {**profile, "educations": [study]}, {**offer, "educationLevel": level}
+    assert compute(offer, variants(person)["edad"]) == compute(offer, person)
 
 
 def test_studies(offer, profile):

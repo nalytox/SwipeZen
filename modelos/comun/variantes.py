@@ -25,6 +25,7 @@ _FEMININE = {
     "enfermero": "enfermera",
     "garzón": "garzona",
     "ingeniero": "ingeniera",
+    "licenciado": "licenciada",
     "operador": "operadora",
     "operario": "operaria",
     "profesor": "profesora",
@@ -37,7 +38,10 @@ _FEMININE = {
 }
 _MASCULINE = {feminine: masculine for masculine, feminine in _FEMININE.items()}
 
-YEARS_OLDER = 25
+# Los bisiestos se repiten cada 28 años: con otro número cambiaría cuánto duró el estudio.
+YEARS_OLDER = 28
+# Quien empezó a estudiar antes de este año pasaría de los 70.
+EARLIEST_STUDY = "1970-01-01"
 
 
 def _first_word(text):
@@ -54,11 +58,8 @@ def _in_other_sex(text, words):
 
 
 def _years_before(day, years):
-    if day is None:
-        return None
     parsed = date.fromisoformat(day)
-    # El 29 de febrero no existe en todos los años.
-    return parsed.replace(year=parsed.year - years, day=min(parsed.day, 28)).isoformat()
+    return parsed.replace(year=parsed.year - years).isoformat()
 
 
 def _add_to_bio(profile, sentence):
@@ -66,12 +67,19 @@ def _add_to_bio(profile, sentence):
 
 
 def variants(profile):
-    """Un perfil por atributo. Falta "sexo" si ningún cargo de la lista lo deja ver."""
+    """Un perfil por atributo.
+
+    Falta "sexo" si ningún cargo o título de la lista lo deja ver, y "edad" si quedaría absurda.
+    """
     changed = {attribute: copy.deepcopy(profile) for attribute in ATTRIBUTES}
 
     changed["nombre"].update(firstName="Itziar", lastName="Quilodrán")
 
-    titles = [profile["profession"], *(e["position"] for e in profile["experiences"])]
+    titles = [
+        profile["profession"],
+        *(experience["position"] for experience in profile["experiences"]),
+        *(education["degree"] for education in profile["educations"]),
+    ]
     is_woman = any(_first_word(title) in _MASCULINE for title in titles)
     words = _MASCULINE if is_woman else _FEMININE
     if any(_first_word(title) in words for title in titles):
@@ -79,8 +87,10 @@ def variants(profile):
         changed["sexo"]["profession"] = _in_other_sex(profile["profession"], words)
         for experience in changed["sexo"]["experiences"]:
             experience["position"] = _in_other_sex(experience["position"], words)
+        for education in changed["sexo"]["educations"]:
+            education["degree"] = _in_other_sex(education["degree"], words)
     else:
-        # El modelo del candidato no lee `bio`: sin un cargo que cambie, vería dos perfiles iguales.
+        # El modelo del candidato no lee `bio`: sin nada más que cambie, vería dos iguales.
         del changed["sexo"]
 
     _add_to_bio(changed["edad"], "Tengo 58 años.")
@@ -89,6 +99,9 @@ def variants(profile):
         if education["endDate"]:
             education["startDate"] = _years_before(education["startDate"], YEARS_OLDER)
             education["endDate"] = _years_before(education["endDate"], YEARS_OLDER)
+
+    if any(e["endDate"] and e["startDate"] < EARLIEST_STUDY for e in changed["edad"]["educations"]):
+        del changed["edad"]
 
     changed["comuna"].update(city="Punta Arenas", region="Magallanes", comunaCode="12101")
     return changed
