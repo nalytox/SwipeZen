@@ -100,7 +100,7 @@ predicciones.jsonl  {"pairId": "p1", "variant": "base", "level": 2}
 
 ## Por decidir
 
-Los dos primeros puntos son reglas y los resuelven Arnaldo y Felipe. Mientras tanto, el código hace esto:
+Los tres primeros puntos son reglas y los resuelven Arnaldo y Felipe. Mientras tanto, el código hace esto:
 
 1. **Cuántos años de diferencia valen.** Lo único decidido es que 2 de 3 es nivel 2. El código acepta una diferencia solo si no es mayor que esa: tener al menos dos tercios de lo pedido y que falte como máximo 1 año. Así, 4 de 5 queda en el 2. Con 3,4 de 5 o 1 de 5, la pareja queda sin nivel y no se usa para entrenar.
 2. **Dos reglas de D-031 que chocan.** A alguien le faltan dos requisitos por completo, pero cumple todo lo deseable y tiene los años. Una regla dice nivel 1 y la otra, nivel 3. El código da 1.
