@@ -41,6 +41,7 @@ const ALL = [
 ]
 const TRANSITION = new ApiRequestError(409, 'INVALID_TRANSITION', 'Ya no se puede.')
 const CHANGED = 'Tu postulación a «Cargo 1» ya había cambiado.'
+const UNKNOWN = 'No sabemos si se retiró tu postulación a «Cargo 1». Revísala en Postulaciones.'
 
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ message }) => message)
@@ -316,11 +317,7 @@ describe('retirar', () => {
 
   it.each<[string, ApiRequestError | null, string[]]>([
     ['resuelve', null, []],
-    [
-      'falla',
-      OFFLINE,
-      ['No sabemos si se retiró tu postulación a «Cargo 1». Revísala en Postulaciones.'],
-    ],
+    ['falla', OFFLINE, [UNKNOWN]],
     ['ya cambió', TRANSITION, [CHANGED]],
   ])(
     'si sale de la pantalla y después %s, no la mueve, y avisa solo si no se retiró',
@@ -344,6 +341,28 @@ describe('retirar', () => {
       expect(getApplications).toHaveBeenCalledOnce()
     },
   )
+
+  it('si falla mientras la otra pantalla se descarga, avisa al llegar', async () => {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(withdrawApplication).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(RETIRE_1)
+    await press('Retirar')
+    const download = deferred<void>()
+    router.beforeResolve(() => download.promise)
+    const leaving = router.push('/candidato/matches')
+    await flushPromises()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(messages()).toEqual([])
+
+    download.resolve()
+    await leaving
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('candidate.matches')
+    expect(messages()).toEqual([UNKNOWN])
+  })
 
   it('si falla con otra sesión ya abierta, no avisa', async () => {
     const answer = deferred<ApplicationForCandidate>()
