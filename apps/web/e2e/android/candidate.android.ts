@@ -1,16 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test, type AndroidDevice, type Page } from '@playwright/test'
 import { logout, menu, SEED_CANDIDATE, SEED_PASSWORD, submitLogin } from '../support/auth'
-import {
-  adb,
-  connect,
-  currentActivity,
-  killApp,
-  openApp,
-  pressBack,
-  tapNative,
-  inputState,
-} from './phone'
+import { adb, connect, currentActivity, killApp, openApp, pressBack, tapNative } from './phone'
 import { printReport, watchPage } from './report'
 
 const RESUME_NAME = 'cv-emulador.pdf'
@@ -93,34 +84,6 @@ test.afterEach(async () => {
 
 test.afterAll(async () => {
   await device?.close()
-})
-
-test('TEMPORAL: Atrás tras ingresar, varias veces', async () => {
-  test.setTimeout(600_000)
-  for (let round = 1; round <= 10; round++) {
-    await killApp()
-    adb('shell', 'pm', 'clear', 'cl.swipezen.app')
-    await openAndWatch()
-    await submitLogin(page, SEED_CANDIDATE, SEED_PASSWORD)
-    await expect(topCard()).toBeVisible({ timeout: 60_000 })
-    await page.evaluate(() => {
-      document.addEventListener('backbutton', () => (document.title += '|atras'))
-    })
-    const afterLogin = inputState()
-    await page.getByRole('link', { name: 'Filtros' }).click()
-    await expect(page).toHaveURL(/filtros=1/)
-    const before = inputState()
-    pressBack()
-    await page.waitForTimeout(3_000)
-    const after = inputState()
-    const [url, heard] = await page.evaluate(() => [location.search, document.title])
-    console.log(
-      `RONDA ${round}: url=${url || 'cerrado'} título=${heard}\n[ingreso] ${afterLogin}\n[antes] ${before}\n[después] ${after}`,
-    )
-  }
-  await killApp()
-  adb('shell', 'pm', 'clear', 'cl.swipezen.app')
-  await openAndWatch()
 })
 
 test('ingresa', async () => {
