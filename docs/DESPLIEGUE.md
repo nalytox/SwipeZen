@@ -24,7 +24,20 @@ Datos consultados el 29 de diciembre de 2026.
 | [Koyeb, gratis](https://www.koyeb.com/docs/faqs/pricing) | $0 | Un servicio de 512 MB y 0,1 CPU. Se duerme tras una hora sin visitas. Sin volúmenes | Sin comprobar |
 | [Google Cloud Run](https://cloud.google.com/run/pricing) | $0 hasta 180.000 vCPU-segundos, 360.000 GiB-segundos y 2 millones de peticiones al mes | Se apaga sin visitas. El disco no se conserva. Es la más larga de configurar | Sin comprobar |
 
-La imagen usó 106 MB de memoria recién partida y sin carga. Con 512 MB aguantó 11 fotos de 12 megapíxeles a la vez y 96 ingresos. No aguantó 11 imágenes con transparencia de 18 megapíxeles junto con varios ingresos: la API se reinicia. Con 1 GB, sí. Para una demo, 512 MB alcanzan.
+La imagen usa unos 100 MB de memoria sin carga. Cada ingreso ocupa 64 MB mientras revisa la contraseña, y la API revisa hasta 4 a la vez. Las imágenes que sube la gente se limpian de a una, y una muy grande ocupa hasta 300 MB. Los topes por tipo de imagen están en [files.md](api/files.md).
+
+Con 512 MB y 4 personas ingresando sin parar:
+
+| Se subió | Resultado |
+|---|---|
+| 11 JPEG de 12 megapíxeles a la vez | Aguantó |
+| 11 JPEG de 25 megapíxeles a la vez | Aguantó, casi sin margen |
+| 11 PNG con transparencia de 18 megapíxeles a la vez | Aguantó, casi sin margen |
+| 11 WebP con transparencia de 4 megapíxeles, su tope, a la vez | Aguantó, casi sin margen |
+| 5 WebP sin transparencia de 12 megapíxeles a la vez | Aguantó |
+| 1 WebP sin transparencia de 25 megapíxeles | La API se reinició. Sin nadie ingresando, aguantó |
+
+Con 1 GB aguantó también 5 WebP de 25 megapíxeles. Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para dejarla abierta, usa 1 GB.
 
 ### Postgres
 
