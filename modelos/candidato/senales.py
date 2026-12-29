@@ -12,6 +12,18 @@ from comun.niveles import REQUIRED_YEARS, days_worked
 
 SIGNALS = ("oficio", "habilidades", "experiencia", "estudios")
 
+# Dos textos sin relación igual dan un coseno de e5 de 0,7 a 0,8: hasta aquí cuenta como nada.
+# Sin calibrar. Hay que ajustarlo con parejas reales del entrenamiento, nunca con el examen.
+BACKGROUND_COSINE = 0.8
+
+# Con D-031, un curso es conocimiento: no prueba que la persona terminó la media.
+_COURSE = re.compile(r"\b(curso|taller|seminario|charla|diplomado|certifica\w*|capacitaci[oó]n)\b", re.I)
+_PRIMARY = re.compile(r"\bb[aá]sica\b", re.I)
+_SCHOOL = re.compile(
+    r"\b(enseñanza|educaci[oó]n|licencia) media\b|^media\b|\b(cuarto|iv|4\s*[°º]?) medio\b|\bliceo\b",
+    re.I,
+)
+
 
 def _pieces(*texts):
     """Un requisito por línea o frase. El punto exige un espacio, para no partir "Node.js"."""
@@ -55,15 +67,43 @@ def profile_vectors(profile, encode):
         # Un curso cuenta como conocimiento: entra aquí y no en la experiencia (D-031).
         "knowledge": _vectors(encode, profile["skills"] + studies + done, QUERY),
         "studies": _vectors(encode, studies, QUERY),
+        "schooling": _schooling(educations),
         "periods": [{"startDate": e["startDate"], "endDate": e["endDate"]} for e in experiences],
     }
+
+
+def _schooling(educations):
+    """Estudios que sirven para probar la media: la media misma o algo que se estudia después."""
+    found = []
+    for education in educations:
+        text = _join(education["degree"], education["field"])
+        is_school = _SCHOOL.search(text) is not None
+        if is_school or not (_COURSE.search(text) or _PRIMARY.search(text)):
+            period = {"startDate": education["startDate"], "endDate": education["endDate"]}
+            found.append({**period, "isSchool": is_school})
+    return found
+
+
+def _finished_school(schooling, today):
+    return any(
+        bool(study["endDate"]) and study["endDate"] <= today.isoformat()
+        if study["isSchool"]
+        # Lo que dura menos de un año puede ser un curso que no lo dice en su nombre.
+        else len(days_worked(study, today)) >= 365
+        for study in schooling
+    )
+
+
+def _closeness(wanted, available):
+    """Coseno sin su fondo: 0 si no se parecen y 1 si dicen lo mismo."""
+    return np.clip((wanted @ available.T - BACKGROUND_COSINE) / (1 - BACKGROUND_COSINE), 0, 1)
 
 
 def _best(wanted, available):
     """Para cada fila de `wanted`, qué tan cerca está lo más parecido de `available`."""
     if wanted is None or available is None:
         return np.zeros(1)
-    return (wanted @ available.T).max(axis=1)
+    return _closeness(wanted, available).max(axis=1)
 
 
 def _experience(offer, profile, today):
@@ -72,7 +112,7 @@ def _experience(offer, profile, today):
     if profile["positions"] is None:
         return 0.0
     # Cada día vale lo que se parece ese cargo al del aviso, y los que se cruzan no se suman.
-    closeness = np.clip(profile["positions"] @ offer["title"][0], 0, 1)
+    closeness = _closeness(offer["title"], profile["positions"])[0]
     days = {}
     for period, value in zip(profile["periods"], closeness, strict=True):
         for day in days_worked(period, today):
@@ -80,14 +120,11 @@ def _experience(offer, profile, today):
     return min(1.0, sum(days.values()) / 365.25 / offer["requiredYears"])
 
 
-def _studies(offer, profile):
+def _studies(offer, profile, today):
     if offer["educationLevel"] is None:
         return 1.0
-    if profile["studies"] is None:
-        return 0.0
-    # Quien estudió algo después ya terminó la media, aunque los textos no se parezcan.
     if offer["educationLevel"] == "Media completa":
-        return 1.0
+        return float(_finished_school(profile["schooling"], today))
     return float(_best(offer["education"], profile["studies"])[0])
 
 
@@ -96,5 +133,5 @@ def signals(offer, profile, today):
         float(_best(offer["title"], profile["occupation"])[0]),
         float(_best(offer["requirements"], profile["knowledge"]).mean()),
         _experience(offer, profile, today),
-        _studies(offer, profile),
+        _studies(offer, profile, today),
     ])

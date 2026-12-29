@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from candidato.clasificador import predict, train
-from candidato.e5 import encoder
+from candidato.e5 import PASSAGE, encoder
 from candidato.senales import SIGNALS, _pieces, offer_vectors, profile_vectors, signals
 
 TODAY = date(2026, 12, 1)
@@ -68,20 +68,79 @@ def test_experience_is_the_share_of_the_years_asked(offer, profile):
     assert compute({**offer, "experienceLevel": "Sin experiencia"}, other_job)["experiencia"] == 1
 
 
+STUDY = {
+    "institution": "tok",
+    "degree": "Estudios técnicos",
+    "field": "tok-a",
+    "startDate": "2010-01-01",
+    "endDate": None,
+}
+
+
+@pytest.mark.parametrize(
+    ("degree", "start", "end", "expected"),
+    [
+        ("Curso de tok", "2020-03-01", "2020-04-01", 0),
+        ("Curso de tok", "2018-03-01", "2020-04-01", 0),
+        ("Tok avanzado", "2020-03-01", "2020-04-01", 0),
+        ("Certificación tok", "2020-03-01", None, 0),
+        ("Enseñanza básica", "2000-03-01", "2008-12-01", 0),
+        ("Enseñanza media", "2025-03-01", None, 0),
+        ("Enseñanza media completa", "2010-03-01", "2013-12-01", 1),
+        ("Cuarto medio", "2013-03-01", "2013-12-01", 1),
+        ("4° medio", "2013-03-01", "2013-12-01", 1),
+        ("Certificado de enseñanza media", "2013-03-01", "2013-12-01", 1),
+        ("Curso de tok nivel medio", "2013-03-01", "2013-12-01", 0),
+        ("Ingeniería en medio ambiente", "2024-03-01", None, 1),
+        ("Tok en tok", "2018-03-01", "2020-12-01", 1),
+    ],
+)
+def test_what_proves_a_finished_school(offer, profile, degree, start, end, expected):
+    study = {**STUDY, "degree": degree, "field": None, "startDate": start, "endDate": end}
+    school = {**offer, "educationLevel": "Media completa"}
+    assert compute(school, {**profile, "educations": [study]})["estudios"] == expected
+
+
 def test_studies(offer, profile):
-    study = {
-        "institution": "tok",
-        "degree": "Estudios técnicos",
-        "field": "tok-a",
-        "startDate": "2010-01-01",
-        "endDate": None,
-    }
+    study = STUDY
     technical, school = {**offer, "educationLevel": "Técnicos"}, {**offer, "educationLevel": "Media completa"}
     studied = {**profile, "educations": [study]}
     assert compute(offer, profile)["estudios"] == 1
     assert compute(technical, profile)["estudios"] == 0
     assert compute(technical, studied)["estudios"] == 1
     assert compute(school, studied)["estudios"] == 1
+
+
+def cosine_encoder(cosines):
+    """Los textos del aviso son un mismo vector; cada texto del perfil queda al coseno pedido."""
+
+    def encode(texts, prefix):
+        values = [1.0 if prefix == PASSAGE else cosines[text] for text in texts]
+        return np.array([[value, (1 - value**2) ** 0.5] for value in values])
+
+    return encode
+
+
+@pytest.mark.parametrize("background", [0.7, 0.75, 0.8])
+def test_the_background_cosine_of_e5_counts_as_nothing(offer, profile, background):
+    offer = {**offer, "educationLevel": "Técnicos"}
+    study = {**STUDY, "degree": "tok-z", "field": None}
+    other = {
+        **profile,
+        "profession": "tok-z",
+        "skills": ["tok-z"],
+        "experiences": [{**profile["experiences"][0], "position": "tok-z", "startDate": "2017-01-01"}],
+        "educations": [study],
+    }
+    encode = cosine_encoder({"tok-z": background})
+    values = signals(offer_vectors(offer, encode), profile_vectors(other, encode), TODAY)
+    assert values == pytest.approx([0, 0, 0, 0], abs=1e-9)
+
+
+def test_a_similar_job_counts_in_part(offer, profile):
+    encode = cosine_encoder({"tok-a": 0.9, "tok-b": 0.9})
+    values = signals(offer_vectors(offer, encode), profile_vectors(profile, encode), TODAY)
+    assert 0 < values[2] < 0.9
 
 
 def test_an_empty_profile_gives_four_numbers(offer, profile):

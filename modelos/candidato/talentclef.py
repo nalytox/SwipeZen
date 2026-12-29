@@ -121,9 +121,10 @@ def evaluate(folder, encode):
 def write_run(ranking, path):
     """Archivo que lee el evaluador oficial, para comprobar la nota con otro programa."""
     with Path(path).open("w", encoding="utf-8") as file:
+        # El puntaje va completo: redondeado crea empates, y el evaluador los ordena a su manera.
         for query, row in ranking.items():
             for position, (document, score) in enumerate(row, 1):
-                file.write(f"{query} Q0 {document} {position} {score:.6f} e5-small\n")
+                file.write(f"{query} Q0 {document} {position} {score!r} e5-small\n")
 
 
 def main():

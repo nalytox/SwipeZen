@@ -52,8 +52,15 @@ def test_evaluates_the_spanish_folder_and_writes_the_official_format(folder):
     assert result == {"queries": 2, "documents": 3, "map": 1.0, "p10": pytest.approx(0.15)}
     talentclef.write_run(ranking, folder / "x.run")
     lines = (folder / "x.run").read_text().splitlines()
-    assert lines[0] == "q1 Q0 d1 1 1.000000 e5-small"
+    assert lines[0] == "q1 Q0 d1 1 1.0 e5-small"
     assert len(lines) == 6
+
+
+def test_the_run_file_does_not_create_ties(tmp_path):
+    close = [float(np.float32(0.8)), float(np.nextafter(np.float32(0.8), np.float32(0)))]
+    talentclef.write_run({"q": [("a", close[0]), ("b", close[1])]}, tmp_path / "x.run")
+    scores = [float(line.split()[4]) for line in (tmp_path / "x.run").read_text().splitlines()]
+    assert scores == close and scores[0] > scores[1]
 
 
 @pytest.mark.parametrize("name", ["queries/q2", "corpus/d3"])
