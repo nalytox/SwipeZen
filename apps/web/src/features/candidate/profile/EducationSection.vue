@@ -102,7 +102,6 @@ function onDeleted({ id }: Education) {
       title="Borrar formación"
       :name="nameOf(deleting)"
       :remove="() => deleteEducation(deleting!.id)"
-      failure="No sabemos si se borró tu formación. Revísala en Perfil."
       @deleted="onDeleted(deleting)"
       @gone="emit('gone')"
       @close="close"

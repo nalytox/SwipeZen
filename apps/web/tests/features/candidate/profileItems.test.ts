@@ -240,6 +240,24 @@ describe('experiencia', () => {
     expect(titles()).toContain('Jefa de mantención')
   })
 
+  it.each(['Borrar', 'Cerrar'])(
+    'si falla el borrado con el foco en «%s», queda ahí',
+    async (focused) => {
+      const answer = deferred<void>()
+      vi.mocked(deleteExperience).mockReturnValue(answer.promise)
+      const { click, button, dialog } = await mountItems()
+      await click(DELETE_CURRENT)
+      await click('Borrar')
+      // The button lost it while it was disabled.
+      expect(document.activeElement).toBe(dialog().element)
+      if (focused === 'Cerrar') button('Cerrar')!.element.focus()
+
+      answer.reject(OFFLINE)
+      await flushPromises()
+      expect(document.activeElement).toBe(button(focused)!.element)
+    },
+  )
+
   it.each(['editar', 'borrar'])(
     'si ya no existe al %s, avisa y vuelve a cargar',
     async (action) => {
@@ -486,24 +504,47 @@ describe.each([
     kind: 'experiencia',
     remove: DELETE_CURRENT,
     request: deleteExperience,
-    notice: 'No sabemos si se borró tu experiencia. Revísala en Perfil.',
+    notice: 'No sabemos si se borró «Jefa de mantención en Frigorífico Sur». Revísalo en Perfil.',
   },
   {
     kind: 'formación',
     remove: DELETE_SCHOOL,
     request: deleteEducation,
-    notice: 'No sabemos si se borró tu formación. Revísala en Perfil.',
+    notice:
+      'No sabemos si se borró «Técnica de nivel medio en Liceo Industrial». Revísalo en Perfil.',
   },
 ])('salir mientras se borra: $kind', ({ remove, request, notice }) => {
-  async function leaveDeleting() {
+  async function mountDeleting() {
     const answer = deferred<void>()
     vi.mocked(request).mockReturnValue(answer.promise)
-    const { click, leave } = await mountItems()
-    await click(remove)
-    await click('Borrar')
+    const screen = await mountItems()
+    await screen.click(remove)
+    await screen.click('Borrar')
+    return { ...screen, answer }
+  }
+
+  async function leaveDeleting() {
+    const { leave, answer } = await mountDeleting()
     leave()
     return answer
   }
+
+  it('si falla mientras la otra pantalla se descarga, avisa al llegar', async () => {
+    const { router, answer } = await mountDeleting()
+    const download = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => download.promise })
+    const arrival = router.push('/lenta')
+    await flushPromises()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+
+    download.resolve({ template: '<p />' })
+    await arrival
+    await flushPromises()
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: notice }])
+  })
 
   it('si falla, lo avisa', async () => {
     const answer = await leaveDeleting()

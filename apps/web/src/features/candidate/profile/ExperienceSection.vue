@@ -103,7 +103,6 @@ function onDeleted({ id }: Experience) {
       title="Borrar experiencia"
       :name="nameOf(deleting)"
       :remove="() => deleteExperience(deleting!.id)"
-      failure="No sabemos si se borró tu experiencia. Revísala en Perfil."
       @deleted="onDeleted(deleting)"
       @gone="emit('gone')"
       @close="close"
