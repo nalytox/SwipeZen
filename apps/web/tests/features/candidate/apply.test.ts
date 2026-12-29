@@ -957,9 +957,32 @@ describe('enviar', () => {
     expect(titles()).toEqual(['Postulación enviada'])
   })
 
+  it('si la API la rechaza sin guardarla, dice que no se envió', async () => {
+    vi.mocked(apply).mockRejectedValueOnce(failure(429, 'RATE_LIMITED'))
+    const { main, toLastStep, submit } = await open()
+    await toLastStep()
+    await submit()
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No pudimos enviar tu postulación. Mensaje de la API.',
+    )
+    expect(draftKeys()).toEqual([OFFER.id])
+  })
+
+  it('si llegó sin que se supiera, reintentar dice que ya postuló', async () => {
+    vi.mocked(apply)
+      .mockRejectedValueOnce(OFFLINE)
+      .mockRejectedValueOnce(failure(409, 'APPLICATION_DUPLICATE'))
+    const { toLastStep, submit, titles } = await open()
+    await toLastStep()
+    await submit()
+    await submit()
+    expect(titles()).toEqual(['Ya postulaste'])
+  })
+
   it.each([
     ['sin conexión', OFFLINE],
     ['con un error del servidor', failure(500, 'INTERNAL')],
+    ['con una respuesta que no se entiende', failure(201, 'INTERNAL')],
   ])('%s queda en el paso, avisa y deja reintentar desde el mismo botón', async (_name, error) => {
     vi.mocked(apply).mockRejectedValueOnce(error)
     const { main, toLastStep, click, titles, button } = await open()
@@ -968,7 +991,7 @@ describe('enviar', () => {
 
     expect(titles()).toEqual(['Confirma tu postulación'])
     expect(main.get('[role="alert"]').text()).toBe(
-      `No pudimos enviar tu postulación. ${error.message}`,
+      `No sabemos si se envió tu postulación. ${error.message}`,
     )
     expect(document.activeElement).toBe(button('Confirmar postulación')!.element)
     expect(draftKeys()).toEqual([OFFER.id])
@@ -1039,7 +1062,12 @@ describe('irse mientras se envía', () => {
 
   it.each<[string, ApiRequestError | null, string, string[]]>([
     ['se envía', null, 'Enviamos tu postulación a «Cargo 1».', []],
-    ['falla', OFFLINE, 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id]],
+    [
+      'falla',
+      OFFLINE,
+      'No sabemos si se envió tu postulación a «Cargo 1». Revísala en Postulaciones.',
+      [OFFER.id],
+    ],
     ['ya no está abierta', JOB_NOT_OPEN, '«Cargo 1» ya no está disponible.', []],
   ])(
     'si %s mientras la otra pantalla se descarga, avisa allá',

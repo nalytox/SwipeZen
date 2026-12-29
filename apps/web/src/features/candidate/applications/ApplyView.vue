@@ -115,9 +115,10 @@ const hasApplied = computed(() =>
 const outcome = computed(() => result.value ?? (hasApplied.value ? 'duplicate' : null))
 const resumeName = computed(() => currentResume(candidate.value?.resumes ?? [])?.originalName ?? '')
 
-// As in the wizard, the sides are in px, and the title only as big as its longest word fits.
+// As in the wizard, the sides are in px, and the title only as big as its longest word fits. A word
+// too long even for that breaks before it gets too small to read.
 const titleStyle = computed(() => ({
-  fontSize: `min(var(--text-lg), (100cqw - 48px) / ${wordWidth(offer.value?.title ?? '')})`,
+  fontSize: `max(0.75rem, min(var(--text-lg), (100cqw - 48px) / ${wordWidth(offer.value?.title ?? '')}))`,
 }))
 
 const screen = computed(() => {
