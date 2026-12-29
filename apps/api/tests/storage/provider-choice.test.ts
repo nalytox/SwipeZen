@@ -20,8 +20,9 @@ it('con STORAGE_PROVIDER=s3 los archivos van a S3', async () => {
   expect(storage.constructor.name).toBe('S3StorageProvider')
 })
 
-it('sin STORAGE_PROVIDER van al disco', async () => {
-  vi.stubEnv('STORAGE_PROVIDER', undefined)
+it('los tests guardan en el disco, diga lo que diga el .env', async () => {
+  // dotenv no pisa una variable que ya está puesta.
+  expect(process.env.STORAGE_PROVIDER).toBe('local')
   const { storage } = await import('../../src/storage')
   expect(storage.constructor.name).toBe('LocalStorageProvider')
 })

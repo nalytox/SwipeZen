@@ -32,6 +32,9 @@ export class S3StorageProvider implements StorageProvider {
       responseChecksumValidation: 'WHEN_REQUIRED',
       // El cliente no trae plazos: un S3 que no responde dejaría colgada la petición.
       requestHandler: {
+        // El tope por defecto es 50: con 50 descargas lentas, nadie más podría subir ni bajar nada.
+        httpAgent: { maxSockets: Infinity },
+        httpsAgent: { maxSockets: Infinity },
         connectionTimeout: 3000,
         requestTimeout: response,
         throwOnRequestTimeout: true,

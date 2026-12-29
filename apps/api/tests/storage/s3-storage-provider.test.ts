@@ -158,6 +158,18 @@ describe('S3StorageProvider con un S3 simulado', () => {
     await expect(buffer(stream)).rejects.toThrow()
   })
 
+  it('cien descargas lentas no dejan sin S3 a las demás personas', async () => {
+    const { config, objects } = await simulatedS3()
+    const provider = new S3StorageProvider(config, { response: 1000, idle: 60_000 })
+    const key = randomUUID()
+    objects.set(`/archivos/${key}`, { body: sampleFile('pdf', 5 * 1024 * 1024), headers: {} })
+    // Nadie las lee: quedan abiertas, como con quien descarga por una conexión muy lenta.
+    await Promise.all(Array.from({ length: 100 }, () => provider.getStream(key)))
+    const other = randomUUID()
+    await provider.put(other, png, 'image/png')
+    expect(await buffer(await provider.getStream(other))).toEqual(png)
+  })
+
   it('cancelar una descarga cierra la conexión con S3', async () => {
     let closed: Promise<unknown> | undefined
     const config = await serve((_req, res) => {

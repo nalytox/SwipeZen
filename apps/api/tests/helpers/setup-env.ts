@@ -13,5 +13,7 @@ Object.assign(process.env, {
   JWT_ACCESS_SECRET: 'secreto-solo-para-los-tests-de-la-api',
   WEB_ORIGIN: 'http://localhost:5173',
   MAIL_TRANSPORT: 'memory',
+  // Con s3 en el .env, los tests escribirían y borrarían en el bucket de verdad.
+  STORAGE_PROVIDER: 'local',
   STORAGE_DIR: storageDir,
 })
