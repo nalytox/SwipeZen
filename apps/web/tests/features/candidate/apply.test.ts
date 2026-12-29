@@ -1,8 +1,8 @@
 import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
 import type { ApplicationForCandidate, ErrorCode, JobOfferPublic } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apply } from '../../../src/api/candidate/applications'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apply, getApplications } from '../../../src/api/candidate/applications'
 import { getFeed, getOffer, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
 import { ApiRequestError } from '../../../src/api/client'
@@ -24,6 +24,7 @@ import { PROFILE } from './mountProfile'
 
 vi.mock('../../../src/api/candidate/applications')
 vi.mock('../../../src/api/candidate/feed')
+vi.mock('../../../src/api/candidate/matches')
 vi.mock('../../../src/api/candidate/profile')
 
 const TRAVEL = '11111111-aaaa-4aaa-8aaa-111111111111'
@@ -62,6 +63,16 @@ const STORAGE_KEY = 'swipzen.applyDrafts'
 const draftKeys = () =>
   Object.keys(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{"drafts":{}}').drafts)
 
+// The first download of a screen may take longer than what a test waits for it.
+beforeAll(async () => {
+  await Promise.all([
+    import('../../../src/features/candidate/applications/ApplicationsView.vue'),
+    import('../../../src/features/candidate/deck/DeckView.vue'),
+    import('../../../src/features/candidate/pending/PendingView.vue'),
+    import('../../../src/features/candidate/profile/ProfileView.vue'),
+  ])
+}, 60_000)
+
 beforeEach(() => {
   vi.resetAllMocks()
   sessionStorage.clear()
@@ -79,6 +90,7 @@ beforeEach(() => {
   ])
   vi.mocked(getFeed).mockResolvedValue(page([]))
   vi.mocked(getPending).mockResolvedValue([])
+  vi.mocked(getApplications).mockResolvedValue([])
   vi.mocked(apply).mockResolvedValue(APPLICATION)
 })
 
@@ -119,6 +131,13 @@ async function open(path = PATH, options?: Parameters<typeof mountExplore>[1]) {
       expect(screen.titles()).toEqual(['Confirma tu postulación'])
     },
   }
+}
+
+// The next screen takes a while to download.
+function holdDownload(router: Awaited<ReturnType<typeof open>>['router'], name: string) {
+  const download = deferred<void>()
+  router.beforeResolve((to) => (to.name === name ? download.promise : undefined))
+  return download
 }
 
 describe('abrir el asistente', () => {
@@ -173,6 +192,65 @@ describe('abrir el asistente', () => {
     offer.resolve(OFFER)
     await flushPromises()
     expect(document.activeElement).toBe(link)
+  })
+})
+
+describe('una oferta a la que ya postuló', () => {
+  const expectDuplicate = ({ main, titles, link }: Awaited<ReturnType<typeof open>>) => {
+    expect(titles()).toEqual(['Ya postulaste'])
+    expect(focused()).toBe('Ya postulaste')
+    expect(main.text()).toContain('Solo se puede postular una vez a cada oferta.')
+    expect(main.find('form').exists()).toBe(false)
+    expect(link('Ver postulaciones')).toBeDefined()
+  }
+
+  it.each(['PENDING', 'WITHDRAWN'] as const)('en %s lo dice al abrir', async (status) => {
+    vi.mocked(getApplications).mockResolvedValue([{ ...APPLICATION, status }])
+    expectDuplicate(await open())
+  })
+
+  it('lo dice aunque después haya borrado su CV', async () => {
+    vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+    vi.mocked(getResumes).mockResolvedValue([])
+    expectDuplicate(await open())
+  })
+
+  it('volver atrás después de enviar no abre el asistente', async () => {
+    const screen = await open()
+    await screen.toLastStep()
+    await screen.submit()
+    vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+    await screen.follow('Ver postulaciones')
+    await vi.waitFor(() =>
+      expect(screen.router.currentRoute.value.name).toBe('candidate.applications'),
+    )
+
+    await screen.go(-1)
+    expectDuplicate(screen)
+  })
+
+  it('al cambiar solo la dirección, cada oferta muestra lo suyo', async () => {
+    const other = publicOffer(2, { questions: QUESTIONS })
+    vi.mocked(getOffer).mockImplementation(async (id) => (id === other.id ? other : OFFER))
+    const screen = await open()
+    await screen.toLastStep()
+    await screen.submit()
+    vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+
+    await screen.router.push(pathOf(other))
+    await flushPromises()
+    expect(screen.titles()).toEqual(['Tres preguntas'])
+
+    await screen.router.push(PATH)
+    await flushPromises()
+    expect(screen.titles()).toEqual(['Ya postulaste'])
+  })
+
+  it('si no se puede saber, deja postular', async () => {
+    vi.mocked(getApplications).mockRejectedValue(OFFLINE)
+    const { titles } = await open()
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(messages()).toEqual([])
   })
 })
 
@@ -355,6 +433,65 @@ describe('más tarde', () => {
     expect(titles()).toEqual(['Tres preguntas'])
     expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
 
+    await click('Más tarde')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
+  })
+
+  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void]>([
+    ['se guarda', (pending) => pending.resolve([])],
+    ['falla', (pending) => pending.reject(OFFLINE)],
+  ])('si %s mientras se descarga otra pantalla, no la saca de esa', async (_name, settle) => {
+    const pending = deferred<[]>()
+    vi.mocked(getPending).mockReturnValueOnce(pending.promise)
+    const { click, router } = await open()
+    const push = vi.spyOn(router, 'push')
+    await click('Más tarde')
+    const download = holdDownload(router, 'candidate.matches')
+    const leaving = router.push('/candidato/matches')
+    await flushPromises()
+
+    settle(pending)
+    await flushPromises()
+    download.resolve()
+    await leaving
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('candidate.matches')
+    expect(push).toHaveBeenCalledOnce()
+    expect(messages()).toEqual([])
+  })
+
+  it('si siguió a otro paso mientras esperaba, se queda ahí y el botón sigue sirviendo', async () => {
+    const pending = deferred<[]>()
+    vi.mocked(getPending).mockReturnValueOnce(pending.promise)
+    const { click, answer, submit, titles, router } = await open()
+    const push = vi.spyOn(router, 'push')
+    await answer('¿Puedes viajar?', 'Sí')
+    await answer('¿Puedes hacer turnos?', 'No')
+    await click('Más tarde')
+    await submit()
+    await click('Anterior')
+
+    pending.resolve([])
+    await flushPromises()
+    expect(titles()).toEqual(['Tres preguntas'])
+    expect(push).not.toHaveBeenCalled()
+
+    await click('Más tarde')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
+  })
+
+  it('si Por completar no se descarga, avisa y deja reintentar', async () => {
+    const { click, titles, router } = await open()
+    const stop = router.beforeResolve(() => {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    })
+    await click('Más tarde')
+    await vi.waitFor(() =>
+      expect(messages()).toEqual(['No pudimos abrir la pantalla. Inténtalo de nuevo.']),
+    )
+    expect(titles()).toEqual(['Tres preguntas'])
+
+    stop()
     await click('Más tarde')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
@@ -643,7 +780,7 @@ describe('enviar', () => {
   })
 
   it.each([
-    ['ya enviada', 409, 'APPLICATION_DUPLICATE', 'Ya postulaste', 'ya está enviada'],
+    ['ya enviada', 409, 'APPLICATION_DUPLICATE', 'Ya postulaste', 'una vez a cada oferta'],
     ['pausada', 409, 'JOB_NOT_OPEN', 'Ya no está disponible', 'ya no está abierta'],
     ['borrada', 404, 'NOT_FOUND', 'Ya no está disponible', 'ya no está abierta'],
   ] as const)('%s: lo dice y borra el borrador', async (_name, status, code, title, text) => {
@@ -753,7 +890,7 @@ describe('irse mientras se envía', () => {
   })
 
   it.each<[ErrorCode, string, string[]]>([
-    ['APPLICATION_DUPLICATE', 'Tu postulación a «Cargo 1» ya estaba enviada.', [OTHER.id]],
+    ['APPLICATION_DUPLICATE', 'Ya habías postulado a «Cargo 1».', [OTHER.id]],
     ['JOB_NOT_OPEN', '«Cargo 1» ya no está disponible.', [OTHER.id]],
     ['VALIDATION_ERROR', 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id, OTHER.id]],
     ['PROFILE_INCOMPLETE', 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id, OTHER.id]],
@@ -769,6 +906,51 @@ describe('irse mientras se envía', () => {
     expect(getOffer).toHaveBeenCalledTimes(calls)
     expect(messages()).toEqual([notice])
     expect(draftKeys().sort()).toEqual(drafts.sort())
+  })
+
+  async function leaveSlowly() {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const screen = await open()
+    await screen.toLastStep()
+    await screen.submit()
+    const download = holdDownload(screen.router, 'candidate.matches')
+    const leaving = screen.router.push('/candidato/matches')
+    await flushPromises()
+    return { ...screen, response: answer, download, leaving }
+  }
+
+  it.each<[string, ApiRequestError | null, string, string[]]>([
+    ['se envía', null, 'Enviamos tu postulación a «Cargo 1».', []],
+    ['falla', OFFLINE, 'No pudimos enviar tu postulación a «Cargo 1».', [OFFER.id]],
+    ['ya no está abierta', JOB_NOT_OPEN, '«Cargo 1» ya no está disponible.', []],
+  ])(
+    'si %s mientras la otra pantalla se descarga, avisa allá',
+    async (_name, error, notice, drafts) => {
+      const { response, download, leaving, router } = await leaveSlowly()
+      if (error) response.reject(error)
+      else response.resolve(APPLICATION)
+      await flushPromises()
+      // At once: a reload meanwhile must not bring back what was already sent.
+      expect(draftKeys()).toEqual(drafts)
+
+      download.resolve()
+      await leaving
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+      expect(messages()).toEqual([notice])
+    },
+  )
+
+  it('si la otra pantalla no se descarga, muestra el resultado aquí', async () => {
+    const { response, download, leaving, titles } = await leaveSlowly()
+    response.resolve(APPLICATION)
+    download.reject(new TypeError('Failed to fetch dynamically imported module'))
+    await expect(leaving).rejects.toThrow()
+    await flushPromises()
+
+    expect(titles()).toEqual(['Postulación enviada'])
+    expect(messages()).toEqual([])
   })
 
   it('con otra cuenta adentro no le cuenta nada', async () => {

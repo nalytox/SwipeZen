@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { COVER_LETTER_MAX } from '@swipzen/shared/candidate'
 import type { JobOfferPublic } from '@swipzen/shared/common'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { apply } from '../../../api/candidate/applications'
 import { getPending, swipeOffer } from '../../../api/candidate/feed'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -11,12 +11,13 @@ import AppTextarea from '../../../components/ui/AppTextarea.vue'
 import ChoiceGroup from '../../../components/ui/ChoiceGroup.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
-import { useToast } from '../../../composables/useToast'
+import { useToast, type ToastKind } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { swipeFailure } from '../deck/swipeFailure'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, type ApplyFailure } from './applyFailure'
+import { useStillHere } from './useStillHere'
 
 const props = defineProps<{
   offer: JobOfferPublic
@@ -47,6 +48,7 @@ const listFormat = new Intl.ListFormat('es')
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const isStillHere = useStillHere()
 const root = useTemplateRef<HTMLElement>('root')
 
 const draft = useApplyDraftStore().open(props.offer.id)
@@ -68,8 +70,9 @@ const showMissing = shallowRef(false)
 const showChanged = shallowRef(props.questionsChanged || haveTextsChanged)
 const sending = shallowRef(false)
 const sendError = shallowRef<string | null>(null)
-let hasLeft = false
 let isLeaving = false
+// Going on to another step while it saves means that they changed their mind.
+let wantsToLeave = false
 
 const questions = computed(() =>
   props.offer.questions
@@ -144,6 +147,7 @@ async function focus(selector: string) {
 }
 
 async function goTo(index: number) {
+  wantsToLeave = false
   stepIndex.value = index
   showChanged.value = false
   sendError.value = null
@@ -170,6 +174,7 @@ async function next() {
 // The offer may not be in that list yet: someone who comes from Perfil, or straight from the address,
 // has not saved it.
 async function later() {
+  wantsToLeave = true
   if (isLeaving) return
   isLeaving = true
   const { id, title } = props.offer
@@ -178,8 +183,8 @@ async function later() {
     const pending = await getPending()
     if (!pending.some(({ offer }) => offer.id === id)) await swipeOffer(id, 'RIGHT')
   } catch (error) {
+    if (!(await isStillHere())) return
     const { kind, notice } = swipeFailure(error, title)
-    if (hasLeft) return
     toast.show(notice, kind === 'decided' ? 'info' : 'error')
     if (kind === 'unsaved') {
       isLeaving = false
@@ -187,7 +192,20 @@ async function later() {
     }
     destination = { name: 'candidate.home', query: route.query }
   }
-  if (!hasLeft) await router.push(destination)
+  if (!(await isStillHere())) return
+  if (wantsToLeave) await leaveTo(destination)
+  isLeaving = false
+}
+
+async function leaveTo(destination: RouteLocationRaw) {
+  try {
+    await router.push(destination)
+  } catch {
+    // Its download failed.
+    if (await isStillHere()) {
+      toast.show('No pudimos abrir la pantalla. Inténtalo de nuevo.', 'error')
+    }
+  }
 }
 
 async function send() {
@@ -208,14 +226,14 @@ async function send() {
     return
   }
   draft.remove()
-  if (hasLeft) notify(`Enviamos tu postulación a «${props.offer.title}».`, 'success')
-  else emit('sent')
+  if (await isStillHere()) emit('sent')
+  else notify(`Enviamos tu postulación a «${props.offer.title}».`, 'success')
 }
 
 async function onFailure(error: unknown) {
   const failure = applyFailure(error)
   if (failure === 'duplicate' || failure === 'unavailable') draft.remove()
-  if (hasLeft) {
+  if (!(await isStillHere())) {
     notifyFailure(failure)
     return
   }
@@ -235,20 +253,17 @@ async function onFailure(error: unknown) {
 }
 
 // The person is already somewhere else in the app.
-function notify(message: string, kind: 'success' | 'error') {
+function notify(message: string, kind: ToastKind) {
   if (draft.isSameAccount()) toast.show(message, kind)
 }
 
 function notifyFailure(failure: ApplyFailure) {
   const title = `«${props.offer.title}»`
-  if (failure === 'duplicate') notify(`Tu postulación a ${title} ya estaba enviada.`, 'success')
+  // It may be one that they withdrew.
+  if (failure === 'duplicate') notify(`Ya habías postulado a ${title}.`, 'info')
   else if (failure === 'unavailable') notify(`${title} ya no está disponible.`, 'error')
   else notify(`No pudimos enviar tu postulación a ${title}.`, 'error')
 }
-
-onBeforeUnmount(() => {
-  hasLeft = true
-})
 </script>
 
 <template>
