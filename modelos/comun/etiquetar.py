@@ -1,7 +1,7 @@
 """Etiquetas de entrenamiento: Qwen3-8B marca cada requisito y el código calcula el nivel."""
 
+import hashlib
 import json
-import random
 from datetime import date
 
 from comun.inventar import TODAY
@@ -23,7 +23,10 @@ SYSTEM = (
 )
 
 # El modelo no mira estos datos (docs/AFINIDAD.md), así que tampoco los ve quien etiqueta.
-PERSONAL_FIELDS = {"firstName", "lastName", "phone", "city", "region", "country", "comunaCode"}
+# En `bio` la gente escribe su edad y su sexo, y no trae nada que no digan los otros campos.
+PERSONAL_FIELDS = {
+    "firstName", "lastName", "phone", "city", "region", "country", "comunaCode", "bio",
+}
 OFFER_TEXT_FIELDS = [
     "title",
     "category",
@@ -50,7 +53,16 @@ def _training_only(record):
 
 
 def visible_profile(profile):
-    return {name: value for name, value in profile.items() if name not in PERSONAL_FIELDS}
+    visible = {name: value for name, value in profile.items() if name not in PERSONAL_FIELDS}
+    visible["educations"] = [_without_dates(education) for education in profile["educations"]]
+    return visible
+
+
+def _without_dates(education):
+    """El año en que alguien estudió delata su edad: basta con saber si terminó."""
+    kept = {name: education[name] for name in ("institution", "degree", "field")}
+    finished = education["endDate"] is not None and education["endDate"] <= TODAY
+    return {**kept, "status": "terminado" if finished else "en curso"}
 
 
 def _offer_text(offer):
@@ -96,18 +108,26 @@ def build_requirements(item, answer):
 
 
 def make_pairs(offers, profiles, requirements, per_profile, seed):
-    """Mezcla ofertas de la misma ocupación, de una cercana en ISCO y de cualquier otra."""
+    """Mezcla ofertas de la misma ocupación, de una cercana en ISCO y de cualquier otra.
+
+    El turno de cada oferta sale solo de su id: una que aparece tarde entra en su lugar y, como
+    máximo, saca a otra. Las demás parejas de esa persona no cambian.
+    """
     by_offer = {record["id"]: record["requirements"] for record in requirements}
     for record in [*offers, *profiles]:
         _training_only(record)
     pairs = []
     for person in profiles:
-        rng = random.Random(f"{seed}:{person['id']}")
-        same = [o for o in offers if o["occupation"] == person["occupation"]]
-        near = [o for o in offers if o not in same and o["isco"][:2] == person["isco"][:2]]
-        rest = [o for o in offers if o not in same and o not in near]
-        chosen = same + rng.sample(near, min(len(near), per_profile // 2))
-        chosen += rng.sample(rest, min(len(rest), max(0, per_profile - len(chosen))))
+        turns = {
+            o["id"]: hashlib.sha256(f"{seed}:{person['id']}:{o['id']}".encode()).digest()
+            for o in offers
+        }
+        drawn = sorted(offers, key=lambda o: turns[o["id"]])
+        same = [o for o in drawn if o["occupation"] == person["occupation"]]
+        near = [o for o in drawn if o not in same and o["isco"][:2] == person["isco"][:2]]
+        rest = [o for o in drawn if o not in same and o not in near]
+        chosen = same + near[: per_profile // 2]
+        chosen += rest[: max(0, per_profile - len(chosen))]
         for offer in chosen[:per_profile]:
             # Se descarta después de sortear: así, si aparece más tarde, no cambia las demás.
             if offer["id"] not in by_offer:

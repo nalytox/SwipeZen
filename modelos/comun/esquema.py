@@ -152,6 +152,23 @@ def _skills_error(value):
     return None
 
 
+def _is_optional(expression):
+    # Estos tres también pasan por optional() en packages/shared, aunque su nombre no lo diga.
+    return expression.startswith("optional") or expression.endswith(("salary", "currency", ".phone"))
+
+
+def with_nulls(record, fields):
+    """Como optional() en packages/shared: un texto vacío en un campo opcional queda en null."""
+    if not isinstance(record, dict):
+        return record
+    return {
+        name: None
+        if isinstance(value, str) and not value.strip() and _is_optional(fields.get(name, ""))
+        else value
+        for name, value in record.items()
+    }
+
+
 def _field_error(expression, value):
     inner = re.fullmatch(r"optional\((.+)\)", expression)
     if inner:
@@ -186,6 +203,7 @@ def _field_error(expression, value):
 def _errors(value, fields, where):
     if not isinstance(value, dict):
         return [f"{where}: no es un objeto"]
+    value = with_nulls(value, fields)
     errors = [f"{where}.{name}: campo desconocido" for name in value if name not in fields]
     for name, expression in fields.items():
         if name not in value:
@@ -196,6 +214,7 @@ def _errors(value, fields, where):
 
 
 def offer_errors(offer):
+    offer = with_nulls(offer, OFFER_FIELDS)
     errors = _errors(offer, OFFER_FIELDS, "oferta")
     if errors:
         return errors

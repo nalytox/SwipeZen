@@ -3,6 +3,7 @@
 import json
 import os
 import zlib
+from collections import Counter
 from pathlib import Path
 
 
@@ -10,13 +11,14 @@ def read(path):
     path = Path(path)
     if not path.exists():
         return []
-    # splitlines() también corta en U+2028 y otros que Qwen puede escribir dentro de un texto.
-    lines = path.read_text(encoding="utf-8").split("\n")
-    records = [json.loads(line) for line in lines[:-1] if line]
-    if lines[-1]:
+    # Se lee en bytes porque un corte puede caer a mitad de una tilde. Y no se usa splitlines():
+    # también corta en U+2028 y otros que Qwen puede escribir dentro de un texto.
+    content = path.read_bytes()
+    *lines, half = content.split(b"\n")
+    if half:
         # Un corte a mitad de escritura deja la última línea sin salto: se descarta y se rehace.
-        path.write_text("".join(line + "\n" for line in lines[:-1]), encoding="utf-8")
-    return records
+        os.truncate(path, len(content) - len(half))
+    return [json.loads(line.decode("utf-8")) for line in lines if line.strip()]
 
 
 def append(path, record):
@@ -42,9 +44,11 @@ def run(items, output, messages, build, generate, seed, batch_size=4, attempts=3
 
     `messages(item)` arma el prompt. `build(item, respuesta)` devuelve el registro o lanza
     ValueError si no cumple. Lo que falla en todos los intentos queda anotado en un archivo
-    .errores.jsonl, y se vuelve a intentar en la corrida siguiente.
+    .errores.jsonl, y se vuelve a intentar en la corrida siguiente con otras semillas.
     """
     output = Path(output)
+    errors_file = output.with_suffix(".errores.jsonl")
+    failed_runs = Counter(record["id"] for record in read(errors_file))
     done = {record["id"] for record in read(output)}
     pending = [item for item in items if item["id"] not in done]
     failed = 0
@@ -52,7 +56,9 @@ def run(items, output, messages, build, generate, seed, batch_size=4, attempts=3
         batch = pending[start : start + batch_size]
         errors = {}
         for attempt in range(attempts):
-            key = "|".join(item["id"] for item in batch) + f"#{attempt}"
+            key = "|".join(
+                f"{item['id']}#{failed_runs[item['id']] * attempts + attempt}" for item in batch
+            )
             answers = generate([messages(item) for item in batch], seed + zlib.crc32(key.encode()))
             left = []
             for item, answer in zip(batch, answers, strict=True):
@@ -65,7 +71,7 @@ def run(items, output, messages, build, generate, seed, batch_size=4, attempts=3
             if not batch:
                 break
         for item in batch:
-            append(output.with_suffix(".errores.jsonl"), {"id": item["id"], "error": errors[item["id"]]})
+            append(errors_file, {"id": item["id"], "error": errors[item["id"]]})
         failed += len(batch)
         print(f"{output.name}: {min(start + batch_size, len(pending))} de {len(pending)}, {failed} con error")
     return read(output)

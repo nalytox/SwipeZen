@@ -4,6 +4,8 @@ import csv
 import random
 from pathlib import Path
 
+from comun import guardado
+
 COLUMNS = {
     "occupations_es.csv": ["conceptUri", "iscoGroup", "preferredLabel", "altLabels"],
     "skills_es.csv": ["conceptUri", "preferredLabel"],
@@ -49,3 +51,17 @@ def split(occupations, seed, exam, training):
         raise ValueError(f"Hay {len(occupations)} ocupaciones y se piden {exam + training}")
     chosen = random.Random(seed).sample(sorted(occupations, key=lambda o: o["id"]), exam + training)
     return {"examen": chosen[:exam], "entrenamiento": chosen[exam:]}
+
+
+def check_saved(folder, groups):
+    """Se detiene si lo ya guardado viene de otro reparto, como el de una prueba chica."""
+    for split, occupations in groups.items():
+        expected = {occupation["id"] for occupation in occupations}
+        for name in ("ofertas.jsonl", "perfiles.jsonl"):
+            path = Path(folder) / split / name
+            strange = {record["occupation"] for record in guardado.read(path)} - expected
+            if strange:
+                raise ValueError(
+                    f"{path} trae {len(strange)} ocupaciones que no son del grupo {split}. "
+                    "Quedó de otro reparto: el README dice cómo volver a 40 y 300."
+                )

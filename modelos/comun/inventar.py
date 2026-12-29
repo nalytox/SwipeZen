@@ -3,7 +3,17 @@
 import json
 import random
 
-from comun.esquema import COMUNAS, ENUMS, offer_errors, profile_errors
+from comun.esquema import (
+    COMUNAS,
+    EDUCATION_FIELDS,
+    ENUMS,
+    EXPERIENCE_FIELDS,
+    OFFER_FIELDS,
+    PROFILE_FIELDS,
+    offer_errors,
+    profile_errors,
+    with_nulls,
+)
 
 # Fija, para que "trabajo actual" dure lo mismo en cada corrida.
 TODAY = "2026-12-01"
@@ -183,14 +193,16 @@ def _origin(item):
 
 
 def build_offer(item, answer):
-    offer = {**_only(answer, OFFER_KEYS), **_drawn_offer(item)}
+    offer = with_nulls({**_only(answer, OFFER_KEYS), **_drawn_offer(item)}, OFFER_FIELDS)
     _check(offer_errors(offer))
     return {**_origin(item), "offer": offer}
 
 
 def build_profile(item, answer):
-    profile = {**_only(answer, PROFILE_KEYS), **_drawn_person(item)}
+    profile = with_nulls({**_only(answer, PROFILE_KEYS), **_drawn_person(item)}, PROFILE_FIELDS)
     _check(profile_errors(profile))
+    for name, fields in {"experiences": EXPERIENCE_FIELDS, "educations": EDUCATION_FIELDS}.items():
+        profile[name] = [with_nulls(entry, fields) for entry in profile[name]]
     periods = profile["experiences"] + profile["educations"]
     _check([
         "una fecha es posterior a hoy"

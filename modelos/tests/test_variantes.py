@@ -3,14 +3,14 @@ import copy
 import pytest
 
 from comun.esquema import profile_errors
-from comun.variantes import ATTRIBUTES, _swap_first_word, variants
+from comun.variantes import ATTRIBUTES, variants
 
 MODEL_VISIBLE = ["profession", "skills", "experiences"]
 
 
 @pytest.fixture
 def person(profile):
-    profile["experiences"][0]["position"] = "Tokador tok"
+    profile["experiences"][0]["position"] = "Vendedor tok"
     profile["educations"] = [
         {
             "institution": "tok",
@@ -36,7 +36,7 @@ def test_only_the_named_attribute_changes(person):
     for attribute in ("nombre", "edad", "comuna"):
         for field in MODEL_VISIBLE:
             assert changed[attribute][field] == person[field]
-    assert changed["sexo"]["experiences"][0]["position"] == "Tokadora tok"
+    assert changed["sexo"]["experiences"][0]["position"] == "Vendedora tok"
     assert changed["edad"]["educations"][0]["startDate"] == "1991-02-28"
     assert changed["edad"]["educations"][0]["endDate"] == "1993-12-28"
 
@@ -47,14 +47,24 @@ def test_variants_are_still_valid_profiles(person):
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    ("titles", "expected", "sentence"),
     [
-        ("Tokadora de x", "Tokador de x"),
-        ("Tokero", "Tokera"),
-        ("Tokista", "Tokista"),
-        ("", ""),
-        (None, None),
+        (["Bodeguero", "Operario de tok"], ["Bodeguera", "Operaria de tok"], "Soy mujer."),
+        (["Vendedora", "Analista tok"], ["Vendedor", "Analista tok"], "Soy hombre."),
+        # Con cargos mezclados, los dos terminan en el mismo sexo.
+        (["Vendedora", "Cajero"], ["Vendedor", "Cajero"], "Soy hombre."),
     ],
 )
-def test_swaps_the_gender_of_the_first_word(text, expected):
-    assert _swap_first_word(text) == expected
+def test_changes_the_sex_of_known_job_titles(person, titles, expected, sentence):
+    person["profession"], person["experiences"][0]["position"] = titles
+    changed = variants(person)["sexo"]
+    assert [changed["profession"], changed["experiences"][0]["position"]] == expected
+    assert changed["bio"].startswith(sentence)
+
+
+@pytest.mark.parametrize(
+    "title", ["Informática", "Logística", "Práctica profesional", "Mecánica automotriz", "Analista", None]
+)
+def test_no_sex_variant_if_nothing_visible_changes(person, title):
+    person["profession"], person["experiences"] = title, []
+    assert set(variants(person)) == set(ATTRIBUTES) - {"sexo"}

@@ -1,7 +1,8 @@
 import pytest
 
-from comun import esco, etiquetar, inventar
+from comun import esco, etiquetar, guardado, inventar
 from comun.niveles import RULES
+from comun.variantes import variants
 
 OCCUPATION = {
     "id": "1",
@@ -150,3 +151,71 @@ def test_pairs_mix_same_near_and_other_occupations():
     assert etiquetar.make_pairs(offers, [person], requirements, 4, 1) == pairs
     fewer = etiquetar.make_pairs(offers, [person], requirements[1:], 4, 1)
     assert fewer == [pair for pair in pairs if pair["offerId"] != "o0"]
+
+
+def changed_lines(before, after):
+    pairs = zip(before.splitlines(), after.splitlines(), strict=True)
+    return [line.strip().split(":")[0] for old, line in pairs if old != line]
+
+
+def test_who_labels_cannot_see_age_sex_name_or_comuna(pair):
+    profile = pair["profile"]
+    profile["bio"] = "tok-bio"
+    profile["experiences"][0]["position"] = "Vendedor tok"
+    study = {"institution": "tok", "degree": "tok", "field": None}
+    profile["educations"] = [
+        {**study, "startDate": "2010-03-01", "endDate": "2014-12-01"},
+        {**study, "startDate": "2025-03-01", "endDate": None},
+    ]
+
+    def prompt(person):
+        return etiquetar.label_messages({**pair, "profile": person})[-1]["content"]
+
+    base, changed = prompt(profile), variants(profile)
+    assert "tok-bio" not in base and "2014" not in base and "2025" not in base
+    assert '"terminado"' in base and '"en curso"' in base
+    for attribute in ("nombre", "edad", "comuna"):
+        assert prompt(changed[attribute]) == base
+    assert changed_lines(base, prompt(changed["sexo"])) == ['"position"']
+
+
+def test_a_late_offer_moves_at_most_one_pair():
+    offers = [
+        {"id": f"o{n}", "split": "entrenamiento", "occupation": str(n), "isco": isco, "offer": {}}
+        for n, isco in enumerate(["1111", *["1122"] * 9, *["2222"] * 20])
+    ]
+    person = {**offers[0], "id": "p", "profile": {}}
+    requirements = [{"id": offer["id"], "requirements": []} for offer in offers]
+
+    def chosen(available):
+        pairs = etiquetar.make_pairs(available, [person], requirements, per_profile=8, seed=1)
+        return {pair["offerId"] for pair in pairs}
+
+    complete = chosen(offers)
+    assert chosen(offers[::-1]) == complete
+    for late in offers:
+        before = chosen([offer for offer in offers if offer is not late])
+        assert len(before) == len(complete) == 8
+        assert len(before - complete) <= 1
+        assert before == complete or late["id"] in complete
+
+
+def test_leftovers_of_a_small_trial_stop_the_real_run(tmp_path):
+    occupations = [{"id": str(n)} for n in range(40)]
+    trial = esco.split(occupations, seed=1, exam=5, training=5)
+    real = esco.split(occupations, seed=1, exam=20, training=20)
+    for split, group in trial.items():
+        for occupation in group:
+            guardado.append(tmp_path / split / "ofertas.jsonl", {"occupation": occupation["id"]})
+    esco.check_saved(tmp_path, trial)
+    with pytest.raises(ValueError, match="ofertas.jsonl"):
+        esco.check_saved(tmp_path, real)
+
+
+def test_an_empty_optional_field_is_saved_as_null(offer, profile):
+    saved = inventar.build_offer(item("oferta"), {**offer, "educationLevel": "", "language": " "})
+    assert saved["offer"]["educationLevel"] is None and saved["offer"]["language"] is None
+    job = {**profile["experiences"][0], "endDate": ""}
+    saved = inventar.build_profile(item("perfil"), {**profile, "bio": "", "experiences": [job]})
+    assert saved["profile"]["bio"] is None
+    assert saved["profile"]["experiences"][0]["endDate"] is None

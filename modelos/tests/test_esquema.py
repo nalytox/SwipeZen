@@ -163,3 +163,12 @@ def test_rejects_wrong_dates(profile, change):
 
 def test_counts_length_like_javascript():
     assert esquema.js_length("a😀") == 3
+
+
+def test_empty_optional_text_counts_as_null_like_in_shared(offer, profile):
+    empty = {**offer, "companyName": "", "language": " ", "salaryCurrency": "", "salaryMin": ""}
+    assert esquema.offer_errors(empty) == []
+    assert esquema.profile_errors({**profile, "bio": "", "phone": ""}) == []
+    assert esquema.offer_errors({**offer, "comunaCode": ""}) == [
+        "oferta.comunaCode: falta la comuna"
+    ]

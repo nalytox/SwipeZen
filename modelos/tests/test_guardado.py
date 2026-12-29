@@ -95,3 +95,23 @@ def test_broken_json_is_a_value_error(text):
 
 def test_reads_json_inside_a_fence():
     assert guardado.parse_json('```json\n{"a": 1}\n```') == json.loads('{"a": 1}')
+
+
+def test_a_cut_inside_an_accent_is_dropped(tmp_path):
+    output = tmp_path / "x.jsonl"
+    whole = '{"id": "á"}\n'.encode()
+    output.write_bytes(whole + '{"id": "é'.encode()[:-1])
+    assert guardado.read(output) == [{"id": "á"}]
+    assert output.read_bytes() == whole
+
+
+def test_a_new_run_does_not_repeat_the_seeds_that_failed(tmp_path):
+    output, seeds = tmp_path / "x.jsonl", []
+
+    def always_fails(batch, seed):
+        seeds.append(seed)
+        return ["sin json"] * len(batch)
+
+    for _ in range(3):
+        guardado.run(ITEMS, output, messages, build, always_fails, seed=1, batch_size=3)
+    assert len(seeds) == len(set(seeds)) == 9

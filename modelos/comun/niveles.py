@@ -18,8 +18,10 @@ LEVELS = (0, 1, 2, 3)
 
 REQUIRED_YEARS = {"Sin experiencia": 0, "1 a 3 años": 1, "3 a 5 años": 3, "Más de 5 años": 5}
 
-# La única diferencia de años ya decidida: 2 de los 3 que piden.
+# Lo único decidido es que 2 de 3 años es nivel 2. Hasta cuántos años de diferencia valen sigue en
+# "Por decidir": solo pasa una diferencia que no sea mayor que esa, ni en proporción ni en años.
 DECIDED_YEARS_RATIO = 2 / 3
+DECIDED_YEARS_GAP = 1
 
 
 class Undecided(Exception):
@@ -47,9 +49,12 @@ def level_from_marks(required, desirable, same_field, years, required_years):
         return OTHER_FIELD
     missing = required.count(MISSING)
     if missing >= 2:
+        # También si cumple todo lo deseable y tiene los años. Ahí D-031 da 1 y 3 a la vez, y el 1
+        # es provisorio: está en "Por decidir" del README.
         return 1
     if years < required_years:
-        if years / required_years < DECIDED_YEARS_RATIO:
+        gap = required_years - years
+        if years / required_years < DECIDED_YEARS_RATIO or gap > DECIDED_YEARS_GAP:
             raise Undecided(f"tiene {years} años de los {required_years} que piden")
         return 2
     if all(mark == MEETS for mark in required):

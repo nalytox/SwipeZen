@@ -39,6 +39,9 @@ def test_rules_are_the_ones_in_the_document():
         ([MEETS, MISSING], [MEETS], True, 2, 3, 2),
         ([MISSING, MISSING], [], True, 9, 3, 1),
         ([MISSING, MISSING], [MEETS], True, 0, 5, 1),
+        # Aquí chocan dos reglas de D-031. El 1 es provisorio: está en "Por decidir" del README.
+        ([MISSING, MISSING], [MEETS], True, 3, 3, 1),
+        ([MEETS], [], True, 4, 5, 2),
         ([MEETS], [MEETS], False, 9, 0, 0),
     ],
 )
@@ -48,7 +51,7 @@ def test_level(required, desirable, same_field, years, required_years, level):
 
 @pytest.mark.parametrize(
     ("required", "desirable", "years", "required_years"),
-    [([MEETS, MISSING], [MEETS], 3, 3), ([MEETS], [], 1, 5), ([MEETS], [], 0, 1)],
+    [([MEETS, MISSING], [MEETS], 3, 3), ([MEETS], [], 1, 5), ([MEETS], [], 0, 1), ([MEETS], [], 3.4, 5)],
 )
 def test_open_cases_are_not_guessed(required, desirable, years, required_years):
     with pytest.raises(Undecided):

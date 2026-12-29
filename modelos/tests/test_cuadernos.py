@@ -112,6 +112,13 @@ def test_both_notebooks_run_and_resume(colab):
     assert colab == []
 
 
+def test_the_notebook_stops_with_leftovers_of_another_split(colab):
+    guardado.append(Path("datos/entrenamiento/perfiles.jsonl"), {"id": "x", "occupation": "tok"})
+    with pytest.raises(ValueError, match="perfiles.jsonl"):
+        play(NOTEBOOKS[0])
+    assert colab == []
+
+
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda path: path.name)
 def test_notebooks_are_saved_without_outputs(path):
     notebook = json.loads(path.read_text(encoding="utf-8"))
