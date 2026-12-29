@@ -214,10 +214,15 @@ test('con muchos Matches se filtra por oferta y "Ver más" trae el resto', async
   await expect(names(page)).toHaveText(shown(frontPage))
   expect(asked).toEqual([`?jobOfferId=${front.id}`])
 
-  await more(page).click()
+  // With the keyboard, so that the focus shows.
+  await more(page).press('Enter')
   await expect(names(page)).toHaveText(shown([...frontPage, ...rest]))
   expect(asked).toEqual([`?jobOfferId=${front.id}`, `?jobOfferId=${front.id}&cursor=${cursor}`])
-  await expect(names(page).nth(frontPage.length).getByRole('link')).toBeFocused()
+  const firstNew = names(page).nth(frontPage.length)
+  await expect(firstNew.getByRole('link')).toBeFocused()
+  // Around the link, whose area for a finger reaches the job title, the outline would cross it out.
+  await expect(firstNew).toHaveCSS('outline-style', 'solid')
+  await expect(firstNew.getByRole('link')).toHaveCSS('outline-style', 'none')
   await expect(more(page)).toHaveCount(0)
   await expectCleanLayout(page)
 
