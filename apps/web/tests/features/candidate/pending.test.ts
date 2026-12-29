@@ -68,8 +68,10 @@ describe('por completar', () => {
     expect(card.findAll('button').map((item) => item.text())).toEqual(['Descartar', 'Postular'])
 
     await click('Postular a Cargo 1 de Nube Canela Software')
-    await vi.waitFor(() =>
-      expect(router.currentRoute.value.path).toBe(`/candidato/ofertas/${idOf(1)}/postular`),
+    // The first load of the lazy screen may take more than the default second.
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe(`/candidato/ofertas/${idOf(1)}/postular`),
+      4000,
     )
     expect(messages()).toEqual([])
   })
