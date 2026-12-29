@@ -10,6 +10,7 @@ import {
 } from 'vue-router'
 import { apply } from '../../../api/candidate/applications'
 import { getPending, swipeOffer } from '../../../api/candidate/feed'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppCard from '../../../components/ui/AppCard.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
@@ -182,13 +183,16 @@ async function later() {
   wantsToLeave = true
   if (isLeaving) return
   isLeaving = true
+  const session = currentSession()
   const { id, title } = props.offer
   let destination = { name: 'candidate.pending', query: {} }
   try {
     const pending = await getPending()
+    // It would be saved for whoever signed in meanwhile.
+    if (session !== currentSession()) return
     if (!pending.some(({ offer }) => offer.id === id)) await swipeOffer(id, 'RIGHT')
   } catch (error) {
-    if (!(await isStillHere())) return
+    if (!(await isStillHere()) || session !== currentSession()) return
     const { kind, notice } = swipeFailure(error, title)
     toast.show(notice, kind === 'decided' ? 'info' : 'error')
     if (kind === 'unsaved') {
@@ -197,7 +201,7 @@ async function later() {
     }
     destination = { name: 'candidate.home', query: route.query }
   }
-  if (!(await isStillHere())) return
+  if (!(await isStillHere()) || session !== currentSession()) return
   if (wantsToLeave) await leaveTo(destination)
   isLeaving = false
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { apply, getApplications } from '../../../src/api/candidate/applications'
 import { getFeed, getOffer, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
@@ -526,6 +526,34 @@ describe('más tarde', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
 
+  it('si entra otra cuenta antes de guardarla, no la guarda en la nueva', async () => {
+    const pending = deferred<[]>()
+    vi.mocked(getPending).mockReturnValueOnce(pending.promise)
+    const { click, router } = await open()
+    await click('Más tarde')
+    await router.push('/candidato/matches')
+    startNewSession()
+    pending.resolve([])
+    await flushPromises()
+    expect(swipeOffer).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, (saved: ReturnType<typeof deferred<void>>) => void]>([
+    ['se guarda', (saved) => saved.resolve()],
+    ['falla', (saved) => saved.reject(OFFLINE)],
+  ])('si %s con otra sesión ya abierta, no navega ni avisa', async (_name, settle) => {
+    const saved = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(saved.promise)
+    const { click, router } = await open()
+    const push = vi.spyOn(router, 'push')
+    await click('Más tarde')
+    startNewSession()
+    settle(saved)
+    await flushPromises()
+    expect(push).not.toHaveBeenCalled()
+    expect(messages()).toEqual([])
+  })
+
   async function goOnWhileItDownloads() {
     const screen = await open()
     await screen.answer('¿Puedes viajar?', 'Sí')
@@ -563,6 +591,8 @@ describe('más tarde', () => {
     const { download, wrapper, router } = await goOnWhileItDownloads()
     const link = wrapper.findAll('nav a').find((item) => item.text() === 'Por completar')!
     await link.trigger('click')
+    // Both are on their way when the first one ends.
+    await flushPromises()
     download.resolve()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
