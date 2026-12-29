@@ -1,10 +1,8 @@
 import {
-  COMUNAS,
   CONTRACT_TYPES,
   EXPERIENCE_LEVELS,
   JOB_CATEGORIES,
   WORK_SCHEDULES,
-  type Comuna,
 } from '@swipzen/shared/common'
 import {
   JobOfferInputSchema,
@@ -12,12 +10,13 @@ import {
   type JobOfferInput,
 } from '@swipzen/shared/employer'
 import { fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { comunaName } from '../../candidate/comunas'
 
 export type JobForm = {
   title: string
   companyName: string
   modality: string
-  comuna: string
+  comunaCode: string
   contractType: string
   workSchedule: string
   category: string
@@ -43,7 +42,7 @@ export function emptyJobForm(companyName: string): JobForm {
     title: '',
     companyName,
     modality: '',
-    comuna: '',
+    comunaCode: '',
     contractType: '',
     workSchedule: '',
     category: '',
@@ -67,7 +66,7 @@ export function toJobForm(job: JobOfferForEmployer): JobForm {
     title: job.title,
     companyName: job.companyName,
     modality: job.modality,
-    comuna: comunaText(COMUNAS.find(({ code }) => code === job.comunaCode)),
+    comunaCode: job.comunaCode ?? '',
     contractType: listed(CONTRACT_TYPES, job.contractType),
     workSchedule: listed(WORK_SCHEDULES, job.workSchedule),
     category: listed(JOB_CATEGORIES, job.category),
@@ -99,14 +98,13 @@ function listed(list: readonly string[], value: string | null): string {
   return value !== null && list.includes(value) ? value : ''
 }
 
-// What JobOfferInputSchema takes. A comuna that is not on the list goes as an invalid code.
+// What JobOfferInputSchema takes. Where a comuna is needed, none goes as an invalid code: Zod checks
+// that it is missing only when nothing else is wrong, and here all the errors come at once.
 export function toJobInput(form: JobForm, saved: JobOfferForEmployer | null = null): unknown {
-  const comuna = findComuna(form.comuna)
-  const hasNoPlace = form.modality === 'REMOTE' && !form.comuna.trim()
   const salaryMin = toAmount(form.salaryMin)
   const salaryMax = toAmount(form.salaryMax)
   const hasSalary = salaryMin !== null || salaryMax !== null
-  const comunaCode = hasNoPlace ? null : (comuna?.code ?? 'unknown')
+  const comunaCode = form.comunaCode || (form.modality === 'REMOTE' ? null : 'none')
 
   return {
     ...form,
@@ -114,7 +112,10 @@ export function toJobInput(form: JobForm, saved: JobOfferForEmployer | null = nu
     companyName: form.companyName.trim() ? form.companyName : false,
     comunaCode,
     // An older offer may say more than its comuna, like "Quilicura, Santiago".
-    location: saved && comunaCode === saved.comunaCode ? saved.location : (comuna?.name ?? 'Chile'),
+    location:
+      saved && comunaCode === saved.comunaCode
+        ? saved.location
+        : (comunaName(form.comunaCode) ?? 'Chile'),
     educationLevel: form.educationLevel === NOT_ASKED ? null : form.educationLevel,
     language: form.language === NOT_ASKED ? null : form.language,
     salaryMin,
@@ -136,29 +137,6 @@ export function checkJobForm(
     errors.salaryMax ??= 'El sueldo máximo no puede ser menor que el mínimo.'
   }
   return { input: data, errors }
-}
-
-// NFD splits "ñ" into "n" and its mark, so keeping only the letters also drops the accents.
-function toKey(text: string): string {
-  return text
-    .normalize('NFD')
-    .toLowerCase()
-    .replace(/[^a-z]/g, '')
-}
-
-// "San Carlos" alone does not say where it is.
-export function comunaText(comuna: Comuna | undefined): string {
-  return comuna ? `${comuna.name}, ${comuna.region}` : ''
-}
-
-const COMUNA_BY_KEY = new Map(
-  COMUNAS.flatMap((comuna) =>
-    [comuna.name, comunaText(comuna)].map((text) => [toKey(text), comuna] as const),
-  ),
-)
-
-export function findComuna(text: string): Comuna | undefined {
-  return COMUNA_BY_KEY.get(toKey(text))
 }
 
 // NaN when it is not an amount. Reading "1.200,50" as 120050 would be worse than asking again.
