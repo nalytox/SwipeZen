@@ -2,7 +2,6 @@
 import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { swipeOffer } from '../../../api/candidate/feed'
 import { fileUrl } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -30,8 +29,9 @@ const filtersPanel = useTemplateRef<InstanceType<typeof FiltersPanel>>('filtersP
 const { filters, isOpen, openLocation, offerLocation, update, close } = useFilterRoute(() =>
   filtersPanel.value?.typedSalary(),
 )
-const { remaining, hasOffers, hasLoaded, hasMore, error, top, retry, markDecided, restore } =
-  useFeed(computed(() => toFeedFilters(filters.value)))
+const { remaining, hasOffers, hasLoaded, hasMore, error, top, retry, decide, restore } = useFeed(
+  computed(() => toFeedFilters(filters.value)),
+)
 
 const hasRoomForImage = useHasRoomForImage()
 // Held here, because the browser may drop an image that nobody keeps and ask for it again.
@@ -64,13 +64,14 @@ const filtersLabel = computed(() => {
 
 const deckColumn = useTemplateRef<HTMLElement>('deckColumn')
 const settledDecisions = ref(0)
+// The API may have saved one of these without its answer arriving.
+const unsaved = new Map<string, Set<SwipeDirection>>()
 let sentToProfile = false
 let hasLeft = false
 
-async function decide(offer: JobOfferCard, direction: SwipeDirection) {
-  markDecided(offer.id)
+async function onSwipe(offer: JobOfferCard, direction: SwipeDirection) {
   try {
-    await swipeOffer(offer.id, direction)
+    await decide(offer.id, direction)
     settledDecisions.value++
   } catch (cause) {
     const { kind, notice } = swipeFailure(
@@ -83,8 +84,16 @@ async function decide(offer: JobOfferCard, direction: SwipeDirection) {
     } else {
       settledDecisions.value++
     }
-    if (kind === 'profile') await sendToProfile(notice)
-    else if (kind !== 'decided') toast.show(notice, 'error')
+    if (kind === 'unsaved') {
+      unsaved.set(offer.id, (unsaved.get(offer.id) ?? new Set()).add(direction))
+    }
+    if (kind === 'profile') {
+      await sendToProfile(notice)
+    } else if (kind !== 'decided') {
+      toast.show(notice, 'error')
+    } else if (unsaved.get(offer.id)?.has(direction === 'LEFT' ? 'RIGHT' : 'LEFT')) {
+      toast.show(`Ya había una decisión guardada sobre «${offer.title}» y no se cambió.`)
+    }
   }
 }
 
@@ -144,8 +153,8 @@ onBeforeUnmount(() => {
       <SwipeDeck
         :items="remaining"
         label="Ofertas"
-        @swipe-left="decide($event, 'LEFT')"
-        @swipe-right="decide($event, 'RIGHT')"
+        @swipe-left="onSwipe($event, 'LEFT')"
+        @swipe-right="onSwipe($event, 'RIGHT')"
       >
         <template #card="{ item }">
           <OfferCard :offer="item" :to="hasDetailBeside ? undefined : offerLocation(item.id)" />
@@ -166,7 +175,12 @@ onBeforeUnmount(() => {
             title="Nada con estos filtros"
             description="Quita alguno y verás más ofertas."
           >
-            <LinkButton :to="openLocation" variant="secondary" aria-current-value="false">
+            <LinkButton
+              v-if="!isOpen"
+              :to="openLocation"
+              variant="secondary"
+              aria-current-value="false"
+            >
               Cambiar filtros
             </LinkButton>
             <AppButton @click="clearFilters">Quitar filtros</AppButton>

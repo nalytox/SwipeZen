@@ -289,6 +289,89 @@ describe('decidir', () => {
     expect(messages()).toEqual([])
   })
 
+  // The API may save a decision whose answer never arrives.
+  it.each([
+    [
+      'Me interesa',
+      'Descartar',
+      ['Ya había una decisión guardada sobre «Cargo 1» y no se cambió.'],
+    ],
+    ['Descartar', 'Descartar', []],
+  ])(
+    'si falla «%s» y al elegir «%s» ya estaba decidida, avisa solo si cambió',
+    async (first, second, expected) => {
+      vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
+      vi.mocked(swipeOffer).mockRejectedValueOnce(OFFLINE).mockRejectedValueOnce(ALREADY_SWIPED)
+
+      const { click, topCard } = await mountExplore()
+      await click(first)
+      for (const { id } of [...toasts.value]) dismiss(id)
+      await click(second)
+
+      expect(topCard().exists()).toBe(false)
+      expect(messages()).toEqual(expected)
+    },
+  )
+
+  it('avisa también si la que era distinta falló antes que otra igual', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
+    vi.mocked(swipeOffer)
+      .mockRejectedValueOnce(OFFLINE)
+      .mockRejectedValueOnce(OFFLINE)
+      .mockRejectedValueOnce(ALREADY_SWIPED)
+
+    const { click } = await mountExplore()
+    await click('Me interesa')
+    await click('Descartar')
+    await click('Descartar')
+
+    expect(messages().at(-1)).toBe('Ya había una decisión guardada sobre «Cargo 1» y no se cambió.')
+  })
+
+  describe('con el envío todavía en camino', () => {
+    async function leaveWhileSending() {
+      const answer = deferred<void>()
+      vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+      const screen = await mountExplore()
+      await screen.click('Me interesa')
+      await screen.router.push('/candidato/matches')
+      await flushPromises()
+      const comeBack = async () => {
+        await screen.router.push('/candidato')
+        await flushPromises()
+        expect(getFeed).toHaveBeenCalledTimes(2)
+        return screen.wrapper.get('[data-swipe-card]').text()
+      }
+      return { ...screen, answer, comeBack }
+    }
+
+    it('la oferta no reaparece al volver, ni cambia la que está a la vista si falla', async () => {
+      const { answer, comeBack, wrapper } = await leaveWhileSending()
+      expect(await comeBack()).toContain('Cargo 2')
+
+      answer.reject(OFFLINE)
+      await flushPromises()
+      expect(wrapper.get('[data-swipe-card]').text()).toContain('Cargo 2')
+      expect(messages()).toHaveLength(1)
+    })
+
+    it('si falló antes de volver, está de nuevo', async () => {
+      const { answer, comeBack } = await leaveWhileSending()
+      answer.reject(OFFLINE)
+      await flushPromises()
+      expect(await comeBack()).toContain('Cargo 1')
+    })
+
+    it('la cuenta siguiente sí la ve', async () => {
+      const { wrapper } = await leaveWhileSending()
+      wrapper.unmount()
+      const { topCard } = await mountExplore('/candidato', {
+        userId: '1b0c6a52-7f3e-4d19-9a84-5e2d3c4b6f70',
+      })
+      expect(topCard().text()).toContain('Cargo 1')
+    })
+  })
+
   it.each([JOB_NOT_OPEN, NOT_FOUND])(
     'si ya no está disponible avisa y no vuelve',
     async (error) => {
@@ -526,5 +609,14 @@ describe('en escritorio', () => {
     expect(main.find('[aria-label="Detalle de la oferta"]').exists()).toBe(false)
     expect(main.text()).toContain('Cualquier modalidad')
     expect(topCard().exists()).toBe(true)
+  })
+
+  it('sin resultados y con los filtros abiertos solo ofrece quitarlos', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page([]))
+    const { main, link, button } = await mountExplore('/candidato?area=Salud&filtros=1')
+
+    expect(main.text()).toContain('Nada con estos filtros')
+    expect(link('Cambiar filtros')).toBeUndefined()
+    expect(button('Quitar filtros')).toBeDefined()
   })
 })

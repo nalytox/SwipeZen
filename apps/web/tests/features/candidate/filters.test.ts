@@ -455,10 +455,13 @@ describe('el botón dice cuántas ofertas hay', () => {
     expect(button(label)!.attributes('disabled')).toBeUndefined()
   })
 
-  it('con cero queda deshabilitado', async () => {
+  it.each([
+    ['con filtros', `${OPEN}&area=Salud`, 'Ninguna oferta con estos filtros'],
+    ['sin filtros', OPEN, 'Por ahora no hay ofertas'],
+  ])('con cero queda deshabilitado, %s', async (_name, path, label) => {
     vi.mocked(countFeed).mockResolvedValue(0)
-    const { button } = await mountExplore(OPEN)
-    expect(button('Ninguna oferta con estos filtros')!.attributes('disabled')).toBeDefined()
+    const { button } = await mountExplore(path)
+    expect(button(label)!.attributes('disabled')).toBeDefined()
   })
 
   it('mientras cuenta no muestra el número anterior, y descarta un conteo viejo', async () => {

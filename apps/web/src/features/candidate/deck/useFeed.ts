@@ -1,10 +1,19 @@
 import type { FeedFilters } from '@swipzen/shared/candidate'
-import type { JobOfferCard } from '@swipzen/shared/common'
+import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
 import { computed, onScopeDispose, readonly, ref, shallowRef, watch, type Ref } from 'vue'
-import { getFeed } from '../../../api/candidate/feed'
+import { getFeed, swipeOffer } from '../../../api/candidate/feed'
+import { currentSession } from '../../../api/client'
 import { apiErrorMessage } from '../../auth/formErrors'
 
 const NEXT_PAGE_AT = 3
+
+// Outlives the screen: coming back before the API saves a decision would show its offer again.
+// With the session, because the next account may still have that offer to decide.
+const inFlight = new Set<{ id: string; session: number }>()
+
+function inFlightIds() {
+  return [...inFlight].filter(({ session }) => session === currentSession()).map(({ id }) => id)
+}
 
 export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
   const offers = shallowRef<JobOfferCard[]>([])
@@ -14,7 +23,8 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
   const error = ref<string | null>(null)
   // Kept when the filters change: the API may build the new list before saving a decision that is
   // still on its way, and if that one fails, its offer has to come back.
-  const decided = ref(new Set<string>())
+  // A copy of what is in flight: following it would put a card that fails on top of the one in view.
+  const decided = ref(new Set(inFlightIds()))
   let controller = new AbortController()
 
   const remaining = computed(() => offers.value.filter(({ id }) => !decided.value.has(id)))
@@ -33,6 +43,17 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
       if (!signal.aborted) error.value = apiErrorMessage(cause)
     } finally {
       if (!signal.aborted) loading.value = false
+    }
+  }
+
+  async function decide(id: string, direction: SwipeDirection) {
+    const sent = { id, session: currentSession() }
+    decided.value.add(id)
+    inFlight.add(sent)
+    try {
+      await swipeOffer(id, direction)
+    } finally {
+      inFlight.delete(sent)
     }
   }
 
@@ -73,7 +94,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     error: readonly(error),
     top: computed(() => remaining.value[0]),
     retry: load,
-    markDecided: (id: string) => decided.value.add(id),
+    decide,
     restore,
   }
 }
