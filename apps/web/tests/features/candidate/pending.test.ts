@@ -255,6 +255,23 @@ describe('con una decisión todavía en camino', () => {
     expect(screen.main.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('si la anterior llega mientras la nueva sigue en camino, sigue buscando', async () => {
+    const old = deferred<PendingOffer[]>()
+    const latest = deferred<PendingOffer[]>()
+    vi.mocked(getPending).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise)
+    const screen = await open()
+    await saveDecision(idOf(1), 'RIGHT')
+    await flushPromises()
+
+    old.resolve([])
+    await flushPromises()
+    expect(status(screen).text()).toBe('Buscando tus ofertas')
+
+    latest.resolve([pending(1)])
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 1'])
+  })
+
   it.each(['antes', 'después'])(
     'lo que se descarta a la vez no vuelve si la lista llega %s que el descarte',
     async (order) => {
