@@ -35,3 +35,18 @@ test('un enlace lleva el foco al título de la pantalla nueva, sin contorno si f
   await expect(title).toHaveCSS('outline-style', 'none')
   await expect(page).toHaveTitle('Crear cuenta · SwipeZen')
 })
+
+test('si la sesión no se pudo recuperar, recargar el ingreso lleva a la pantalla pedida', async ({
+  page,
+}) => {
+  await loginAs(page, SEED_CANDIDATE)
+  await expect(menu(page, 'Candidato')).toBeVisible()
+  await page.route('**/api/v1/auth/refresh', (route) => route.abort())
+  await page.goto('/candidato/postulaciones')
+  await expect(page).toHaveURL('/ingresar?redirect=/candidato/postulaciones')
+
+  await page.unroute('**/api/v1/auth/refresh')
+  await page.reload()
+
+  await expect(page).toHaveURL('/candidato/postulaciones')
+})
