@@ -609,6 +609,28 @@ describe('salir con el perfil a medio escribir', () => {
     expect(router.currentRoute.value.path).toBe('/candidato/perfil')
   })
 
+  it('si aceptó y eligió otra pantalla, la primera al terminar de bajar no hace que pregunte de nuevo', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const first = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => first.promise })
+    router.addRoute({ path: '/otra', component: () => new Promise<never>(() => {}) })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    const canceled = router.push('/lenta')
+    await flushPromises()
+    void router.push('/otra')
+    await flushPromises()
+
+    first.resolve({ template: '<p />' })
+    await canceled
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(reload()).toBe('recarga')
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
   it('si aceptó y se arrepiente volviendo a tocar Perfil, protege otra vez lo escrito', async () => {
     answer(true)
     const { router, click, field } = await mountProfile()

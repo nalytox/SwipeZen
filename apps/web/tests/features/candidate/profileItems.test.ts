@@ -480,3 +480,50 @@ describe.each([
     expect(toasts.value).toEqual([])
   })
 })
+
+describe.each([
+  {
+    kind: 'experiencia',
+    remove: DELETE_CURRENT,
+    request: deleteExperience,
+    notice: 'No sabemos si se borró tu experiencia. Revísala en Perfil.',
+  },
+  {
+    kind: 'formación',
+    remove: DELETE_SCHOOL,
+    request: deleteEducation,
+    notice: 'No sabemos si se borró tu formación. Revísala en Perfil.',
+  },
+])('salir mientras se borra: $kind', ({ remove, request, notice }) => {
+  async function leaveDeleting() {
+    const answer = deferred<void>()
+    vi.mocked(request).mockReturnValue(answer.promise)
+    const { click, leave } = await mountItems()
+    await click(remove)
+    await click('Borrar')
+    leave()
+    return answer
+  }
+
+  it('si falla, lo avisa', async () => {
+    const answer = await leaveDeleting()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: notice }])
+  })
+
+  it('si ya no existía, no avisa: quedó como quería', async () => {
+    const answer = await leaveDeleting()
+    answer.reject(NOT_FOUND)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+  })
+
+  it('si falla con otra sesión ya abierta, no avisa', async () => {
+    const answer = await leaveDeleting()
+    startNewSession()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+  })
+})
