@@ -1,6 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 import { SEED_CANDIDATE, SEED_PASSWORD } from '../support/auth'
-import { appLog } from './phone'
+import { appLog, inputState } from './phone'
 
 // The log of the job can be read by anyone who sees the repo, and the artifacts only by hand. So this
 // goes to the log, without bodies, headers, passwords or tokens.
@@ -28,6 +28,7 @@ export async function printReport(page: Page | undefined, title: string) {
       ]
     : [['Página', 'La app no llegó a abrirse']]
   sections.push(
+    ['Teléfono', inputState()],
     ['Peticiones', describeRequests()],
     ['Errores de la página', errors.join('\n')],
     ['logcat', appLog().slice(-80).join('\n')],

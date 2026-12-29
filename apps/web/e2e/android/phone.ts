@@ -66,6 +66,13 @@ export function currentActivity(): string {
   return dump.match(/(?:topResumedActivity|mResumedActivity)[^\n]*/)?.[0] ?? ''
 }
 
+// Back goes to the window with the focus, and an open keyboard takes the first one.
+export function inputState(): string {
+  const keyboard = adb('shell', 'dumpsys', 'input_method').match(/mInputShown=\w+/)?.[0]
+  const focus = adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=[^\n]*/)?.[0]
+  return [keyboard, focus, currentActivity()].join('\n')
+}
+
 // Taps in what does not belong to the page, such as the file picker of the system.
 export async function tapNative(description: string, matches: (node: string) => boolean) {
   await expect
