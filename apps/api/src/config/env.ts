@@ -142,6 +142,3 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
 dotenv.config({ path: path.resolve(apiRoot, '../../.env'), quiet: true })
 
 export const env = parseEnv(process.env)
-
-// Provisorio: sin esto los archivos irían al disco local sin avisar. Se borra al agregar el proveedor.
-if (env.s3) throw new Error('STORAGE_PROVIDER=s3 todavía no está disponible: usa local')
