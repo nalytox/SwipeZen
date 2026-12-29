@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CandidateProfileInputSchema,
   EducationInputSchema,
@@ -105,4 +105,26 @@ describe.each([
       expect(issues(schema.safeParse({ ...input, startDate }))).toEqual(['startDate'])
     },
   )
+
+  describe('con un año lejano', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it.each(['startDate', 'endDate'])('acepta hasta diez años más en %s', (field) => {
+      vi.useFakeTimers({ now: new Date('2026-06-15T12:00:00Z') })
+      const parse = (date: string) => schema.safeParse({ ...input, [field]: date })
+
+      expect(parse('2036-12-31').success).toBe(true)
+      for (const date of ['2037-01-01', '2202-03-01']) {
+        expect(parse(date).error?.issues).toMatchObject([
+          { path: [field], message: 'Revisa el año.' },
+        ])
+      }
+
+      // The limit moves with the date, also in a server that has been running for months.
+      vi.setSystemTime(new Date('2027-06-15T12:00:00Z'))
+      expect(parse('2037-01-01').success).toBe(true)
+    })
+  })
 })

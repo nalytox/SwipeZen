@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { ERROR_MESSAGES } from '@swipzen/shared/common'
-import { EducationSchema, ExperienceSchema } from '@swipzen/shared/candidate'
+import {
+  CandidateProfileSchema,
+  EducationSchema,
+  ExperienceSchema,
+} from '@swipzen/shared/candidate'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { testApp } from '../helpers/app'
 import { loginAs } from '../helpers/auth'
+import { testPrisma } from '../helpers/db'
 import { loginWithoutProfile, type AuthHeaders } from './helpers'
 
 const app = testApp()
@@ -29,7 +34,9 @@ const periodErrors: [string, string, object][] = [
   ['un día que no existe', 'startDate', { startDate: '2021-02-30' }],
   ['un inicio con hora', 'startDate', { startDate: '2020-01-01T00:00:00Z' }],
   ['un inicio antes de 1900', 'startDate', { startDate: '0202-01-01' }],
+  ['un inicio en el año 2202', 'startDate', { startDate: '2202-01-01', endDate: null }],
   ['un término mal escrito', 'endDate', { endDate: '31-12-2022' }],
+  ['un término en el año 2202', 'endDate', { endDate: '2202-12-31' }],
   ['un término anterior al inicio', 'endDate', { endDate: '2019-12-31' }],
 ]
 
@@ -110,6 +117,22 @@ describe.each(lists)('/candidates/me/$list', ({ list, form, schema, optional, in
       ids.oldest,
     ])
     const profile = await request(app).get('/api/v1/candidates/me').set(headers)
+    expect(profile.body[list]).toEqual(body)
+  })
+
+  it('un año lejano que ya estaba guardado se sigue leyendo', async () => {
+    const { headers, profileId } = await loginAs('CANDIDATE')
+    const data = { candidateId: profileId, startDate: new Date('2202-01-01'), endDate: null }
+    if (list === 'experiences') {
+      await testPrisma.candidateExperience.create({ data: { ...experience, ...data } })
+    } else {
+      await testPrisma.candidateEducation.create({ data: { ...education, ...data } })
+    }
+    const { status, body } = await getList(headers)
+    expect(status).toBe(200)
+    expect(schema.parse(body[0])).toMatchObject({ startDate: '2202-01-01' })
+    const profile = await request(app).get('/api/v1/candidates/me').set(headers)
+    expect(CandidateProfileSchema.safeParse(profile.body).success).toBe(true)
     expect(profile.body[list]).toEqual(body)
   })
 
