@@ -71,7 +71,7 @@ Formato único de respuesta:
 | `UNSUPPORTED_FILE_TYPE` | 415 | Tipo real del archivo no permitido |
 | `PROFILE_INCOMPLETE` | 422 | Postular sin el perfil mínimo (C-08), o deslizar una oferta con una cuenta que aún no tiene perfil |
 | `RESUME_REQUIRED` | 422 | Postular sin CV vigente |
-| `RATE_LIMITED` | 429 | Demasiados intentos en `/auth/*` |
+| `RATE_LIMITED` | 429 | Demasiados intentos en `/auth/*` o demasiadas subidas de una cuenta (C-06) |
 | `INTERNAL` | 500 | Error no controlado (sin detalles hacia afuera) |
 
 ---
@@ -160,7 +160,8 @@ export interface StorageProvider {
 - La descarga es `GET /files/:id`, en `modules/files/`: E1.1 la deja con archivos públicos y del dueño, y A3.3 agrega el acceso del empleador.
 - Límites: `CV` solo PDF hasta 5 MB. `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`: jpg, png o webp hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión.
 - Visibilidad en `GET /files/:id`: `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE` son públicos. `CV` y `PHOTO` los ve el dueño y, según D-008, el empleador con una postulación activa a una oferta suya.
-- Para recibir un archivo, la ruta usa `upload(kind)` (`apps/api/src/middleware/upload.ts`), siempre después de `requireRole`. El formulario lleva un solo campo, `file`; un campo de texto da 400. Deja `req.file` con el tipo real y el nombre en UTF-8, listo para `saveUpload`, o responde 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_FILE_TYPE` o 400 `VALIDATION_ERROR`.
+- Para recibir un archivo, la ruta usa `upload(kind)` (`apps/api/src/middleware/upload.ts`), siempre después de `requireRole`. El formulario lleva un solo campo, `file`; un campo de texto da 400. Deja `req.file` con el tipo real, el nombre en UTF-8 y, si es una imagen, derecha y sin metadatos, listo para `saveUpload`. Si no, responde 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_FILE_TYPE`, 429 `RATE_LIMITED` (30 subidas cada 15 minutos por cuenta) o 400 `VALIDATION_ERROR` (también una imagen dañada o de más de 25 megapíxeles).
+- Si después de `saveUpload` falla la base, el service llama a `discardUpload(file)`, para no dejar un archivo sin dueño.
 - `CV` y `PHOTO` exigen `Authorization: Bearer`, así que un `<img>` o un enlace directo a `fileUrl(id)` no los carga: la web los pide con `fetch` y arma una URL local con `URL.createObjectURL`. El nombre del CV, ya limpio, viene en `Content-Disposition`. `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE` sí se cargan directo.
 
 ---
