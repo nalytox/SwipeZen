@@ -7,10 +7,11 @@ const KEY = 'refresh-token'
 let current: string | null | undefined
 let writing: Promise<void> = Promise.resolve()
 
+// Rejects if the phone could not read it, which is not the same as not having one: the next call
+// tries again.
 export async function getRefreshToken(): Promise<string | null> {
   if (current !== undefined) return current
-  // A key that the phone lost cannot be recovered: the person signs in again.
-  const stored = await SecureStorage.getItem(KEY).catch(() => null)
+  const stored = await SecureStorage.getItem(KEY)
   // A login may have ended while it was reading.
   if (current === undefined) current = stored
   return current

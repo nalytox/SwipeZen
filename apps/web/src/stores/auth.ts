@@ -9,16 +9,22 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as authApi from '../api/auth'
 import { ApiRequestError, configureAuth, startNewSession } from '../api/client'
+import { isNative } from '../native/platform'
 import { LOGIN_PATH } from '../router/guards'
 
 function isUnauthorized(error: unknown): boolean {
-  return error instanceof ApiRequestError && error.status === 401
+  if (!(error instanceof ApiRequestError) || error.status !== 401) return false
+  // The app still has its token after the 401 of a proxy on the way, so the session goes on.
+  return !isNative() || error.code === 'UNAUTHENTICATED'
 }
 
 export const useAuthStore = defineStore('auth', () => {
   // Memory only (C-05): the refresh cookie restores the session after a reload.
   const accessToken = ref<string | null>(null)
   const user = ref<AuthUser | null>(null)
+
+  // The session may still be alive, but the API could not be asked. The app offers to try again.
+  const restoreFailed = ref(false)
 
   const isAuthenticated = computed(() => accessToken.value !== null && user.value !== null)
   const role = computed<Role | null>(() => user.value?.role ?? null)
@@ -30,11 +36,13 @@ export const useAuthStore = defineStore('auth', () => {
   function setSession(session: AuthResponse): void {
     accessToken.value = session.accessToken
     user.value = session.user
+    restoreFailed.value = false
   }
 
   function clearSession(): void {
     accessToken.value = null
     user.value = null
+    restoreFailed.value = false
   }
 
   // A refresh still running belongs to the previous session: its answer must not touch this one.
@@ -96,7 +104,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function restore(): Promise<boolean> {
-    restorePromise ??= refresh()
+    restorePromise ??= refresh().catch((error: unknown) => {
+      restorePromise = null
+      if (!isAuthenticated.value) restoreFailed.value = true
+      throw error
+    })
     return restorePromise
   }
 
@@ -125,6 +137,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     isAuthenticated,
     role,
+    restoreFailed,
     login,
     register,
     logout,

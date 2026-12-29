@@ -1,10 +1,11 @@
 const MAX_SIDE = 1600
 const JPEG_QUALITY = 0.85
 
-// The camera of a phone gives photos larger than the 3 MB that the API accepts.
+// Phones take photos larger than the 3 MB that the API accepts.
 export async function shrinkPhoto(file: File): Promise<File> {
   try {
-    const bitmap = await createImageBitmap(file)
+    // The JPEG that comes out does not say how the phone was held, so it has to be drawn upright.
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
     const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(bitmap.width * scale)

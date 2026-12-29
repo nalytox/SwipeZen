@@ -1,7 +1,7 @@
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 
-const FOLDER = 'downloads'
+export const SHARED_FOLDER = 'downloads'
 // A name can take 255 bytes, and a letter up to 3.
 const MAX_NAME_LENGTH = 80
 
@@ -10,11 +10,13 @@ const MAX_NAME_LENGTH = 80
 export async function shareFile(blob: Blob, name: string): Promise<void> {
   // A CV has personal data: only the last one stays, in the cache that no other app can read. Not
   // deleted after sharing, because the app that receives it may still be reading it.
-  await Filesystem.rmdir({ path: FOLDER, directory: Directory.Cache, recursive: true }).catch(
-    () => {},
-  )
+  await Filesystem.rmdir({
+    path: SHARED_FOLDER,
+    directory: Directory.Cache,
+    recursive: true,
+  }).catch(() => {})
   const { uri } = await Filesystem.writeFile({
-    path: `${FOLDER}/${safeName(name)}`,
+    path: `${SHARED_FOLDER}/${safeName(name)}`,
     data: await toBase64(blob),
     directory: Directory.Cache,
     recursive: true,

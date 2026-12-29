@@ -100,6 +100,7 @@ describe('sesión en el teléfono (C-05)', () => {
     ['sin red', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
     ['con un 500', () => fetchMock.mockResolvedValueOnce(answer(500))],
     ['con un 429', () => fetchMock.mockResolvedValueOnce(answer(429))],
+    ['con el 401 de un proxy', () => fetchMock.mockResolvedValueOnce(answer(401))],
   ])('un refresh que falla %s no borra la sesión', async (_case, fail) => {
     await signIn()
     fail()
@@ -137,6 +138,22 @@ describe('sesión en el teléfono (C-05)', () => {
     expect(sent(0)).toMatchObject({ path: '/auth/logout', body: { refreshToken: 'uno' } })
     expect(sent(1).path).toBe('/auth/login')
     expect(disk.token).toBe('de-bea')
+  })
+})
+
+describe('un teléfono que no puede leer lo guardado', () => {
+  it('no impide ingresar', async () => {
+    vi.resetModules()
+    const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
+    vi.spyOn(SecureStorage, 'getItem').mockRejectedValueOnce(new Error('osError'))
+    const api = await import('../../src/api/auth')
+    const platform = await import('../../src/native/platform')
+    vi.mocked(platform.isNative).mockReturnValue(true)
+    fetchMock.mockResolvedValueOnce(session('uno'))
+
+    await api.login(CREDENTIALS)
+    expect(sent(0).path).toBe('/auth/login')
+    expect(disk.token).toBe('uno')
   })
 })
 

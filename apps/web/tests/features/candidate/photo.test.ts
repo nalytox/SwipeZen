@@ -381,6 +381,21 @@ describe('tomar la foto en la app', () => {
     expect(photo().attributes('src')).toBe(`blob:${NEW}`)
   })
 
+  it('una foto de la galería se achica solo si pesa más de lo que acepta la API', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { picker } = await mountPhoto()
+
+    await chooseFile(picker('Cambiar foto'), PNG)
+    expect(shrinkPhoto).not.toHaveBeenCalled()
+    expect(FakeXhr.last.file).toBe(PNG)
+    await FakeXhr.last.respond(200, withPhoto(NEW))
+
+    await chooseFile(picker('Cambiar foto'), shot)
+    expect(shrinkPhoto).toHaveBeenCalledWith(shot)
+    expect(FakeXhr.last.file).toBe(small)
+  })
+
   it.each([
     ['cerró sesión', () => startNewSession()],
     ['salió de la pantalla', (leave: () => void) => leave()],

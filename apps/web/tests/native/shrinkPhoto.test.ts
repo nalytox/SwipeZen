@@ -33,6 +33,8 @@ describe('shrinkPhoto', () => {
     expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1200, 1600)
     expect(photo).toMatchObject({ name: original.name, type: 'image/jpeg', size: 5 })
     expect(close).toHaveBeenCalled()
+    // Without this, a photo taken with the phone upright could come out lying down.
+    expect(createImageBitmap).toHaveBeenCalledWith(original, { imageOrientation: 'from-image' })
   })
 
   it('no agranda una foto chica', async () => {

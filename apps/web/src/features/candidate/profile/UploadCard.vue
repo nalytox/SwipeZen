@@ -11,7 +11,7 @@ import { apiErrorMessage } from '../../auth/formErrors'
 
 const props = defineProps<{
   label: string
-  // Adds a second way to choose the file: a photo taken now.
+  // Only for photos in the app: adds the camera, and shrinks what is too big for the API.
   cameraLabel?: string
   path: string
   schema: ZodType<T>
@@ -40,10 +40,14 @@ onBeforeUnmount(() => {
   hasLeft = true
 })
 
+function isTooBig(file: File): boolean {
+  return file.size > props.maxMegabytes * 1024 * 1024
+}
+
 function check(file: File): string | null {
   // Some systems do not know the type of a file and leave it empty: the API looks inside it.
   if (file.type && !props.types.includes(file.type)) return props.typeError
-  if (file.size > props.maxMegabytes * 1024 * 1024) return props.sizeError
+  if (isTooBig(file)) return props.sizeError
   return null
 }
 
@@ -52,7 +56,7 @@ function onClick(event: MouseEvent) {
   if (uploading.value) event.preventDefault()
 }
 
-async function onChange(event: Event, prepare?: (file: File) => Promise<File>) {
+async function onChange(event: Event, isFromCamera = false) {
   const input = event.target as HTMLInputElement
   const chosen = input.files?.[0]
   // Otherwise choosing the same file again, after an error, would not fire `change`.
@@ -60,9 +64,10 @@ async function onChange(event: Event, prepare?: (file: File) => Promise<File>) {
   if (!chosen || uploading.value) return
 
   const session = currentSession()
-  const file = prepare ? await prepare(chosen) : chosen
+  const mustShrink = isFromCamera || (props.cameraLabel !== undefined && isTooBig(chosen))
+  const file = mustShrink ? await shrinkPhoto(chosen) : chosen
   // Meanwhile the person can leave, sign out or choose another file.
-  if (prepare && (hasLeft || uploading.value || session !== currentSession())) return
+  if (mustShrink && (hasLeft || uploading.value || session !== currentSession())) return
   error.value = check(file)
   if (error.value) return
   try {
@@ -111,7 +116,7 @@ async function onChange(event: Event, prepare?: (file: File) => Promise<File>) {
             accept="image/*"
             capture="user"
             :aria-describedby="describedBy"
-            @change="onChange($event, shrinkPhoto)"
+            @change="onChange($event, true)"
           />
         </label>
       </div>
