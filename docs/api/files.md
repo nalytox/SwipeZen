@@ -37,7 +37,7 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 
 - Body: `multipart/form-data` con un solo campo, `file`. Un segundo archivo o un campo de texto da 400.
 - Límites: `CV`, PDF de hasta 5 MB; `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`, JPG, PNG o WebP de hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión.
-- Una imagen puede tener hasta 25 megapíxeles. Antes de guardarla, la API la endereza y le quita los metadatos, que pueden decir dónde se tomó. Una animación queda en su primer cuadro. Vale también para `PHOTO`, aunque sea privada: la ven las empresas a las que esa persona postula. El CV se guarda tal como llega.
+- Una imagen puede tener hasta 25 megapíxeles; con transparencia, 18, y la mitad si es de 16 bits por canal, porque abierta ocupa más memoria. Antes de guardarla, la API la endereza y le quita los metadatos, que pueden decir dónde se tomó. Una animación queda en su primer cuadro. Vale también para `PHOTO`, aunque sea privada: la ven las empresas a las que esa persona postula. El CV se guarda tal como llega.
 - Los límites de peso valen para el archivo que llega. Una imagen se vuelve a comprimir al limpiarla, y lo guardado puede pesar algo más de 3 MB.
 - También se rechaza, como una imagen dañada, un archivo hecho para ocupar a la API: un JPEG de más de 100 pasadas o un WebP de más de 1000 cuadros. Una foto progresiva normal tiene unas 10 pasadas.
 - La API abre las imágenes de a una, para no quedarse sin memoria ni frenar el ingreso. Si ya hay 10 esperando, responde 429 enseguida.

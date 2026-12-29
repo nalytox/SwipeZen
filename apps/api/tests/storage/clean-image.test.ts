@@ -36,6 +36,12 @@ function blank(width: number, height: number) {
     .toBuffer()
 }
 
+const tooLarge = {
+  code: 'VALIDATION_ERROR',
+  message:
+    'La imagen es demasiado grande. Puede tener hasta 25 megapíxeles, o menos si tiene transparencia.',
+}
+
 const cannotOpen = {
   code: 'VALIDATION_ERROR',
   message: 'No pudimos abrir la imagen. Prueba con otra.',
@@ -143,14 +149,28 @@ describe('cleanImage', () => {
     expect([width, height]).toEqual([5000, 5000])
   })
 
+  it('una con transparencia o de 16 bits ocupa más, y su tope es menor', async () => {
+    const transparent = (side: number) =>
+      sharp({
+        create: {
+          width: side,
+          height: side,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        },
+      })
+    // 4 canales de 1 byte: el tope queda en 18,75 megapíxeles. Con 2 bytes, en la mitad.
+    await cleanImage(await transparent(4330).png().toBuffer())
+    for (const image of [transparent(4331), transparent(3100).toColourspace('rgb16')]) {
+      await expect(cleanImage(await image.png().toBuffer())).rejects.toMatchObject(tooLarge)
+    }
+  })
+
   it('con más da 400 sin abrirla', async () => {
     const image = await blank(5001, 5000)
     // Cortada: si se abriera antes de medirla, el error sería otro.
     for (const buffer of [image, image.subarray(0, 100)]) {
-      await expect(cleanImage(buffer)).rejects.toMatchObject({
-        code: 'VALIDATION_ERROR',
-        message: 'La imagen puede tener hasta 25 megapíxeles. Prueba con una más chica.',
-      })
+      await expect(cleanImage(buffer)).rejects.toMatchObject(tooLarge)
     }
   })
 
