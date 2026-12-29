@@ -3,6 +3,7 @@ import request from 'supertest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger } from '../../src/lib/logger'
 import { storage } from '../../src/storage'
+import { cleanImage } from '../../src/storage/cleanImage'
 import { testApp } from '../helpers/app'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
@@ -57,7 +58,7 @@ describe('POST /candidates/me/photo', () => {
     const photo = await getFile(res.body.photoFileId, headers)
     expect(photo.status).toBe(200)
     expect(photo.headers['content-type']).toBe('image/png')
-    expect(photo.body).toEqual(png)
+    expect(photo.body).toEqual(await cleanImage(png))
   })
 
   it('solo la ve su dueño: otro usuario recibe 403 y sin sesión da 401', async () => {

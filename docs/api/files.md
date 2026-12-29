@@ -37,8 +37,10 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 
 - Body: `multipart/form-data` con un solo campo, `file`. Un segundo archivo o un campo de texto da 400.
 - Límites: `CV`, PDF de hasta 5 MB; `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`, JPG, PNG o WebP de hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión.
+- Una imagen puede tener hasta 25 megapíxeles. Antes de guardarla, la API la endereza y le quita los metadatos, que pueden decir dónde se tomó. Una animación queda en su primer cuadro. Vale también para `PHOTO`, aunque sea privada: la ven las empresas a las que esa persona postula. El CV se guarda tal como llega.
+- Cada cuenta puede subir 30 archivos cada 15 minutos, sumando todos los tipos y también los intentos que fallan.
 - `COMPANY_IMAGE`, la imagen de la empresa (D-028), se sube con `POST /employers/me/image` ([employers.md](employers.md)).
-- Errores: 400 VALIDATION_ERROR (sin archivo o con el formulario mal armado) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE
+- Errores: 400 VALIDATION_ERROR (sin archivo, con el formulario mal armado, o una imagen dañada o con demasiados píxeles: el mensaje dice cuál) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 429 RATE_LIMITED
 
 En la API, la ruta usa `upload(kind)`, siempre después de `requireRole`:
 
@@ -46,4 +48,6 @@ En la API, la ruta usa `upload(kind)`, siempre después de `requireRole`:
 candidatesRouter.post('/me/photo', requireRole('CANDIDATE'), ...upload('PHOTO'), uploadPhoto)
 ```
 
-`req.file` queda con `buffer`, `mimetype` (el real, no el que declaró el cliente) y `originalname`. El service se los pasa a `saveUpload`, que limpia el nombre, guarda el archivo y devuelve su fila de `files`. `cv.html` con un PDF adentro queda como `cv.html.pdf`: así, quien lo descarga siempre abre lo que es.
+`req.file` queda con `buffer` (en una imagen, ya limpia), `mimetype` (el real, no el que declaró el cliente) y `originalname`. El service se los pasa a `saveUpload`, que limpia el nombre, guarda el archivo y devuelve su fila de `files`. `cv.html` con un PDF adentro queda como `cv.html.pdf`: así, quien lo descarga siempre abre lo que es.
+
+Si después de `saveUpload` falla el cambio en la base, el service llama a `discardUpload` con esa fila, para que el archivo nuevo no quede sin dueño. El archivo anterior se borra solo cuando la base ya confirmó el cambio.
