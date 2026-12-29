@@ -3,6 +3,9 @@ import { _android as android, expect, type AndroidDevice, type Page } from '@pla
 
 const APP_ID = 'cl.swipezen.app'
 
+// Every process of the app during the run, because closing it is part of the tests.
+const pids = new Set<number>()
+
 export function adb(...args: string[]): string {
   return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 }
@@ -27,7 +30,9 @@ export async function openApp(device: AndroidDevice): Promise<Page> {
   // By process: right after closing the app, Playwright can still list the WebView of the old one.
   const findWebView = () => device.webViews().find((view) => view.pid() === appPid())
   await expect.poll(() => findWebView() !== undefined, { timeout: 60_000 }).toBe(true)
-  const page = await findWebView()!.page()
+  const webView = findWebView()!
+  pids.add(webView.pid())
+  const page = await webView.page()
   page.setDefaultTimeout(30_000)
   return page
 }
@@ -36,6 +41,19 @@ export async function openApp(device: AndroidDevice): Promise<Page> {
 export async function killApp(): Promise<void> {
   adb('shell', 'am', 'force-stop', APP_ID)
   await expect.poll(appPid).toBeNull()
+}
+
+const LOG_TOPICS =
+  /chromium|capacitor|cleartext|cors|keystore|securestorage|androidruntime|exception|fatal/i
+
+// What the system wrote about the app and says something about a failure.
+export function appLog(): string[] {
+  const pid = appPid()
+  if (pid) pids.add(pid)
+  return adb('logcat', '-d', '-v', 'threadtime')
+    .split('\n')
+    .filter((line) => LOG_TOPICS.test(line))
+    .filter((line) => line.includes(APP_ID) || pids.has(Number(line.trim().split(/\s+/)[2])))
 }
 
 export function pressBack(): void {

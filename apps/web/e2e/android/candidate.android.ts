@@ -2,28 +2,22 @@ import { writeFileSync } from 'node:fs'
 import { expect, test, type AndroidDevice, type Page } from '@playwright/test'
 import { logout, menu, SEED_CANDIDATE, SEED_PASSWORD, submitLogin } from '../support/auth'
 import { adb, connect, currentActivity, killApp, openApp, pressBack, tapNative } from './phone'
+import { printReport, watchPage } from './report'
 
 const RESUME_NAME = 'cv-emulador.pdf'
+const PHOTO_NAME = 'foto-emulador.png'
+const LETTER = 'Me gusta la oferta'
 
 // Each test goes on from where the previous one left the phone.
 test.describe.configure({ mode: 'serial' })
 
 let device: AndroidDevice
 let page: Page
-const refreshTokens = new Set<string>()
 let interesting: string
-
-function watchRefreshTokens(of: Page) {
-  of.on('response', async (response) => {
-    if (!/\/auth\/(login|refresh)$/.test(response.url()) || !response.ok()) return
-    const body = (await response.json().catch(() => null)) as { refreshToken?: string } | null
-    if (body?.refreshToken) refreshTokens.add(body.refreshToken)
-  })
-}
 
 async function openAndWatch() {
   page = await openApp(device)
-  watchRefreshTokens(page)
+  watchPage(page)
 }
 
 function topCard() {
@@ -40,6 +34,20 @@ async function decide(name: 'Me interesa' | 'Descartar'): Promise<string> {
   return title
 }
 
+const title = () => page.getByRole('heading', { level: 1 })
+
+// With a real finger, or the system does not open the keyboard.
+async function openKeyboard(description: string, matches: (node: string) => boolean) {
+  const height = await windowHeight()
+  await tapNative(description, matches)
+  await expect.poll(windowHeight).toBeLessThan(height - 100)
+  return height
+}
+
+function windowHeight() {
+  return page.evaluate(() => window.innerHeight)
+}
+
 function goTo(name: string) {
   return menu(page, 'Candidato').getByRole('link', { name }).click()
 }
@@ -47,6 +55,8 @@ function goTo(name: string) {
 test.beforeAll(async () => {
   writeFileSync(test.info().outputPath(RESUME_NAME), '%PDF-1.4\n%%EOF\n')
   adb('push', test.info().outputPath(RESUME_NAME), `/sdcard/Download/${RESUME_NAME}`)
+  // Any picture will do.
+  adb('shell', 'screencap', '-p', `/sdcard/Download/${PHOTO_NAME}`)
   // The picker lists what the system has indexed.
   adb(
     ...['shell', 'content', 'call', '--uri', 'content://media'],
@@ -64,6 +74,7 @@ test.beforeAll(async () => {
 test.afterEach(async () => {
   const info = test.info()
   if (info.status === info.expectedStatus) return
+  await printReport(page, info.title)
   // Of the whole phone: the failure can be in a window of the system.
   writeFileSync(info.outputPath('pantalla.png'), await device.screenshot())
   writeFileSync(info.outputPath('actividad.txt'), currentActivity())
@@ -76,9 +87,18 @@ test.afterAll(async () => {
 
 test('ingresa', async () => {
   await submitLogin(page, SEED_CANDIDATE, SEED_PASSWORD)
-  await expect(menu(page, 'Candidato')).toBeVisible()
+  // The emulator has just started and everything is slow.
+  await expect(menu(page, 'Candidato')).toBeVisible({ timeout: 60_000 })
   await expect(topCard()).toBeVisible()
-  await expect.poll(() => refreshTokens.size).toBeGreaterThan(0)
+})
+
+test('Atrás cierra los filtros y la app sigue abierta', async () => {
+  await page.getByRole('link', { name: 'Filtros' }).click()
+  await expect(page).toHaveURL(/filtros=1/)
+  pressBack()
+  await expect(page).toHaveURL(/\/candidato$/)
+  await expect(topCard()).toBeVisible()
+  expect(currentActivity()).toContain('MainActivity')
 })
 
 test('explora y decide', async () => {
@@ -131,17 +151,54 @@ test('la sesión sobrevive a cerrar y abrir la app', async () => {
   await expect(page.getByRole('heading', { name: interesting })).toBeVisible()
 })
 
+test('postula: preguntas, carta con el teclado abierto y envío', async () => {
+  await page.getByRole('button', { name: `Postular a ${interesting}` }).click()
+  await expect(title()).toHaveText(/pregunta/)
+  for (const yes of await page.getByRole('main').getByText('Sí', { exact: true }).all()) {
+    await yes.click()
+  }
+  const next = page.getByRole('button', { name: 'Siguiente' })
+  await next.click()
+  await expect(title()).toHaveText('Revisa tus respuestas')
+  await next.click()
+  await expect(title()).toHaveText('Carta de interés')
+
+  const letter = page.getByLabel(/Cuenta por qué te interesa/)
+  const height = await openKeyboard('La carta', (node) => node.includes('android.widget.EditText'))
+  await expect(letter).toBeFocused()
+  await expect(letter).toBeInViewport({ ratio: 1 })
+  adb('shell', 'input', 'text', LETTER.replaceAll(' ', '%s'))
+  await expect(letter).toHaveValue(LETTER)
+  // The first one only hides the keyboard.
+  pressBack()
+  await expect.poll(windowHeight).toBe(height)
+  await expect(title()).toHaveText('Carta de interés')
+
+  await next.click()
+  await expect(title()).toHaveText('Resumen')
+  await expect(page.getByRole('main')).toContainText(LETTER)
+  await next.click()
+  await page.getByRole('button', { name: 'Confirmar postulación' }).click()
+  await expect(title()).toHaveText('Postulación enviada')
+
+  await goTo('Postulaciones')
+  await expect(page.getByRole('main')).toContainText(interesting)
+})
+
 test('el refresh token no queda al alcance de la página ni en el registro del sistema', async () => {
-  expect(refreshTokens.size).toBeGreaterThan(0)
+  // Loading the page again asks for one with the listener on, so this is the one in use.
+  const answer = page.waitForResponse((response) => /\/auth\/refresh$/.test(response.url()))
+  await page.reload()
+  const { refreshToken } = (await (await answer).json()) as { refreshToken?: string }
+  // Without printing it: anyone with access to the repo can read the report of the run.
+  expect(typeof refreshToken).toBe('string')
+  await expect(menu(page, 'Candidato')).toBeVisible()
+
   const reachable = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]),
   )
-  const log = adb('logcat', '-d')
-  // Without printing it: the report of the run can be read by anyone with access to the repo.
-  const leaks = [...refreshTokens].filter(
-    (token) => reachable.includes(token) || log.includes(token),
-  )
-  expect(leaks.length).toBe(0)
+  expect(reachable.includes(refreshToken!)).toBe(false)
+  expect(adb('logcat', '-d').includes(refreshToken!)).toBe(false)
 })
 
 test('cerrar sesión sigue cerrada al abrir la app', async () => {
@@ -155,11 +212,22 @@ test('cerrar sesión sigue cerrada al abrir la app', async () => {
 })
 
 test('el teclado no tapa el campo donde se escribe', async () => {
-  const height = await page.evaluate(() => window.innerHeight)
-  // With a real finger, or the system does not open the keyboard.
-  await tapNative('La contraseña', (node) => node.includes('password="true"'))
-  await expect.poll(() => page.evaluate(() => window.innerHeight)).toBeLessThan(height - 100)
-
+  await openKeyboard('La contraseña', (node) => node.includes('password="true"'))
   await expect(page.getByLabel('Contraseña')).toBeFocused()
   await expect(page.getByLabel('Contraseña')).toBeInViewport({ ratio: 1 })
+  pressBack()
+})
+
+// The last one, because the picker of photos is not the same in every version of Android.
+test('vuelve a ingresar y elige su foto con el selector del sistema', async () => {
+  await submitLogin(page, SEED_CANDIDATE, SEED_PASSWORD)
+  await goTo('Perfil')
+  await page.locator('label', { hasText: /(Subir|Cambiar) foto/ }).click()
+  await tapNative(
+    PHOTO_NAME,
+    // By its name in the one of files. The one of photos only says when it was taken.
+    (node) => node.includes(`text="${PHOTO_NAME}"`) || /content-desc="Photo taken/.test(node),
+  )
+  await expect(page.getByText('Guardamos tu foto.')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Tu foto de perfil' })).toBeVisible()
 })
