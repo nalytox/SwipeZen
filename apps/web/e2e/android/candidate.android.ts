@@ -74,11 +74,12 @@ test.beforeAll(async () => {
 test.afterEach(async () => {
   const info = test.info()
   if (info.status === info.expectedStatus) return
-  await printReport(page, info.title)
   // Of the whole phone: the failure can be in a window of the system.
   writeFileSync(info.outputPath('pantalla.png'), await device.screenshot())
   writeFileSync(info.outputPath('actividad.txt'), currentActivity())
   writeFileSync(info.outputPath('logcat.txt'), adb('logcat', '-d'))
+  // At the end, because a page that does not answer makes it wait.
+  await printReport(page, info.title)
 })
 
 test.afterAll(async () => {
