@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from candidato.e5 import MODEL, PASSAGE, QUERY, encoder, load_e5
+from candidato.e5 import MODEL, PASSAGE, QUERY, REVISION, encoder, load_e5
 
 RECORD = "19652670"
 API = f"https://zenodo.org/api/records/{RECORD}"
@@ -29,19 +29,19 @@ def download(folder=DATA, open_url=urllib.request.urlopen):
     folder.mkdir(parents=True, exist_ok=True)
     with open_url(API) as response:
         files = json.load(response)["files"]
-    chosen = [f for f in files if "taska" in f["key"].lower() and f["key"].endswith(".zip")]
-    if not chosen:
-        raise ValueError(f"No hay un zip de TaskA en {API}. Hay: {[f['key'] for f in files]}")
-    for file in chosen:
-        target = folder / Path(file["key"]).name
-        with open_url(file["links"]["self"]) as response:
-            content = response.read()
-        if file["checksum"] != "md5:" + hashlib.md5(content).hexdigest():
-            raise ValueError(f"{target.name} llegó incompleto: repite la descarga")
-        target.write_bytes(content)
-        with zipfile.ZipFile(target) as archive:
-            archive.extractall(folder)
-        print(f"Listo {target}")
+    # sampleset_TaskA.zip es solo una muestra.
+    file = next((f for f in files if f["key"] == "TaskA.zip"), None)
+    if file is None:
+        raise ValueError(f"No está TaskA.zip en {API}. Hay: {[f['key'] for f in files]}")
+    target = folder / file["key"]
+    with open_url(file["links"]["self"]) as response:
+        content = response.read()
+    if file["checksum"] != "md5:" + hashlib.md5(content).hexdigest():
+        raise ValueError(f"{target.name} llegó incompleto: repite la descarga")
+    target.write_bytes(content)
+    with zipfile.ZipFile(target) as archive:
+        archive.extractall(folder)
+    print(f"Listo {target}")
 
 
 def find_spanish(folder=DATA):
@@ -141,7 +141,7 @@ def main():
     texts = [PASSAGE + text for text in read_texts(folder / "corpus").values()]
     lengths = [len(ids) for ids in model.tokenizer(texts)["input_ids"]]
     cut = sum(length > model.max_seq_length for length in lengths)
-    print(f"Modelo: {MODEL}, versión {model[0].auto_model.config._commit_hash}")
+    print(f"Modelo: {MODEL}, versión {REVISION}")
     print(f"Ofertas: {result['queries']}, currículums: {result['documents']}")
     print(f"MAP: {result['map']:.4f}")
     print(f"P@10: {result['p10']:.4f}")

@@ -78,7 +78,10 @@ def test_explains_what_to_run_without_data(tmp_path):
 
 def fake_zenodo(content, checksum):
     file = {"key": "TaskA.zip", "links": {"self": "zip"}, "checksum": checksum}
-    pages = {talentclef.API: json.dumps({"files": [file]}).encode(), "zip": content}
+    # Zenodo también trae una muestra, con sus propias respuestas. Aquí bajarla falla.
+    sample = {"key": "sampleset_TaskA.zip", "links": {"self": "muestra"}, "checksum": checksum}
+    files = [sample, file]
+    pages = {talentclef.API: json.dumps({"files": files}).encode(), "zip": content}
     return lambda url: io.BytesIO(pages[url])
 
 
