@@ -31,7 +31,7 @@ Para seguir, ver "Por dónde seguir".
 | Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62 y #75 |
 | API común y archivos | En revisión. Falta el cursor común, que espera el #32 | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61 y #70 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
-| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58, #63, #65 a #67, #69, #72, #73 y #74 |
+| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58, #63, #65 a #67, #69, #72, #73, #74 y #76 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -75,6 +75,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
   - Con un token de una cuenta borrada, guardar el perfil da 500. La app no permite borrar cuentas.
   - La sesión de la app se cierra si se pierde la respuesta al renovarla y la red sigue caída más de 10 segundos. Evitarlo pide cambiar D-024.
   - Con la misma experiencia abierta en dos pestañas, gana la última que guarda.
+  - Si confirmar un Match falla cuando la persona ya cambió de pantalla, no se le avisa. Falta decidirlo.
   - Al terminar un envío, Postulaciones suma la nueva, pero no actualiza el estado de las otras.
   - `isFocusLost` y `showSaveError` repiten un criterio, porque salieron de ramas distintas. Se unen cuando las dos estén en `main`.
   - `GET /feed/pending` puede dar 500 si la empresa borra una oferta justo entre sus dos lecturas.
@@ -99,7 +100,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
 6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #32, #36, #37, #39 y B3.1.
-7. Auditoría: van cuatro rondas y todas encontraron algo, cada vez menos grave. La cuarta también recorrió la app en un navegador. Termina con dos seguidas sin nada nuevo.
+7. Auditoría: van cinco rondas. La cuarta también recorrió la app en un navegador, y la quinta encontró un solo detalle (#76). Termina con dos seguidas sin nada nuevo.
 8. Modelo: multilingual-e5-small sin entrenar ya está medido, en `modelos/candidato/RESULTADOS.md` (#51). Sigue lo que corre Felipe en Colab.
 
 ## Notas
