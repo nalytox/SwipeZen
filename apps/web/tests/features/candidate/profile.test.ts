@@ -815,7 +815,9 @@ describe('volver a Perfil con un guardado en camino', () => {
   it('si se cuelga, a los 10 segundos lo dice y deja reintentar, sin mostrar lo de antes', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { main, answer, click, value } = await comeBack()
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+    await vi.advanceTimersByTimeAsync(1)
     expect(main.get('[role="alert"]').text()).toContain(
       'Tus últimos cambios aún se están guardando.',
     )
@@ -827,6 +829,15 @@ describe('volver a Perfil con un guardado en camino', () => {
     answer.resolve(SAVED)
     await vi.advanceTimersByTimeAsync(0)
     expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+  })
+
+  it('si la sesión termina mientras espera, no asoma el formulario vacío', async () => {
+    const { main, answer } = await comeBack()
+    startNewSession()
+    answer.reject(new Error('sesión vencida'))
+    await flushPromises()
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
   })
 
   it('si entra otra cuenta, no espera el guardado de la anterior', async () => {

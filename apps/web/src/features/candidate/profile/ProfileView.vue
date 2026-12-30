@@ -100,7 +100,8 @@ async function load() {
     if (isNotFound(error)) profile.value = null
     else loadError.value = apiErrorMessage(error)
   } finally {
-    loading.value = false
+    // If the session ended, the empty form would show up while the login page arrives.
+    if (session === currentSession()) loading.value = false
   }
 }
 
