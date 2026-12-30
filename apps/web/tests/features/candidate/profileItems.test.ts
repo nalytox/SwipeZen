@@ -688,6 +688,16 @@ describe.each([
     return answer
   }
 
+  it('si la API lo rechazó, dice que no se borró', async () => {
+    const answer = await leaveDeleting()
+    answer.reject(REFUSED)
+    await flushPromises()
+    const [, name] = notice.match(/(«.+»)/)!
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: `No borramos ${name}. Demasiados intentos.` },
+    ])
+  })
+
   it('si falla mientras la otra pantalla se descarga, avisa al llegar', async () => {
     const { router, answer } = await mountDeleting()
     const download = deferred<{ template: string }>()

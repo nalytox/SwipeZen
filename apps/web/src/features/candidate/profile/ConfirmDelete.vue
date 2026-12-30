@@ -6,10 +6,11 @@ import AppModal from '../../../components/ui/AppModal.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
+import { apiErrorMessage } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 import { trackSave } from './runningSaves'
-import { saveFailure } from './saveFailure'
+import { mayHaveArrived, saveFailure } from './saveFailure'
 
 const props = defineProps<{ title: string; name: string; remove: () => Promise<void> }>()
 const emit = defineEmits<{ deleted: []; gone: []; close: [] }>()
@@ -37,7 +38,10 @@ async function confirm() {
     if (!(await isStillHere())) {
       // The person is already somewhere else in the app.
       if (session === currentSession() && !isNotFound(error)) {
-        toast.show(`No sabemos si se borró «${props.name}». Revísalo en Perfil.`, 'error')
+        const notice = mayHaveArrived(error)
+          ? `No sabemos si se borró «${props.name}». Revísalo en Perfil.`
+          : `No borramos «${props.name}». ${apiErrorMessage(error)}`
+        toast.show(notice, 'error')
       }
     } else if (isNotFound(error)) emit('gone')
     else apiError.value = saveFailure(error, 'No sabemos si se borró.')
