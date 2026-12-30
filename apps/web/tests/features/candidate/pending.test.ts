@@ -8,7 +8,7 @@ import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { saveDecision, sendApplication } from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
-import { mountExplore, NOT_FOUND, offerCard, OFFLINE } from './mountExplore'
+import { JOB_NOT_OPEN, mountExplore, NOT_FOUND, offerCard, OFFLINE } from './mountExplore'
 
 vi.mock('../../../src/api/candidate/applications')
 vi.mock('../../../src/api/candidate/feed')
@@ -354,6 +354,18 @@ describe('con una postulación todavía en camino', () => {
     expect(names(screen)).toEqual(['Cargo 2'])
   })
 
+  it('si la oferta cerró, deja de ofrecer postular y el foco pasa al título', async () => {
+    const screen = await applyWhileOpen()
+    const name = 'Postular a Cargo 1 de Nube Canela Software'
+    screen.button(name)!.element.focus()
+    vi.mocked(getPending).mockResolvedValue([pending(1, false), pending(2), pending(3, false)])
+    screen.answer.reject(JOB_NOT_OPEN)
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2', 'Cargo 3'])
+    expect(screen.button(name)).toBeUndefined()
+    expect(focused()).toBe('Por completar')
+  })
+
   it('si no se guardó, sigue ahí y nada mueve el foco', async () => {
     const screen = await applyWhileOpen()
     const button = screen.button('Postular a Cargo 1 de Nube Canela Software')!.element
@@ -476,6 +488,59 @@ describe('descartar', () => {
     second.resolve()
     await flushPromises()
     expect(focused()).toBe('Cargo 3')
+  })
+
+  describe('al salir y volver con el descarte en camino', () => {
+    const DISCARD_1 = 'Descartar Cargo 1 de Nube Canela Software'
+
+    async function comeBack(list = [pending(1), pending(2)]) {
+      vi.mocked(getPending).mockResolvedValue(list)
+      const answer = deferred<void>()
+      vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
+      const screen = await open()
+      await screen.click(DISCARD_1)
+      await screen.router.push('/candidato/matches')
+      await screen.router.push('/candidato/por-completar')
+      await flushPromises()
+      expect(names(screen)).toContain('Cargo 1')
+      expect(screen.button(DISCARD_1)!.attributes('aria-busy')).toBe('true')
+      return { ...screen, answer }
+    }
+
+    it('la oferta sigue ocupada y sale al guardarse', async () => {
+      const screen = await comeBack()
+      vi.mocked(getPending).mockResolvedValue([pending(2)])
+      screen.answer.resolve()
+      await flushPromises()
+      expect(names(screen)).toEqual(['Cargo 2'])
+    })
+
+    it('si era la única, no muestra la carga', async () => {
+      const screen = await comeBack([pending(1)])
+      const list = deferred<PendingOffer[]>()
+      vi.mocked(getPending).mockReturnValueOnce(list.promise)
+      screen.answer.resolve()
+      await flushPromises()
+      expect(screen.main.text()).not.toContain('Buscando tus ofertas')
+      list.resolve([])
+      await flushPromises()
+      expect(screen.main.text()).toContain('Nada por completar')
+    })
+
+    it('si falla avisa y se puede descartar otra vez', async () => {
+      const screen = await comeBack()
+      screen.answer.reject(OFFLINE)
+      await flushPromises()
+      expect(messages()).toHaveLength(1)
+      await screen.click(DISCARD_1)
+      expect(names(screen)).toEqual(['Cargo 2'])
+    })
+  })
+
+  it('al descartar no pide la lista de nuevo', async () => {
+    const screen = await open()
+    await screen.click('Descartar Cargo 1 de Nube Canela Software')
+    expect(getPending).toHaveBeenCalledOnce()
   })
 
   it('si entró otra cuenta mientras tanto, no le avisa', async () => {
