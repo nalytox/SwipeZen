@@ -28,10 +28,10 @@ Para seguir, ver "Por dónde seguir".
 | A4.2 | En revisión: PR en borrador, a la espera de D-032 en la API | feat/a4.2-matches | #36 |
 | M4b.1 y M4b.2 | En revisión, con un flujo de prueba en el emulador | feat/m4b-emulador | #44, #45 y #46 |
 | Demo en línea | En revisión | feat/demo-imagen, docs/despliegue, chore/shared-salud | #47, #48, #68 y #71 |
-| Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62 y #75 |
+| Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62, #75 y #79 |
 | API común y archivos | En revisión. Falta el cursor común, que espera el #32 | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61 y #70 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
-| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58, #63, #65 a #67, #69, #72, #73, #74 y #76 |
+| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58, #63, #65 a #67, #69, #72, #73, #74, #76 a #78 y #80 a #82 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -75,9 +75,12 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
   - Con un token de una cuenta borrada, guardar el perfil da 500. La app no permite borrar cuentas.
   - La sesión de la app se cierra si se pierde la respuesta al renovarla y la red sigue caída más de 10 segundos. Evitarlo pide cambiar D-024.
   - Con la misma experiencia abierta en dos pestañas, gana la última que guarda.
-  - Si confirmar un Match falla cuando la persona ya cambió de pantalla, no se le avisa. Falta decidirlo.
+  - Avisar si un Match no se pudo confirmar cuando la persona ya cambió de pantalla: hecho en el #78, falta que Felipe lo confirme.
+  - Cuando el #36 y el #78 estén en `main`, Matches debe recargarse solo al confirmarse uno: hoy sale el aviso, pero la lista queda como estaba.
+  - Dos avisos que pueden salir en otra pantalla no nombran la oferta ("Ya habías decidido sobre esta oferta."), y "Más tarde" no muestra que está esperando.
+  - Al salir y volver a Perfil con el CV o la foto subiendo, se ven los anteriores hasta recargar.
   - Al terminar un envío, Postulaciones suma la nueva, pero no actualiza el estado de las otras.
-  - `isFocusLost` y `showSaveError` repiten un criterio, porque salieron de ramas distintas. Se unen cuando las dos estén en `main`.
+  - `isFocusLost` y `showSaveError` repiten un criterio, y `mayHaveArrived` está dos veces, porque salieron de ramas distintas. Se unen cuando las dos estén en `main`.
   - `GET /feed/pending` puede dar 500 si la empresa borra una oferta justo entre sus dos lecturas.
 - **Encontrados en la auditoría, sin arreglar.** Comunes:
   - `CardFace` achica demasiado un cargo con una palabra muy larga: 7 px en un teléfono de 320. Las otras pantallas ya tienen un mínimo de 12.
@@ -96,11 +99,11 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 1. Tras cada fusión, pasar la rama siguiente a `main` y volver a correr todo. El orden está en la primera línea de cada PR.
 2. Al entrar el #38 y el #35: pasar el #36 a `main` y marcarlo como listo.
-3. Al entrar #53, #54, #55 y #57: pasar el #63 a `main` y marcarlo como listo. Después el #69 y el #74, igual.
+3. Al entrar #53, #54, #55 y #57: pasar el #63 a `main` y marcarlo como listo. Después el #69, el #74, el #78 y el #82, igual.
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
 6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #32, #36, #37, #39 y B3.1.
-7. Auditoría: van cinco rondas. La cuarta también recorrió la app en un navegador, y la quinta encontró un solo detalle (#76). Termina con dos seguidas sin nada nuevo.
+7. Auditoría: van ocho rondas. La API lleva dos seguidas sin fallos (quinta y sexta). La séptima, solo de la web, salió limpia, y la octava, en un navegador con mala señal, encontró dos fallos (#81 y #82). Termina con dos seguidas sin nada nuevo.
 8. Modelo: multilingual-e5-small sin entrenar ya está medido, en `modelos/candidato/RESULTADOS.md` (#51). Sigue lo que corre Felipe en Colab.
 
 ## Notas
