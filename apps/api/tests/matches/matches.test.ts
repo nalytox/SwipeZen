@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import type { MatchDetail } from '@swipzen/shared/common'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { applyTransition } from '../../src/modules/applications/application-status'
 import { loginWithoutProfile } from '../candidates/helpers'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
+import { createJobOffer } from '../helpers/factories'
 import { raceWhile } from '../jobs/helpers'
 import {
   app,
@@ -185,10 +187,12 @@ async function matched() {
   const forPerson = {
     ...base,
     counterpart: { name: job.companyName, avatarFileId: company.logoFileId },
+    counterpartContact: COMPANY_CONTACT,
   }
   const forCompany = {
     ...base,
     counterpart: { name: 'Rosa Fuentes', avatarFileId: person.photoFileId },
+    counterpartContact: { email: person.accountEmail, phone: CANDIDATE_PHONE },
   }
   return { company, person, match, forPerson, forCompany }
 }
@@ -196,7 +200,7 @@ async function matched() {
 const matchId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 describe('GET /matches', () => {
-  it('cada parte ve solo los suyos, con la otra parte y sin contacto', async () => {
+  it('cada parte ve solo los suyos, con el contacto de la otra y nada más', async () => {
     const { company, person, forPerson, forCompany } = await matched()
     const asPerson = await listMatches(person.headers)
     expect(asPerson.status).toBe(200)
@@ -204,15 +208,21 @@ describe('GET /matches', () => {
     const asCompany = await listMatches(company.headers)
     expect(asCompany.status).toBe(200)
     expect(asCompany.body).toEqual({ items: [forCompany], nextCursor: null })
-    for (const secret of [
-      COMPANY_CONTACT.email,
-      COMPANY_CONTACT.phone,
-      CANDIDATE_PHONE,
-      company.accountEmail,
-      person.accountEmail,
-    ]) {
-      expect(asPerson.text + asCompany.text).not.toContain(secret)
-    }
+  })
+
+  it('cada Match trae el contacto de su propia persona', async () => {
+    const [company, older, newer] = await Promise.all([
+      createCompany(),
+      createPerson(),
+      createPerson(),
+    ])
+    await createMatch(older, company, { createdAt: new Date(Date.UTC(2026, 0, 1)) })
+    await createMatch(newer, company, { createdAt: new Date(Date.UTC(2026, 0, 2)) })
+    const items: MatchDetail[] = (await listMatches(company.headers).expect(200)).body.items
+    expect(items.map(({ counterpartContact }) => counterpartContact.email)).toEqual([
+      newer.accountEmail,
+      older.accountEmail,
+    ])
   })
 
   it.each(['CANDIDATE', 'EMPLOYER'] as const)(
@@ -252,14 +262,46 @@ describe('GET /matches', () => {
     expect(body.nextCursor).toBeNull()
   })
 
-  it.each(['no-es-un-id', ''])('con un cursor inválido (%j) da 400', async (cursor) => {
+  it('con una oferta trae solo los suyos, también al cambiar de página', async () => {
+    const [company, person] = await Promise.all([createCompany(), createPerson()])
+    const job = await createJobOffer(company.profileId)
+    const own: string[] = []
+    for (let day = 1; day <= 21; day++) {
+      const createdAt = new Date(Date.UTC(2026, 0, day))
+      const { match } = await createMatch(await createPerson(), company, { createdAt }, job)
+      own.unshift(match.id)
+      // De otra oferta, mezclados entre los que se piden.
+      if (day % 7 === 0) await createMatch(person, company, { createdAt })
+    }
+
+    const query = { jobOfferId: job.id }
+    const first = (await listMatches(company.headers, query).expect(200)).body
+    expect(first.items.map(({ id }: { id: string }) => id)).toEqual(own.slice(0, 20))
+    const second = (
+      await listMatches(company.headers, { ...query, cursor: first.nextCursor }).expect(200)
+    ).body
+    expect(second.items.map(({ id }: { id: string }) => id)).toEqual(own.slice(20))
+    expect(second.nextCursor).toBeNull()
+  })
+
+  it('con la oferta de otra empresa, la lista viene vacía', async () => {
+    const { forPerson } = await matched()
+    const outsider = await createCompany()
+    const { body } = await listMatches(outsider.headers, {
+      jobOfferId: forPerson.jobOffer.id,
+    }).expect(200)
+    expect(body).toEqual({ items: [], nextCursor: null })
+  })
+
+  it.each([
+    ['cursor', 'no-es-un-id'],
+    ['cursor', ''],
+    ['jobOfferId', 'no-es-un-id'],
+  ])('con %s inválido (%j) da 400', async (path, value) => {
     const { headers } = await loginAs('CANDIDATE')
-    const res = await listMatches(headers, { cursor })
+    const res = await listMatches(headers, { [path]: value })
     expect(res.status).toBe(400)
-    expect(res.body.error).toMatchObject({
-      code: 'VALIDATION_ERROR',
-      details: [{ path: 'cursor' }],
-    })
+    expect(res.body.error).toMatchObject({ code: 'VALIDATION_ERROR', details: [{ path }] })
   })
 })
 
@@ -268,28 +310,14 @@ describe('GET /matches/:id', () => {
     const { person, match, forPerson } = await matched()
     const res = await getMatch(person.headers, match.id)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ ...forPerson, counterpartContact: COMPANY_CONTACT })
+    expect(res.body).toEqual(forPerson)
   })
 
   it('a la empresa le da el contacto de la persona y solo ese', async () => {
-    const { company, person, match, forCompany } = await matched()
+    const { company, match, forCompany } = await matched()
     const res = await getMatch(company.headers, match.id)
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({
-      ...forCompany,
-      counterpartContact: { email: person.accountEmail, phone: CANDIDATE_PHONE },
-    })
-  })
-
-  it('sin contacto en el perfil de la empresa da null, nunca el email de la cuenta', async () => {
-    const { company, person, match } = await matched()
-    await testPrisma.employerProfile.update({
-      where: { id: company.profileId },
-      data: { contactEmail: null, phone: null },
-    })
-    const res = await getMatch(person.headers, match.id).expect(200)
-    expect(res.body.counterpartContact).toEqual({ email: null, phone: null })
-    expect(res.text).not.toContain(company.accountEmail)
+    expect(res.body).toEqual(forCompany)
   })
 
   it.each(['CANDIDATE', 'EMPLOYER'] as const)(
@@ -316,6 +344,20 @@ describe('GET /matches/:id', () => {
     expect((await getMatch(headers, match.id)).status).toBe(404)
     expect((await listMatches(headers).expect(200)).body).toEqual({ items: [], nextCursor: null })
   })
+})
+
+it('sin contacto en el perfil de la empresa da null, nunca el email de la cuenta', async () => {
+  const { company, person, application } = await scenario()
+  await testPrisma.employerProfile.update({
+    where: { id: company.profileId },
+    data: { contactEmail: null, phone: null },
+  })
+  const created = await confirm(person.headers, { applicationId: application.id }).expect(201)
+  expect(created.body.counterpartContact).toEqual({ email: null, phone: null })
+  const detail = await getMatch(person.headers, created.body.id).expect(200)
+  const list = await listMatches(person.headers).expect(200)
+  expect([detail.body, ...list.body.items]).toEqual([created.body, created.body])
+  expect(created.text + detail.text + list.text).not.toContain(company.accountEmail)
 })
 
 describe.each([

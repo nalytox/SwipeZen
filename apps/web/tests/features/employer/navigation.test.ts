@@ -1,9 +1,7 @@
-import { MatchDetailSchema } from '@swipzen/shared/common'
 import { enableAutoUnmount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getApplicants, getApplication } from '../../../src/api/employer/applications'
 import { getJobs } from '../../../src/api/employer/jobs'
-import { SAMPLE_MATCHES } from '../../../src/features/employer/sample'
 import { mountEmployer } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
 
@@ -26,22 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('datos de ejemplo de la empresa', () => {
-  it('cumplen los esquemas compartidos', () => {
-    for (const match of SAMPLE_MATCHES) {
-      expect(MatchDetailSchema.safeParse(match).error).toBeUndefined()
-    }
-  })
-})
-
-describe('pantallas de la empresa', () => {
-  it('Matches muestra su título y el aviso de datos de ejemplo', async () => {
-    const { wrapper } = await mountEmployer('/empresa/matches')
-
-    expect(wrapper.findAll('h1').map((h) => h.text())).toEqual(['Matches'])
-    expect(wrapper.get('[role="note"]').text()).toContain('Datos de ejemplo')
-  })
-
+describe('menú de la empresa', () => {
   it('el menú muestra Ofertas, Matches y Perfil', async () => {
     const { wrapper } = await mountEmployer('/empresa')
 
@@ -62,23 +45,5 @@ describe('pantallas de la empresa', () => {
 
     const lit = wrapper.get('nav').findAll('[aria-current]')
     expect(lit.map((a) => [a.text(), a.attributes('aria-current')])).toEqual([['Ofertas', current]])
-  })
-})
-
-describe('contacto del candidato', () => {
-  it('aparece en Matches, sin fila para el dato que falta', async () => {
-    const { wrapper } = await mountEmployer('/empresa/matches')
-
-    const cards = wrapper.findAll('main li')
-    expect(cards).toHaveLength(SAMPLE_MATCHES.length)
-    expect(SAMPLE_MATCHES.some((m) => m.counterpartContact.phone === null)).toBe(true)
-    for (const [index, { counterpartContact }] of SAMPLE_MATCHES.entries()) {
-      const hrefs = cards[index]!.findAll('a').map((a) => a.attributes('href'))
-      const { email, phone } = counterpartContact
-      expect(hrefs).toEqual([
-        ...(email ? [`mailto:${email}`] : []),
-        ...(phone ? [`tel:${phone.replaceAll(' ', '')}`] : []),
-      ])
-    }
   })
 })

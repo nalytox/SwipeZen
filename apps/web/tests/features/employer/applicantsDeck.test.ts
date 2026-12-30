@@ -6,7 +6,8 @@ import {
   getApplication,
   reviewApplication,
 } from '../../../src/api/employer/applications'
-import { getJob } from '../../../src/api/employer/jobs'
+import { getJob, getJobs } from '../../../src/api/employer/jobs'
+import { getMatches } from '../../../src/api/employer/matches'
 import { ApiRequestError } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
@@ -15,6 +16,7 @@ import { SAMPLE_APPLICANTS } from './sampleApplicants'
 
 vi.mock('../../../src/api/employer/applications')
 vi.mock('../../../src/api/employer/jobs')
+vi.mock('../../../src/api/employer/matches')
 
 type Page = Paginated<ApplicationForEmployer>
 
@@ -75,6 +77,9 @@ beforeEach(() => {
   // Reduced motion: the deck changes card at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   vi.mocked(getApplicants).mockResolvedValue(page([1, 2]))
+  // Some tests leave the deck for Matches.
+  vi.mocked(getMatches).mockResolvedValue({ items: [], nextCursor: null })
+  vi.mocked(getJobs).mockResolvedValue([])
 })
 
 enableAutoUnmount(afterEach)

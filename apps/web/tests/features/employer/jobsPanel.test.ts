@@ -3,12 +3,14 @@ import type { JobOfferSummary } from '@swipzen/shared/employer'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getJobs } from '../../../src/api/employer/jobs'
+import { getMatches } from '../../../src/api/employer/matches'
 import { ApiRequestError } from '../../../src/api/client'
 import { wordWidth } from '../../../src/components/swipe/titleSize'
 import { deferred } from '../../deferred'
 import { mountEmployer } from './mountEmployer'
 
 vi.mock('../../../src/api/employer/jobs')
+vi.mock('../../../src/api/employer/matches')
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const idOf = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
@@ -41,6 +43,8 @@ async function open(jobs?: JobOfferSummary[]) {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(getJobs).mockResolvedValue([])
+  // Some tests leave the panel for Matches.
+  vi.mocked(getMatches).mockResolvedValue({ items: [], nextCursor: null })
 })
 
 enableAutoUnmount(afterEach)
