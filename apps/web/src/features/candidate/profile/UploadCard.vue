@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 import type { ZodType } from 'zod'
-import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue'
 import { currentSession } from '../../../api/client'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
@@ -30,6 +30,7 @@ const toast = useToast()
 const { progress, uploading, upload } = useUpload()
 const error = ref<string | null>(null)
 
+const picker = useTemplateRef<HTMLInputElement>('picker')
 const id = useId()
 const errorId = `${id}-error`
 const hintId = `${id}-hint`
@@ -70,6 +71,8 @@ async function onChange(event: Event, isFromCamera = false) {
   if (mustShrink && (hasLeft || uploading.value || session !== currentSession())) return
   error.value = check(file)
   if (error.value) return
+  // The camera goes away while it uploads, and it would take the focus with it.
+  if (isFromCamera && document.activeElement === input) picker.value?.focus()
   try {
     const answer = await upload(props.path, file, { schema: props.schema })
     // Whoever signed in meanwhile did not upload anything.
@@ -94,6 +97,7 @@ async function onChange(event: Event, isFromCamera = false) {
       >
         {{ uploading ? `Subiendo, ${progress} %` : label }}
         <input
+          ref="picker"
           type="file"
           class="sr-only"
           :accept="types.join()"

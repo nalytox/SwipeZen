@@ -381,6 +381,36 @@ describe('tomar la foto en la app', () => {
     expect(photo().attributes('src')).toBe(`blob:${NEW}`)
   })
 
+  it.each(['sube', 'falla'])('si %s, el foco sigue en la tarjeta', async (how) => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { picker } = await mountPhoto()
+    picker('Tomar foto').element.focus()
+
+    await chooseFile(picker('Tomar foto'), shot)
+    expect(document.activeElement).toBe(picker('Subiendo, 0 %').element)
+
+    if (how === 'sube') await FakeXhr.last.respond(200, withPhoto(NEW))
+    else await FakeXhr.last.fail()
+    expect(document.activeElement).toBe(picker('Cambiar foto').element)
+  })
+
+  it('si movió el foco mientras la achicaba, no se lo quita', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    const shrunk = deferred<File>()
+    vi.mocked(shrinkPhoto).mockReturnValue(shrunk.promise)
+    const { picker, button } = await mountPhoto()
+    picker('Tomar foto').element.focus()
+    await chooseFile(picker('Tomar foto'), shot)
+    const edit = button('Editar perfil')!.element
+    edit.focus()
+
+    shrunk.resolve(small)
+    await flushPromises()
+    expect(FakeXhr.sent).toHaveLength(1)
+    expect(document.activeElement).toBe(edit)
+  })
+
   it('una foto de la galería se achica solo si pesa más de lo que acepta la API', async () => {
     vi.mocked(isNative).mockReturnValue(true)
     vi.mocked(shrinkPhoto).mockResolvedValue(small)
