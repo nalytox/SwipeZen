@@ -30,7 +30,7 @@ Una cuenta que aún no llena su perfil recibe 404 con el mensaje "Completa tu pe
 | `company`, `position` | `institution`, `degree` | Sí | Hasta 120 caracteres cada uno |
 | `description` | | No | Hasta 2000 caracteres |
 | | `field` | No | Hasta 120 caracteres |
-| `startDate` | `startDate` | Sí | `AAAA-MM-DD`, desde 1900 |
+| `startDate` | `startDate` | Sí | `AAAA-MM-DD`, desde 1900 y hasta diez años después del actual |
 | `endDate` | `endDate` | No | Igual, y no anterior a `startDate`. En null, sigue en curso |
 
 Las listas van de `startDate` más reciente a más antigua y, si empatan, primero la última que se creó. El perfil las trae en ese mismo orden.
