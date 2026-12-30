@@ -2,8 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import request from 'supertest'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
+import { logger } from '../src/lib/logger'
 import { testApp } from './helpers/app'
 
 const HASHED = '/assets/index-abc123.js'
@@ -61,6 +62,27 @@ describe('web compilada', () => {
     expect(res.status).toBe(404)
     expect(res.body.error.code).toBe('NOT_FOUND')
     expect(res.headers['cache-control']).toBeUndefined()
+  })
+
+  it.each([
+    ['/candidato', { Range: 'bytes=99999-' }],
+    [HASHED, { Range: 'bytes=99999-' }],
+    ['/candidato', { 'If-Match': '"otra-version"' }],
+    [HASHED, { 'If-Match': '"otra-version"' }],
+  ])('%s con %o da 400 y no hereda las cabeceras del archivo', async (url, headers) => {
+    const logged = vi.spyOn(logger, 'error')
+    const res = await request(webApp()).get(url).set(headers)
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ error: { code: 'VALIDATION_ERROR', message: expect.any(String) } })
+    expect(res.headers['cache-control']).toBeUndefined()
+    expect(res.headers['content-range']).toBeUndefined()
+    expect(logged).not.toHaveBeenCalled()
+  })
+
+  it('un Range que sí se puede cumplir da 206', async () => {
+    const res = await request(webApp()).get(HASHED).set('Range', 'bytes=0-5')
+    expect(res.status).toBe(206)
+    expect(res.headers['content-range']).toBe('bytes 0-5/9')
   })
 
   it('un POST a una pantalla da 404', async () => {

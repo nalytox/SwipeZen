@@ -2,7 +2,8 @@ import type { ErrorRequestHandler, RequestHandler } from 'express'
 import { AppError } from '../lib/errors'
 import { logger } from '../lib/logger'
 
-// Los de body-parser traen type y los del router son URIError; otro 4xx es una falla nuestra.
+// Los de body-parser traen type y los del router son URIError. 412 y 416 los da send cuando no puede
+// cumplir un If-Match o un Range del cliente. Otro 4xx es una falla nuestra.
 function isBadRequest(err: unknown): boolean {
   return (
     err instanceof Error &&
@@ -10,7 +11,7 @@ function isBadRequest(err: unknown): boolean {
     typeof err.status === 'number' &&
     err.status >= 400 &&
     err.status < 500 &&
-    (err instanceof URIError || 'type' in err)
+    (err instanceof URIError || 'type' in err || err.status === 412 || err.status === 416)
   )
 }
 
@@ -34,6 +35,7 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
   // El handler pudo dejar puestas las cabeceras de una descarga.
   res.removeHeader('Content-Disposition')
   res.removeHeader('Cache-Control')
+  res.removeHeader('Content-Range')
   const { code, message, details } = error
   res.status(error.status).type('json').json({ error: { code, message, details } })
 }
