@@ -730,10 +730,12 @@ describe('confirmar el Match', () => {
   it('si entra otra cuenta mientras la lista se recarga, no le avisa', async () => {
     vi.mocked(confirmMatch).mockRejectedValueOnce(TRANSITION)
     const { click, router } = await open()
-    vi.mocked(getApplications).mockReturnValueOnce(deferred<ApplicationForCandidate[]>().promise)
+    const reload = deferred<ApplicationForCandidate[]>()
+    vi.mocked(getApplications).mockReturnValueOnce(reload.promise)
     await click(CONFIRM_2)
     startNewSession()
     await router.push('/candidato/matches')
+    reload.reject(OFFLINE)
     await flushPromises()
     expect(messages()).toEqual([])
   })
