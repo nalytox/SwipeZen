@@ -496,28 +496,37 @@ describe('más tarde', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
 
-  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void]>([
-    ['se guarda', (pending) => pending.resolve([])],
-    ['falla la lista', (pending) => pending.reject(OFFLINE)],
-  ])('si %s mientras se descarga otra pantalla, no la saca de esa', async (_name, settle) => {
-    const pending = deferred<[]>()
-    vi.mocked(getPending).mockReturnValueOnce(pending.promise)
-    const { click, router } = await open()
-    const push = vi.spyOn(router, 'push')
-    await click('Más tarde')
-    const download = holdDownload(router, 'candidate.matches')
-    const leaving = router.push('/candidato/matches')
-    await flushPromises()
+  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void, string[]]>([
+    ['se guarda', (pending) => pending.resolve([]), []],
+    [
+      'falla antes de enviarla',
+      (pending) => pending.reject(OFFLINE),
+      [
+        'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+      ],
+    ],
+  ])(
+    'si %s mientras se descarga otra pantalla, no la saca de esa',
+    async (_name, settle, notices) => {
+      const pending = deferred<[]>()
+      vi.mocked(getPending).mockReturnValueOnce(pending.promise)
+      const { click, router } = await open()
+      const push = vi.spyOn(router, 'push')
+      await click('Más tarde')
+      const download = holdDownload(router, 'candidate.matches')
+      const leaving = router.push('/candidato/matches')
+      await flushPromises()
 
-    settle(pending)
-    await flushPromises()
-    download.resolve()
-    await leaving
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('candidate.matches')
-    expect(push).toHaveBeenCalledOnce()
-    expect(messages()).toEqual([])
-  })
+      settle(pending)
+      await flushPromises()
+      download.resolve()
+      await leaving
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+      expect(push).toHaveBeenCalledOnce()
+      expect(messages()).toEqual(notices)
+    },
+  )
 
   it.each([
     [
