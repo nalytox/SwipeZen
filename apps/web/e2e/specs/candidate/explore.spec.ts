@@ -343,6 +343,9 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
 
   // The next notice says the same, so this one has to be gone to tell them apart.
   await expect(notice('Tapicera')).toHaveCount(0)
+  await page.unroute(SWIPE)
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
+  await expectTopCard(page, 'Barnizador')
 
   // The last one leaves the deck empty for a moment, and still has to come back.
   cut = await holdThenAbort(page)
@@ -358,6 +361,11 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
   await decide(page, 'Descartar')
   await expect(notice('Tapicera')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tapicera')
+  await openDetail(page, last!, isMobile)
+  await expect(notice('Barnizador')).toHaveCount(0)
+  await decide(page, 'Descartar')
+  await expect(notice('Barnizador')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Barnizador')
   await expect(decision(page, 'Descartar')).toBeFocused()
 
   await page.unroute(SWIPE)
@@ -546,6 +554,7 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
   await page.unroute(SWIPE)
   await decideAndSave(page, () => decide(page, 'Descartar'))
   await expectTopCard(page, 'Tapicera')
+  await expectTopCard(page, 'Vendedora de tienda')
   await page.reload()
   await expectTopCard(page, 'Tapicera')
 })
