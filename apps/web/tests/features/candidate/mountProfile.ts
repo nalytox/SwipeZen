@@ -2,7 +2,7 @@ import type { CandidateProfile } from '@swipzen/shared/candidate'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { routes } from '../../../src/router'
 import { useAuthStore } from '../../../src/stores/auth'
 
@@ -56,6 +56,8 @@ export const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar c
 export async function mountProfile(path = '/candidato/perfil') {
   const pinia = createPinia()
   setActivePinia(pinia)
+  // As a login does: what another test left running belongs to another session.
+  startNewSession()
   useAuthStore().user = {
     id: '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13',
     email: 'rocio@example.com',

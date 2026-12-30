@@ -756,6 +756,94 @@ describe('salir mientras se guarda el perfil', () => {
   })
 })
 
+describe('volver a Perfil con un guardado en camino', () => {
+  const SAVED = { ...PROFILE, city: 'Rancagua' }
+
+  async function comeBack() {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await screen.submit()
+    await screen.router.push('/candidato/postulaciones')
+    await screen.router.push('/candidato/perfil')
+    await flushPromises()
+    return { ...screen, answer }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('el primer guardado: espera la respuesta en vez de mostrar el formulario vacío', async () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    vi.mocked(getOwnProfile).mockRejectedValue(NOT_FOUND)
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, router, field, submit } = await mountProfile()
+    await field('Nombre *').setValue('Rocío')
+    await field('Apellido *').setValue('Paredes')
+    await submit()
+    await router.push('/candidato/postulaciones')
+    await router.push('/candidato/perfil')
+    await flushPromises()
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+
+    vi.mocked(getOwnProfile).mockResolvedValue(PROFILE)
+    answer.resolve(PROFILE)
+    await flushPromises()
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+  })
+
+  it.each([
+    ['sale bien', SAVED, "Rancagua, O'Higgins, Chile"],
+    ['falla', PROFILE, "San Fernando, O'Higgins, Chile"],
+  ])('si %s, muestra lo último de la API', async (how, latest, place) => {
+    const { answer, value } = await comeBack()
+    expect(getOwnProfile).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getOwnProfile).mockResolvedValue(latest)
+    if (how === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(SAVED)
+    await flushPromises()
+    expect(value('Ubicación')).toBe(place)
+    expect(toasts.value).toHaveLength(1)
+  })
+
+  it('si se cuelga, a los 10 segundos lo dice y deja reintentar, sin mostrar lo de antes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { main, answer, click, value } = await comeBack()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(main.get('[role="alert"]').text()).toContain(
+      'Tus últimos cambios aún se están guardando.',
+    )
+    expect(getOwnProfile).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getOwnProfile).mockResolvedValue(SAVED)
+    await click('Reintentar')
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+    answer.resolve(SAVED)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+  })
+
+  it('si entra otra cuenta, no espera el guardado de la anterior', async () => {
+    const { answer, leave } = await comeBack()
+    leave()
+    const { main } = await mountProfile()
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+    const calls = vi.mocked(getOwnProfile).mock.calls.length
+
+    // Nor does the page that was waiting ask with the new session.
+    answer.resolve(SAVED)
+    await flushPromises()
+    expect(getOwnProfile).toHaveBeenCalledTimes(calls)
+    expect(toasts.value).toEqual([])
+  })
+})
+
 describe('el botón Atrás de Android mientras se edita', () => {
   const pressBack = async () => {
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
