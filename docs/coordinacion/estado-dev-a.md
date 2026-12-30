@@ -2,13 +2,13 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-29, al pausar la sesión.
+**Última actualización:** 2026-12-30.
 
 ## Etapa actual
 
 Etapa 4. A4.2 espera el contacto en `GET /matches` (D-032, PR #38). La Etapa 4b partió antes, con el acuerdo de los dos: M4b.1 y M4b.2 están en revisión. También están en revisión la demo, el kit, la API común, el modelo y los arreglos de una auditoría del carril.
 
-El trabajo quedó en pausa el 2026-12-29. Para seguir, ver "Por dónde seguir".
+Para seguir, ver "Por dónde seguir".
 
 ## Tarjetas
 
@@ -27,11 +27,11 @@ El trabajo quedó en pausa el 2026-12-29. Para seguir, ver "Por dónde seguir".
 | A4.1 | Fusionada (#30). E2E con la API real, en revisión | feat/a4.1-api-real | #30 |
 | A4.2 | En revisión: PR en borrador, a la espera de D-032 en la API | feat/a4.2-matches | #36 |
 | M4b.1 y M4b.2 | En revisión, con un flujo de prueba en el emulador | feat/m4b-emulador | #44, #45 y #46 |
-| Demo en línea | En revisión | feat/demo-imagen, docs/despliegue | #47 y #48 |
-| Kit de la web | En revisión (1, 2 y navegación). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50 y #62 |
-| API común y archivos | En revisión. Falta el cursor común, que espera el #32 | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60 y #61 |
+| Demo en línea | En revisión | feat/demo-imagen, docs/despliegue, chore/shared-salud | #47, #48, #68 y #71 |
+| Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62 y #75 |
+| API común y archivos | En revisión. Falta el cursor común, que espera el #32 | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61 y #70 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
-| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58 y #63 |
+| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58, #63, #65 a #67, #69, #72, #73 y #74 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -73,12 +73,21 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
   - La carta de una postulación queda en `sessionStorage` después de cerrar sesión.
   - `applications.spec.ts` falló una vez en su línea 86, porque apareció el ingreso. No se repitió y no se sabe la causa.
   - Con un token de una cuenta borrada, guardar el perfil da 500. La app no permite borrar cuentas.
+  - La sesión de la app se cierra si se pierde la respuesta al renovarla y la red sigue caída más de 10 segundos. Evitarlo pide cambiar D-024.
+  - Con la misma experiencia abierta en dos pestañas, gana la última que guarda.
+  - Al terminar un envío, Postulaciones suma la nueva, pero no actualiza el estado de las otras.
+  - `isFocusLost` y `showSaveError` repiten un criterio, porque salieron de ramas distintas. Se unen cuando las dos estén en `main`.
   - `GET /feed/pending` puede dar 500 si la empresa borra una oferta justo entre sus dos lecturas.
 - **Encontrados en la auditoría, sin arreglar.** Comunes:
   - `CardFace` achica demasiado un cargo con una palabra muy larga: 7 px en un teléfono de 320. Las otras pantallas ya tienen un mínimo de 12.
   - `ToastHost` no corta las palabras largas, y 4 segundos son pocos para un aviso con el nombre de la oferta.
   - Si la sesión vence al guardar, la app lleva al ingreso sin explicar por qué.
-  - Al ingresar con campos vacíos, el foco no va al primer error. Si falla cerrar sesión, el foco se pierde.
+  - Al ingresar con campos vacíos, el foco no va al primer error. Si falla cerrar sesión, o si la API rechaza el ingreso o el registro, el foco se pierde.
+  - "Cerrar sesión" borra lo escrito en Perfil sin preguntar.
+  - En recuperar la contraseña: con la sesión abierta dice "Ya puedes ingresar" y lleva a Inicio, y el foco se pierde al pedir el correo y en "Pedir un enlace nuevo".
+  - Cerrar sesión en una pestaña vieja podría cerrar la de otra cuenta. No se reprodujo.
+  - El aviso de que una pantalla no se pudo descargar sale también cuando el asistente ya decidió no avisar.
+  - Si la red con la base queda muda, una consulta que ya estaba en curso puede seguir esperando.
   - En Ingresar, con pantallas angostas, "Olvidé mi contraseña" tapa el borde de "Crear cuenta".
   - `docs/api/README.md` nombra `CreateApplicationInput`; se llama `ApplicationInput`. La parte de filtros de `CONTRATOS.md` está atrasada.
 
@@ -86,12 +95,12 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 1. Tras cada fusión, pasar la rama siguiente a `main` y volver a correr todo. El orden está en la primera línea de cada PR.
 2. Al entrar el #38 y el #35: pasar el #36 a `main` y marcarlo como listo.
-3. Al entrar #53, #54, #55 y #57: pasar el #63 a `main` y marcarlo como listo.
+3. Al entrar #53, #54, #55 y #57: pasar el #63 a `main` y marcarlo como listo. Después el #69 y el #74, igual.
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
 6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #32, #36, #37, #39 y B3.1.
-7. Auditoría: van dos rondas y las dos encontraron algo. Termina con dos seguidas sin nada nuevo.
-8. Modelo: falta medir multilingual-e5-small sin entrenar. El comando está en `modelos/candidato/RESULTADOS.md`.
+7. Auditoría: van cuatro rondas y todas encontraron algo, cada vez menos grave. La cuarta también recorrió la app en un navegador. Termina con dos seguidas sin nada nuevo.
+8. Modelo: multilingual-e5-small sin entrenar ya está medido, en `modelos/candidato/RESULTADOS.md` (#51). Sigue lo que corre Felipe en Colab.
 
 ## Notas
 
