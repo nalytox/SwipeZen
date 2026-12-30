@@ -488,19 +488,23 @@ describe.each([
   it.each([
     ['con clic en el botón, el foco vuelve a él', 'Guardar'],
     ['con Enter en un campo, el foco sigue en ese campo', 'Término'],
-    ['y la persona ya lo movió, no se lo quita', 'Cerrar'],
+    ['y la persona ya lo movió, no se lo quita', 'Salir'],
   ])('si falla el guardado %s', async (_case, where) => {
     const answer = deferred<Experience & Education>()
     vi.mocked(item.update).mockReturnValue(answer.promise)
     const { dialog, button, click, field, submit } = await mountItems()
     await click(item.edit)
-    const target = where === 'Término' ? field(where).element : button(where)!.element
+    const target = {
+      Guardar: button('Guardar')!,
+      Término: field('Término'),
+      Salir: dialog().get<HTMLElement>('header button'),
+    }[where]!.element
     if (where === 'Término') target.focus()
     else button('Guardar')!.element.focus()
     await submit()
     // The dialog takes the focus of a button that gets disabled.
     if (where !== 'Término') expect(document.activeElement).toBe(dialog().element)
-    if (where === 'Cerrar') target.focus()
+    if (where === 'Salir') target.focus()
 
     answer.reject(OFFLINE)
     await flushPromises()
