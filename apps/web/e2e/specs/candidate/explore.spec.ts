@@ -325,7 +325,8 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
   await own.signUp()
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
-  const notice = (title: string) => page.getByText(`No se guardó tu decisión sobre «${title}».`)
+  const notice = (title: string) =>
+    page.getByText(`No sabemos si se guardó tu decisión sobre «${title}».`)
 
   let cut = await holdThenAbort(page)
   await decide(page, 'Me interesa')
@@ -538,7 +539,7 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
   cut()
   await expect(
     page.getByText(
-      'No se guardó tu decisión sobre «Tapicera». Si vuelve a aparecer, decide de nuevo.',
+      'No sabemos si se guardó tu decisión sobre «Tapicera». Si vuelve a aparecer, decide de nuevo.',
     ),
   ).toBeVisible()
   await expectTopCard(page, 'Vendedora de tienda')

@@ -187,14 +187,19 @@ async function later() {
   const session = currentSession()
   const { id, title } = props.offer
   let destination = { name: 'candidate.pending', query: {} }
+  let wasSent = false
   try {
     const pending = await getPending()
     // It would be saved for whoever signed in meanwhile.
     if (session !== currentSession()) return
-    if (!pending.some(({ offer }) => offer.id === id)) await saveDecision(id, 'RIGHT')
+    if (!pending.some(({ offer }) => offer.id === id)) {
+      wasSent = true
+      await saveDecision(id, 'RIGHT')
+    }
   } catch (error) {
-    if (!(await isStillHere()) || session !== currentSession()) return
-    const { kind, notice } = swipeFailure(error, title)
+    const isHere = await isStillHere()
+    if (session !== currentSession() || (!isHere && !wasSent)) return
+    const { kind, notice } = swipeFailure(error, title, isHere)
     toast.show(notice, kind === 'decided' ? 'info' : 'error')
     if (kind === 'unsaved') {
       isLeaving = false

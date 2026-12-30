@@ -251,7 +251,7 @@ describe('decidir', () => {
 
     expect(topCard().text()).toContain('Cargo 2')
     expect(messages()).toEqual([
-      'No se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
     ])
 
     await click('Descartar')
@@ -692,7 +692,7 @@ describe('filtros puestos', () => {
     await flushPromises()
     expect(topCard().text()).toContain('Cargo 1')
     expect(messages()).toEqual([
-      'No se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
     ])
   })
 

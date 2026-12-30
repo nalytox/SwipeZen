@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getFeed, getOffer, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
-import { startNewSession, type ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import {
@@ -256,12 +256,23 @@ describe('decidir en el detalle', () => {
     answer.reject(OFFLINE)
     await flushPromises()
 
-    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
+    expect(messages()).toEqual([
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+    ])
     expect(router.currentRoute.value.name).toBe('candidate.offer')
     expect(document.activeElement).toBe(accept)
 
     await click('Me interesa')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.apply'))
+  })
+
+  it('si la API la rechaza, dice que no se guardó', async () => {
+    vi.mocked(swipeOffer).mockRejectedValueOnce(
+      new ApiRequestError(429, 'RATE_LIMITED', 'Espera un momento.'),
+    )
+    const { click } = await mountExplore(PATH)
+    await click('Me interesa')
+    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
   })
 
   it('si falla y la persona ya movió el foco, no se lo quita', async () => {
@@ -423,14 +434,14 @@ describe('decidir en el detalle', () => {
       [1, 2, 3],
       OFFLINE,
       ['Cargo 2', 'Cargo 1', 'Cargo 3'],
-      'No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
     ],
     [
       'no se guarda y era la única, vuelve',
       [1],
       OFFLINE,
       ['Cargo 1'],
-      'No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
     ],
     [
       'falta el perfil, vuelve',
