@@ -161,5 +161,6 @@
     forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;
+    outline-color: CanvasText;
   }
 }

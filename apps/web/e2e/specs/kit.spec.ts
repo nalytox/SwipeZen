@@ -115,7 +115,7 @@ test('al llegar con Tab, el texto largo no queda bajo el menú', async ({ page, 
 
 test('con contraste forzado se ve qué está elegido', async ({ page }) => {
   // The browser drops the backgrounds, so both states must not look the same without focus nor hover.
-  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark', reducedMotion: 'reduce' })
   const look = async (target: Locator) => {
     await page.evaluate(() => (document.activeElement as HTMLElement).blur())
     await page.mouse.move(0, 0)
@@ -130,6 +130,13 @@ test('con contraste forzado se ve qué está elegido', async ({ page }) => {
   const notChosen = await look(role)
   await role.click()
   await expect.poll(() => look(role)).not.toBe(notChosen)
+
+  // What is chosen also keeps an outline that can be seen on a dark page.
+  await page.getByRole('radio', { name: 'Busco talento' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('radio', { name: 'Busco empleo' })).toBeFocused()
+  await expect(role).toHaveCSS('outline-style', 'solid')
+  await expect(role).toHaveCSS('outline-color', 'rgb(255, 255, 255)')
 
   await openFilters(page)
   const toggle = page.getByRole('button', { name: 'Con sueldo publicado' })
