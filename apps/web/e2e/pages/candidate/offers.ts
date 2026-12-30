@@ -33,6 +33,8 @@ export const COMPANY = {
   description: 'Restauramos muebles y enseñamos el oficio.',
   city: 'Curicó',
   country: 'Chile',
+  contactEmail: 'taller@example.com',
+  phone: '+56 75 200 0000',
 }
 
 export interface OfferInput {
@@ -120,9 +122,18 @@ async function createCompany(client: Client): Promise<string> {
   )
   await client.query(
     `INSERT INTO employer_profiles
-       (id, user_id, company_name, description, city, country, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, now())`,
-    [employerId, userId, COMPANY.name, COMPANY.description, COMPANY.city, COMPANY.country],
+       (id, user_id, company_name, description, city, country, contact_email, phone, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())`,
+    [
+      employerId,
+      userId,
+      COMPANY.name,
+      COMPANY.description,
+      COMPANY.city,
+      COMPANY.country,
+      COMPANY.contactEmail,
+      COMPANY.phone,
+    ],
   )
   return employerId
 }
