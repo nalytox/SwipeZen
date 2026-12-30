@@ -152,3 +152,14 @@
     outline-offset: 3px;
   }
 }
+
+/* With forced colors (Windows high contrast) the browser drops the backgrounds, which are what marks
+   a choice. Out of the layers, to win over the color utilities. */
+@media (forced-colors: active) {
+  label:has(> [type='radio']:checked),
+  [aria-pressed='true'] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}

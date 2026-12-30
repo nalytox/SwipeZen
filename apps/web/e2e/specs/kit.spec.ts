@@ -90,3 +90,51 @@ test('un aviso no tapa el menú ni bloquea sus clics', async ({ page }) => {
   await menu(page, 'Candidato').getByRole('link', { name: 'Matches' }).click({ timeout: 2000 })
   await expect(page).toHaveURL('/candidato/matches')
 })
+
+test('al llegar con Tab, el texto largo no queda bajo el menú', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'En escritorio el menú va al costado')
+  await register(page, /Busco empleo/)
+  await expect(menu(page, 'Candidato')).toBeVisible()
+  await page.goto('/candidato/perfil')
+
+  const bio = page.getByLabel('Sobre ti')
+  await page.getByLabel('Nombre *').focus()
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab')
+    if (await bio.evaluate((field) => field === document.activeElement)) break
+  }
+  await expect(bio).toBeFocused()
+  const { y: menuTop } = (await menu(page, 'Candidato').boundingBox())!
+  await expect
+    .poll(async () => {
+      const { y, height } = (await bio.boundingBox())!
+      return y + height
+    })
+    .toBeLessThanOrEqual(menuTop)
+})
+
+test('con contraste forzado se ve qué está elegido', async ({ page }) => {
+  // The browser drops the backgrounds, so both states must not look the same without focus nor hover.
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  const look = async (target: Locator) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await page.mouse.move(0, 0)
+    return target.evaluate((element) => {
+      const { backgroundColor, color } = getComputedStyle(element)
+      return `${color} / ${backgroundColor}`
+    })
+  }
+
+  await page.goto('/registro')
+  const role = page.getByText('Busco empleo', { exact: true })
+  const notChosen = await look(role)
+  await role.click()
+  await expect.poll(() => look(role)).not.toBe(notChosen)
+
+  await openFilters(page)
+  const toggle = page.getByRole('button', { name: 'Con sueldo publicado' })
+  const off = await look(toggle)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => look(toggle)).not.toBe(off)
+})
