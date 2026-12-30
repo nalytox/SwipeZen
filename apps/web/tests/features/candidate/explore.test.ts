@@ -5,7 +5,7 @@ import { apply } from '../../../src/api/candidate/applications'
 import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
 import { ApiRequestError, fileUrl, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
-import { sendApplication } from '../../../src/features/candidate/deck/decisions'
+import { saveDecision, sendApplication } from '../../../src/features/candidate/deck/decisions'
 import { createAuthGuard } from '../../../src/router/guards'
 import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
@@ -27,6 +27,8 @@ vi.mock('../../../src/api/candidate/feed')
 vi.mock('../../../src/api/candidate/profile')
 
 const APPLICATION_DUPLICATE = new ApiRequestError(409, 'APPLICATION_DUPLICATE', 'Ya postulaste.')
+
+const NOT_CHANGED = 'Ya había una decisión guardada sobre «Cargo 1» y no se cambió.'
 
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ message }) => message)
@@ -339,6 +341,57 @@ describe('decidir', () => {
     await click('Descartar')
 
     expect(messages().at(-1)).toBe('Ya había una decisión guardada sobre «Cargo 1» y no se cambió.')
+  })
+
+  // The list was built before the API saved it, on a screen that the person already left.
+  it.each<[string, string, string[], (id: string) => Promise<unknown>]>([
+    ['un descarte', 'Me interesa', [NOT_CHANGED], (id) => saveDecision(id, 'LEFT')],
+    ['un descarte', 'Descartar', [], (id) => saveDecision(id, 'LEFT')],
+    ['un «Me interesa»', 'Descartar', [NOT_CHANGED], (id) => saveDecision(id, 'RIGHT')],
+    [
+      'una postulación',
+      'Descartar',
+      [NOT_CHANGED],
+      (id) => sendApplication({ jobOfferId: id, answers: [], coverLetter: null }),
+    ],
+  ])(
+    'si %s de otra pantalla se guardó sin respuesta, «%s» avisa solo si cambió',
+    async (_name, second, expected, send) => {
+      vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
+      const answer = deferred<never>()
+      vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+      vi.mocked(apply).mockReturnValueOnce(answer.promise)
+      const { router, wrapper } = await mountExplore('/candidato/matches')
+      void send(offerCard(1).id).catch(() => {})
+      await router.push('/candidato')
+      await flushPromises()
+      answer.reject(OFFLINE)
+      await flushPromises()
+
+      vi.mocked(swipeOffer).mockReset()
+      vi.mocked(swipeOffer).mockRejectedValueOnce(ALREADY_SWIPED)
+      await wrapper
+        .findAll('main button')
+        .find((button) => button.text() === second)!
+        .trigger('click')
+      await flushPromises()
+      expect(swipeOffer).toHaveBeenCalledOnce()
+      expect(messages()).toEqual(expected)
+    },
+  )
+
+  it('lo que quedó sin respuesta no se le cuenta a la cuenta siguiente', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
+    vi.mocked(swipeOffer).mockRejectedValueOnce(OFFLINE)
+    const first = await mountExplore()
+    await first.click('Me interesa')
+    for (const { id } of [...toasts.value]) dismiss(id)
+    first.wrapper.unmount()
+
+    vi.mocked(swipeOffer).mockRejectedValueOnce(ALREADY_SWIPED)
+    const { click } = await mountExplore()
+    await click('Descartar')
+    expect(messages()).toEqual([])
   })
 
   describe('con el envío todavía en camino', () => {

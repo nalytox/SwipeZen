@@ -17,6 +17,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
   // Kept when the filters change: the API may build the new list before saving a decision that is
   // still on its way, and if that one fails, its offer has to come back.
   const decided = ref(new Set<string>())
+  const settledDecisions = ref(0)
   let controller = new AbortController()
 
   const remaining = computed(() => offers.value.filter(({ id }) => !decided.value.has(id)))
@@ -38,11 +39,6 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     }
   }
 
-  function decide(id: string, direction: SwipeDirection) {
-    decided.value.add(id)
-    return saveDecision(id, direction)
-  }
-
   // Behind the card in view: on top of it, a tap already on its way would decide on another offer.
   function restore(id: string) {
     const shown = remaining.value[0]
@@ -54,17 +50,27 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     offers.value = others
   }
 
-  // Decided on another screen, which already tells the person if it fails.
   async function follow(id: string, request: Promise<unknown>) {
     decided.value.add(id)
     try {
       await request
     } catch (cause) {
       const { kind } = swipeFailure(cause, '')
-      if (kind === 'profile' || kind === 'unsaved') restore(id)
+      if (kind === 'profile' || kind === 'unsaved') {
+        restore(id)
+        return
+      }
     }
+    settledDecisions.value++
   }
+  // Decided on another screen, which already tells the person if it fails.
   for (const { id, request } of decisionsInFlight()) void follow(id, request)
+
+  function decide(id: string, direction: SwipeDirection) {
+    const request = saveDecision(id, direction)
+    void follow(id, request)
+    return request
+  }
 
   function restart() {
     controller.abort()
@@ -93,6 +99,6 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     top: computed(() => remaining.value[0]),
     retry: load,
     decide,
-    restore,
+    settledDecisions: readonly(settledDecisions),
   }
 }
