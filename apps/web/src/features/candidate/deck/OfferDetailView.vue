@@ -138,7 +138,8 @@ onBeforeUnmount(() => {
           </AppButton>
         </template>
       </SplitCard>
-      <OfferSections :offer="offer" class="px-6 pt-6.5 lg:px-0" />
+      <!-- 24 px, and less with a large text: there each line needs all the width it can get. -->
+      <OfferSections :offer="offer" class="px-[max(8px,48px-1.5rem)] pt-6.5 lg:px-0" />
     </template>
     <OfferNotFound v-else-if="notFound" class="mt-6.5" />
     <ErrorState
