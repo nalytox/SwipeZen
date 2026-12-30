@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
 import { fileUrl, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
+import { createAuthGuard } from '../../../src/router/guards'
+import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
 import {
   ALREADY_SWIPED,
@@ -404,6 +406,20 @@ describe('decidir', () => {
 
     expect(messages()).toEqual(['Completa tu perfil para empezar a decidir.'])
     // The screen is loaded on demand.
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.profile'))
+  })
+
+  // Who creates an account has that screen right before this one.
+  it('sin perfil, lleva a completarlo también después de un Atrás a Ingresar', async () => {
+    vi.mocked(swipeOffer).mockRejectedValue(PROFILE_INCOMPLETE)
+    const { click, go, router } = await mountExplore('/candidato', { before: '/ingresar' })
+    const auth = useAuthStore()
+    auth.accessToken = 'access-1'
+    router.beforeEach(createAuthGuard(auth))
+    await go(-1)
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/candidato'))
+    await click('Me interesa')
+
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.profile'))
   })
 
