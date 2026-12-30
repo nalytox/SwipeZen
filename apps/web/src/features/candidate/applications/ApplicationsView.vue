@@ -17,6 +17,7 @@ import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { offersBeingSaved } from '../deck/decisions'
 import { fitTitle } from '../fitTitle'
+import { isFocusLost } from '../isFocusLost'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
 import { hasChanged } from './hasChanged'
 import { useStillHere } from './useStillHere'
@@ -88,12 +89,6 @@ async function onWithdrawn(withdrawn: ApplicationForCandidate) {
   // Only after the dialog closes, because it gives the focus back to a button that is gone.
   await nextTick()
   root.value?.querySelector<HTMLElement>(`[data-application="${withdrawn.id}"] h2`)?.focus()
-}
-
-// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active.matches(':disabled')
 }
 
 async function confirm(application: ApplicationForCandidate, event: MouseEvent) {
