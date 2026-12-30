@@ -15,6 +15,9 @@ const application = SAMPLE_APPLICANTS[0]!
 beforeEach(() => {
   // Reduced motion: the deck changes card at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  // Half a second between clicks: one that comes sooner does not count.
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
   vi.mocked(getJobs).mockResolvedValue([])
   vi.mocked(getApplicants).mockResolvedValue({ items: [], nextCursor: null })
   vi.mocked(getApplication).mockResolvedValue(application)
@@ -23,6 +26,7 @@ beforeEach(() => {
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoHorizontalOverflow } from '../../support/auth'
+import { decide, letCardSettle } from '../../support/deck'
 import { centerOf, mouseDrag, touchDrag } from '../../support/drag'
 import { setTextSize } from '../../support/textSize'
 
@@ -38,7 +39,7 @@ test('la demo responde al teclado, los botones y el arrastre hasta vaciarse', as
   await expectTopCard(page, TITLES[1]!)
   await expect(likedCounter(page)).toHaveText('Te interesan: 0')
 
-  await button(page, 'Me interesa').click()
+  await decide(page, 'Me interesa')
   await expectTopCard(page, TITLES[2]!)
   await expect(likedCounter(page)).toHaveText('Te interesan: 1')
 
@@ -55,12 +56,12 @@ test('la demo responde al teclado, los botones y el arrastre hasta vaciarse', as
   await expectTopCard(page, TITLES[4]!)
   await expect(likedCounter(page)).toHaveText('Te interesan: 3')
 
-  await button(page, 'Descartar').click()
+  await decide(page, 'Descartar')
   await expect(page.getByText('Por ahora es todo')).toBeVisible()
   await expect(topCard(page)).toHaveCount(0)
   await expect(likedCounter(page)).toHaveText('Te interesan: 3')
 
-  await page.getByRole('button', { name: 'Volver a empezar' }).click()
+  await decide(page, 'Volver a empezar')
   await expectTopCard(page, TITLES[0]!)
   await expect(likedCounter(page)).toHaveText('Te interesan: 0')
   await expect(topCard(page)).toBeFocused()
@@ -203,10 +204,33 @@ for (const [width, height] of [
         expect(box.y + box.height, `${name}: ${title}`).toBeLessThanOrEqual(height - 78)
       }
       expect(await page.evaluate(() => window.scrollY)).toBe(0)
-      await button(page, 'Descartar').click()
+      await decide(page, 'Descartar')
     }
   })
 }
+
+test('un doble clic lento en «Descartar» no descarta también la siguiente', async ({ page }) => {
+  await page.goto('/demo/explorar')
+  await expectTopCard(page, TITLES[0]!)
+
+  // Inside the page, so the time between the clicks does not depend on the test runner.
+  const between = await page.evaluate(async () => {
+    const press = () => document.querySelector<HTMLElement>('[data-decision="reject"]')!.click()
+    press()
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    const title = document.querySelector('[data-swipe-card] h2')!.textContent
+    press()
+    return title
+  })
+  // The second click did fall on the next card.
+  expect(between).toBe(TITLES[1])
+
+  // Past the exit of a card.
+  await letCardSettle(page)
+  await expectTopCard(page, TITLES[1]!)
+  await decide(page, 'Descartar')
+  await expectTopCard(page, TITLES[2]!)
+})
 
 test('en un teléfono bajo el cargo baja solo hasta donde cabe', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
@@ -214,7 +238,7 @@ test('en un teléfono bajo el cargo baja solo hasta donde cabe', async ({ page }
   const title = page.getByRole('heading', { level: 2 })
 
   await expectTopCard(page, TITLES[0]!)
-  await button(page, 'Descartar').click()
+  await decide(page, 'Descartar')
   await expectTopCard(page, TITLES[1]!)
   await expect(title).toHaveCSS('font-size', '38px')
 
@@ -233,9 +257,9 @@ for (const percent of [150, 200]) {
 
     await expect(topCard(page).locator('[data-half]')).toBeHidden()
     await expectNoHorizontalOverflow(page)
-    await button(page, 'Me interesa').click()
+    await decide(page, 'Me interesa')
     await expectTopCard(page, TITLES[1]!)
-    await button(page, 'Descartar').click()
+    await decide(page, 'Descartar')
     await expectTopCard(page, TITLES[2]!)
     await expect(likedCounter(page)).toHaveText('Te interesan: 1')
   })
