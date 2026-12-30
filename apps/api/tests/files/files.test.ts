@@ -35,7 +35,7 @@ describe('GET /files/:id', () => {
       expect(res.body).toEqual(png)
       expect(res.headers).toMatchObject({
         'content-type': 'image/png',
-        'content-length': '64',
+        'content-length': String(png.length),
         'content-disposition': 'inline',
         'cross-origin-resource-policy': 'cross-origin',
       })
@@ -50,7 +50,7 @@ describe('GET /files/:id', () => {
     expect(res.body).toEqual(pdf)
     expect(res.headers).toMatchObject({
       'content-type': 'application/pdf',
-      'content-length': '64',
+      'content-length': String(pdf.length),
       'cache-control': 'private, no-store',
       'cross-origin-resource-policy': 'same-origin',
     })

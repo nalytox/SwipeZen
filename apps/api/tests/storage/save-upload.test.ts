@@ -3,6 +3,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { env } from '../../src/config/env'
+import { logger } from '../../src/lib/logger'
 import { saveUpload, storage } from '../../src/storage'
 import { testPrisma } from '../helpers/db'
 import { createCandidate, sampleFile } from '../helpers/factories'
@@ -49,6 +50,18 @@ describe('saveUpload', () => {
       code: 'P2003',
     })
     expect(await readdir(env.storageDir)).toEqual(before)
+  })
+
+  it('si tampoco se puede borrar el archivo, responde el error original y queda en el log', async () => {
+    const failure = new Error('disco dañado')
+    vi.spyOn(storage, 'delete').mockRejectedValue(failure)
+    const error = vi.spyOn(logger, 'error')
+    await expect(saveUpload({ ownerUserId: randomUUID(), ...cv })).rejects.toMatchObject({
+      code: 'P2003',
+    })
+    expect(error.mock.calls).toEqual([
+      [{ err: failure, storageKey: expect.any(String) }, expect.any(String)],
+    ])
   })
 
   it('si la escritura falla a mitad, no queda la fila ni el archivo a medias', async () => {

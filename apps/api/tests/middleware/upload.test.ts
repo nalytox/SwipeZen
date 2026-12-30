@@ -1,13 +1,21 @@
+import { randomUUID } from 'node:crypto'
 import { FILE_KINDS, type FileKind } from '@swipzen/shared/common'
 import request, { type Test } from 'supertest'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { upload } from '../../src/middleware/upload'
+import { cleanImage } from '../../src/storage/cleanImage'
 import { miniApp } from '../helpers/app'
 import { sampleFile } from '../helpers/factories'
 
 const MB = 1024 * 1024
 
 const app = miniApp((app) => {
+  // En las rutas reales lo deja requireRole. Cada pedido es de otra cuenta, salvo que la nombre.
+  app.use((req, _res, next) => {
+    req.user = { id: req.get('X-Account') ?? randomUUID(), role: 'CANDIDATE' }
+    next()
+  })
   for (const kind of FILE_KINDS) {
     app.post(`/${kind}`, ...upload(kind), (req, res) => {
       const { originalname, mimetype, size } = req.file!
@@ -57,6 +65,24 @@ describe.each<FileKind>(['PHOTO', 'LOGO', 'COMPANY_IMAGE', 'JOB_IMAGE'])('upload
     expect(res.body.mimetype).toBe(mimetype)
   })
 
+  it('pasa limpia, con su tamaño nuevo', async () => {
+    const photo = await sharp(sampleFile('jpeg')).withMetadata({ orientation: 6 }).toBuffer()
+    const res = await send(kind, photo, 'foto.jpg')
+    expect(res.body.size).toBe((await cleanImage(photo)).length)
+    expect(res.body.size).toBeLessThan(photo.length)
+  })
+
+  it('una imagen dañada da 400 y dice qué pasó', async () => {
+    const res = await send(kind, sampleFile('png').subarray(0, 40), 'imagen.png')
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'No pudimos abrir la imagen. Prueba con otra.',
+      },
+    })
+  })
+
   it('una imagen de 3 MB exactos pasa', async () => {
     const res = await send(kind, sampleFile('png', 3 * MB), 'imagen.png')
     expect(res.status).toBe(200)
@@ -72,6 +98,24 @@ describe.each<FileKind>(['PHOTO', 'LOGO', 'COMPANY_IMAGE', 'JOB_IMAGE'])('upload
     const res = await send(kind, sampleFile('pdf'), 'imagen.png')
     expect(res.status).toBe(415)
     expect(res.body.error.code).toBe('UNSUPPORTED_FILE_TYPE')
+  })
+})
+
+describe('límite de subidas por cuenta', () => {
+  function tryUpload(account: string, kind: FileKind) {
+    return request(app).post(`/${kind}`).set('X-Account', account)
+  }
+
+  it('la número 31 en 15 minutos da 429, sumando todos los tipos, y otra cuenta sigue', async () => {
+    const account = randomUUID()
+    for (let count = 0; count < 30; count++) {
+      const kind = FILE_KINDS[count % FILE_KINDS.length]!
+      expect((await tryUpload(account, kind)).status).toBe(400)
+    }
+    const res = await tryUpload(account, 'CV')
+    expect(res.status).toBe(429)
+    expect(res.body).toEqual({ error: { code: 'RATE_LIMITED', message: expect.any(String) } })
+    expect((await tryUpload(randomUUID(), 'CV')).status).toBe(400)
   })
 })
 
