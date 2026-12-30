@@ -22,7 +22,7 @@ import ProfileForm from './ProfileForm.vue'
 import { isNotFound } from './profileItems'
 import { describeMissing } from './requirements'
 import ResumeSection from './ResumeSection.vue'
-import { waitForSaves } from './runningSaves'
+import { forgetLostAnswer, hasLostAnswer, waitForSaves } from './runningSaves'
 
 const STILL_SAVING = 'Tus últimos cambios aún se están guardando. Espera un momento y reintenta.'
 
@@ -91,6 +91,7 @@ async function load() {
       loadError.value = STILL_SAVING
       return
     }
+    forgetLostAnswer()
     const photoBefore = uploadedPhoto.value
     profile.value = await getOwnProfile()
     // This answer already knows that photo, unless it was uploaded while the answer was on its way.
@@ -111,6 +112,18 @@ async function reload() {
   await load()
 }
 
+// Closing a form or a dialog, whatever it did.
+async function onClosed() {
+  if (hasLostAnswer()) await replacePage()
+}
+
+async function replacePage() {
+  void load()
+  await nextTick()
+  // Everything else on the page is about to be replaced.
+  root.value?.querySelector('h1')?.focus()
+}
+
 // Saving replaces the whole profile: starting from old data would undo what another tab saved.
 async function edit() {
   editing.value = true
@@ -128,17 +141,20 @@ async function closeForm() {
   root.value?.querySelector<HTMLElement>('[data-edit-profile]')?.focus()
 }
 
+async function onCancel() {
+  await closeForm()
+  await onClosed()
+}
+
 function onSaved(saved: CandidateProfile) {
   profile.value = saved
+  forgetLostAnswer()
   void closeForm()
 }
 
 async function onGone() {
   toast.show('Eso ya no existe. Actualizamos tu perfil.', 'error')
-  void load()
-  await nextTick()
-  // Everything else on the page is about to be replaced.
-  root.value?.querySelector('h1')?.focus()
+  await replacePage()
 }
 
 void load()
@@ -168,7 +184,7 @@ void load()
       class="max-w-3xl"
       :profile="profile"
       @saved="onSaved"
-      @cancel="closeForm"
+      @cancel="onCancel"
     />
     <!-- Hidden and not removed while editing or loading again: an upload still running in the photo or
          the CV has to end up here. On a phone the facts go before them: they have nothing to focus, so
@@ -241,8 +257,18 @@ void load()
           </div>
         </dl>
 
-        <ExperienceSection v-model="profile.experiences" class="max-lg:order-2" @gone="onGone" />
-        <EducationSection v-model="profile.educations" class="max-lg:order-2" @gone="onGone" />
+        <ExperienceSection
+          v-model="profile.experiences"
+          class="max-lg:order-2"
+          @gone="onGone"
+          @closed="onClosed"
+        />
+        <EducationSection
+          v-model="profile.educations"
+          class="max-lg:order-2"
+          @gone="onGone"
+          @closed="onClosed"
+        />
       </div>
     </div>
     <!-- Always in sight, because the CV is far from the top of the page. White, because the page

@@ -6,10 +6,10 @@ import AppModal from '../../../components/ui/AppModal.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 import { trackSave } from './runningSaves'
+import { saveFailure } from './saveFailure'
 
 const props = defineProps<{ title: string; name: string; remove: () => Promise<void> }>()
 const emit = defineEmits<{ deleted: []; gone: []; close: [] }>()
@@ -40,7 +40,7 @@ async function confirm() {
         toast.show(`No sabemos si se borró «${props.name}». Revísalo en Perfil.`, 'error')
       }
     } else if (isNotFound(error)) emit('gone')
-    else apiError.value = apiErrorMessage(error)
+    else apiError.value = saveFailure(error, 'No sabemos si se borró.')
   } finally {
     deleting.value = false
   }

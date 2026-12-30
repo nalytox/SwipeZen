@@ -171,3 +171,49 @@ test('al volver a Perfil antes de que termine el primer guardado, espera y muest
   release()
   await expect(page.getByRole('heading', { name: 'Rocío Paredes' })).toBeVisible()
 })
+
+test('si se pierde la respuesta de lo que se guardó o se borró, al cancelar se ve lo último', async ({
+  page,
+}) => {
+  await register(page, /busco empleo/i)
+  await expect(page).toHaveURL('/candidato')
+  await menu(page, 'Candidato').getByRole('link', { name: 'Perfil' }).click()
+  await page.getByLabel('Nombre *').fill('Rocío')
+  await page.getByLabel('Apellido *').fill('Paredes')
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await page.getByRole('button', { name: 'Editar perfil' }).click()
+  await page.getByLabel('Profesión').fill('Barnizadora')
+
+  // The API gets it, and the browser does not get the answer.
+  await page.route('**/candidates/me**', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await page.route('**/candidates/me/experiences**', async (route) => {
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await expect(page.getByText('No sabemos si se guardó tu perfil.')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByText('Barnizadora')).toBeVisible()
+
+  const dialog = page.getByRole('dialog')
+  const item = page.getByRole('heading', { level: 3, name: 'Tapicera' })
+  await page.getByRole('button', { name: 'Agregar experiencia' }).click()
+  await dialog.getByLabel('Cargo').fill('Tapicera')
+  await dialog.getByLabel('Empresa').fill('Sur')
+  await dialog.getByLabel('Inicio').fill('2023-01-01')
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(dialog.getByText('No sabemos si se guardó tu experiencia.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(item).toBeVisible()
+
+  await page.getByRole('button', { name: 'Borrar Tapicera' }).click()
+  await dialog.getByRole('button', { name: 'Borrar' }).click()
+  await expect(dialog.getByText('No sabemos si se borró.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByText('Aún no agregas experiencia.')).toBeVisible()
+  await expect(item).toHaveCount(0)
+})

@@ -12,7 +12,7 @@ import LoadLatestModal from './LoadLatestModal.vue'
 import { withItem } from './profileItems'
 
 const educations = defineModel<Education[]>({ required: true })
-const emit = defineEmits<{ gone: [] }>()
+const emit = defineEmits<{ gone: []; closed: [] }>()
 
 const toast = useToast()
 
@@ -52,6 +52,7 @@ async function close() {
   opening.value = null
   editing.value = null
   deleting.value = null
+  emit('closed')
   await nextTick()
   // AppModal already gives the focus back, but reordering the list drops it and deleting an item
   // takes its button away.

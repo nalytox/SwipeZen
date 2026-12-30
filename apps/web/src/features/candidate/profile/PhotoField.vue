@@ -2,6 +2,7 @@
 import { CandidateProfileSchema } from '@swipzen/shared/candidate'
 import { ref, watch } from 'vue'
 import { fetchFile } from '../../../api/candidate/files'
+import { getOwnProfile } from '../../../api/candidate/profile'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import { isNative } from '../../../native/platform'
 import UploadCard from './UploadCard.vue'
@@ -37,6 +38,14 @@ watch(
   { immediate: true },
 )
 
+// The card already says that it is not known: if this fails too, there is nothing to add.
+async function refresh() {
+  const before = fileId.value
+  const latest = await getOwnProfile().catch(() => null)
+  // Another photo may have been uploaded meanwhile.
+  if (latest && fileId.value === before) fileId.value = latest.photoFileId
+}
+
 function onImageError() {
   photoUrl.value = null
   failed.value = true
@@ -56,8 +65,10 @@ function onImageError() {
     size-error="La foto puede pesar hasta 3 MB."
     progress-label="Subiendo tu foto"
     success="Guardamos tu foto."
-    failure="No pudimos subir tu foto."
+    unsure="No sabemos si se guardó tu foto."
+    refused="No pudimos subir tu foto."
     @uploaded="fileId = $event.photoFileId"
+    @answer-lost="refresh"
   >
     <h2 class="text-lg font-semibold">Foto</h2>
     <img

@@ -10,15 +10,18 @@ import AppTextarea from '../../../components/ui/AppTextarea.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 import { trackSave } from './runningSaves'
+import { saveFailure } from './saveFailure'
 import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ experience: Experience | null }>()
 const emit = defineEmits<{ saved: [experience: Experience]; gone: []; close: [] }>()
+
+const UNSURE = 'No sabemos si se guardó tu experiencia.'
 
 const toast = useToast()
 const isStillHere = useStillHere()
@@ -78,14 +81,13 @@ async function submit() {
     }
     emit('saved', saved)
   } catch (error) {
-    const message = apiErrorMessage(error)
     if (!(await isStillHere())) {
       if (session === currentSession()) {
-        toast.show(`No guardamos tu experiencia. ${message}`, 'error')
+        toast.show(saveFailure(error, UNSURE, 'No guardamos tu experiencia.'), 'error')
       }
     } else if (props.experience && isNotFound(error)) emit('gone')
     else {
-      apiError.value = message
+      apiError.value = saveFailure(error, UNSURE)
       void showSaveError(root.value)
     }
   } finally {

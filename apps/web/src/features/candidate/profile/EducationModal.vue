@@ -9,15 +9,18 @@ import AppModal from '../../../components/ui/AppModal.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 import { trackSave } from './runningSaves'
+import { saveFailure } from './saveFailure'
 import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ education: Education | null }>()
 const emit = defineEmits<{ saved: [education: Education]; gone: []; close: [] }>()
+
+const UNSURE = 'No sabemos si se guardó tu formación.'
 
 const toast = useToast()
 const isStillHere = useStillHere()
@@ -74,14 +77,13 @@ async function submit() {
     }
     emit('saved', saved)
   } catch (error) {
-    const message = apiErrorMessage(error)
     if (!(await isStillHere())) {
       if (session === currentSession()) {
-        toast.show(`No guardamos tu formación. ${message}`, 'error')
+        toast.show(saveFailure(error, UNSURE, 'No guardamos tu formación.'), 'error')
       }
     } else if (props.education && isNotFound(error)) emit('gone')
     else {
-      apiError.value = message
+      apiError.value = saveFailure(error, UNSURE)
       void showSaveError(root.value)
     }
   } finally {

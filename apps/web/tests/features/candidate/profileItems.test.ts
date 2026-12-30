@@ -14,7 +14,7 @@ import {
 } from '../../../src/api/candidate/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
-import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
+import { mountProfile, NOT_FOUND, OFFLINE, PROFILE, REFUSED } from './mountProfile'
 
 vi.mock('../../../src/api/candidate/profile')
 
@@ -182,7 +182,9 @@ describe('experiencia', () => {
     button('Guardar')!.element.focus()
     await submit()
 
-    expect(dialog().get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(dialog().get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu experiencia. No pudimos conectar con el servidor.',
+    )
     expect(field('Descripción').element.value).toBe('Diez cámaras a cargo.')
     expect(document.activeElement).toBe(button('Guardar')!.element)
   })
@@ -200,7 +202,7 @@ describe('experiencia', () => {
     expect(dialog().exists()).toBe(true)
     expect(button('Cancelar')!.attributes('disabled')).toBeDefined()
 
-    answer.reject(OFFLINE)
+    answer.reject(REFUSED)
     await flushPromises()
     await pressEscape()
     await flushPromises()
@@ -241,7 +243,9 @@ describe('experiencia', () => {
     await click(DELETE_CURRENT)
     await click('Borrar')
 
-    expect(dialog().get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(dialog().get('[role="alert"]').text()).toBe(
+      'No sabemos si se borró. No pudimos conectar con el servidor.',
+    )
     expect(titles()).toContain('Jefa de mantención')
   })
 
@@ -362,7 +366,9 @@ describe('formación', () => {
     await field('Término').setValue('2018-12-01')
     button('Guardar')!.element.focus()
     await submit()
-    expect(dialog().get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(dialog().get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu formación. No pudimos conectar con el servidor.',
+    )
     expect(document.activeElement).toBe(button('Guardar')!.element)
   })
 
@@ -607,15 +613,17 @@ describe.each([
     kind: 'experiencia',
     edit: EDIT_CURRENT,
     update: updateExperience,
-    failure: 'No guardamos tu experiencia.',
+    refused: 'No guardamos tu experiencia.',
+    unsure: 'No sabemos si se guardó tu experiencia.',
   },
   {
     kind: 'formación',
     edit: EDIT_SCHOOL,
     update: updateEducation,
-    failure: 'No guardamos tu formación.',
+    refused: 'No guardamos tu formación.',
+    unsure: 'No sabemos si se guardó tu formación.',
   },
-])('salir mientras se guarda: $kind', ({ edit, update, failure }) => {
+])('salir mientras se guarda: $kind', ({ edit, update, refused, unsure }) => {
   const saved = { ...CURRENT, ...SCHOOL }
 
   async function leaveSaving() {
@@ -629,9 +637,9 @@ describe.each([
   }
 
   it.each([
-    ['falla', OFFLINE],
-    ['ya no existe', NOT_FOUND],
-  ])('si %s, lo avisa', async (_case, error) => {
+    ['se pierde la respuesta', OFFLINE, unsure],
+    ['ya no existe', NOT_FOUND, refused],
+  ])('si %s, lo avisa', async (_case, error, failure) => {
     const answer = await leaveSaving()
     answer.reject(error)
     await flushPromises()
@@ -739,16 +747,15 @@ describe.each([
     requests: { agrega: createEducation, edita: updateEducation, borra: deleteEducation },
     after: { educations: [{ ...SCHOOL, degree: 'Lo último' }] },
   },
-])('volver a Perfil mientras se guarda: $kind', (item) => {
+])('salir o cerrar sin la respuesta de lo que se guarda: $kind', (item) => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it.each(['agrega', 'edita', 'borra'] as const)('si %s, espera la respuesta', async (action) => {
-    vi.stubGlobal('fetch', () => new Promise(() => {}))
-    const answer = deferred<never>()
-    vi.mocked(item.requests[action]).mockReturnValue(answer.promise)
-    const { main, router, click, field, submit, titles } = await mountItems()
+  type Action = keyof typeof item.requests
+  type Screen = Awaited<ReturnType<typeof mountItems>>
+
+  async function send(action: Action, { click, field, submit }: Screen) {
     if (action === 'borra') {
       await click(item.remove)
       await click('Borrar')
@@ -758,15 +765,68 @@ describe.each([
       await field('Inicio *').setValue('2015-03-01')
       await submit()
     }
+  }
+
+  const latest = () => ({ ...structuredClone(PROFILE), ...item.after })
+
+  it.each(['agrega', 'edita', 'borra'] as const)('si %s, espera la respuesta', async (action) => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const answer = deferred<never>()
+    vi.mocked(item.requests[action]).mockReturnValue(answer.promise)
+    const screen = await mountItems()
+    const { main, router, titles } = screen
+    await send(action, screen)
     expect(item.requests[action]).toHaveBeenCalledOnce()
     await router.push('/candidato/postulaciones')
     await router.push('/candidato/perfil')
     await flushPromises()
     expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
 
-    vi.mocked(getOwnProfile).mockResolvedValue({ ...structuredClone(PROFILE), ...item.after })
+    vi.mocked(getOwnProfile).mockResolvedValue(latest())
     answer.reject(OFFLINE)
     await flushPromises()
     expect(titles()).toContain('Lo último')
+  })
+
+  it.each([
+    ['agrega', 'No sabemos si se guardó'],
+    ['edita', 'No sabemos si se guardó'],
+    ['borra', 'No sabemos si se borró'],
+  ] as const)('si %s y se pierde, al cancelar muestra lo último', async (action, notice) => {
+    vi.mocked(item.requests[action]).mockRejectedValue(OFFLINE)
+    const screen = await mountItems()
+    const { main, dialog, click, titles } = screen
+    await send(action, screen)
+    expect(dialog().get('[role="alert"]').text()).toContain(notice)
+
+    vi.mocked(getOwnProfile).mockResolvedValue(latest())
+    await click('Cancelar')
+    expect(dialog().exists()).toBe(false)
+    expect(titles()).toContain('Lo último')
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it.each(['agrega', 'edita', 'borra'] as const)(
+    'si %s y la API lo rechaza, al cancelar no vuelve a pedir nada',
+    async (action) => {
+      vi.mocked(item.requests[action]).mockRejectedValue(REFUSED)
+      const screen = await mountItems()
+      await send(action, screen)
+      expect(screen.dialog().get('[role="alert"]').text()).toBe('Demasiados intentos.')
+
+      const calls = vi.mocked(getOwnProfile).mock.calls.length
+      await screen.click('Cancelar')
+      expect(getOwnProfile).toHaveBeenCalledTimes(calls)
+    },
+  )
+
+  it('si al agregar se pierde y al reintentar se guarda, muestra las dos', async () => {
+    const created = { ...CURRENT, ...SCHOOL, id: '44444444-4444-4444-8444-444444444444' }
+    vi.mocked(item.requests.agrega).mockRejectedValueOnce(OFFLINE).mockResolvedValueOnce(created)
+    const screen = await mountItems()
+    await send('agrega', screen)
+    vi.mocked(getOwnProfile).mockResolvedValue(latest())
+    await screen.submit()
+    expect(screen.titles()).toContain('Lo último')
   })
 })
