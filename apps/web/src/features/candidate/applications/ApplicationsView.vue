@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ApplicationForCandidate, JobOfferCard } from '@swipzen/shared/common'
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getApplications } from '../../../api/candidate/applications'
 import { confirmMatch } from '../../../api/candidate/matches'
@@ -15,6 +15,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { offersBeingSaved } from '../deck/decisions'
 import { fitTitle } from '../fitTitle'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
 import { hasChanged } from './hasChanged'
@@ -36,20 +37,34 @@ const confirming = ref<string | null>(null)
 const accepted = computed(() => applications.value?.filter(({ status }) => status === 'ACCEPTED'))
 const others = computed(() => applications.value?.filter(({ status }) => status !== 'ACCEPTED'))
 
-const loading = new AbortController()
+let loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
 
-// The list goes away while it loads: with nothing to withdraw meanwhile, an answer that comes late
-// cannot undo a withdrawal.
+const sendingIds = computed(() => offersBeingSaved('APPLY'))
+
+// It only adds the ones that are new: an answer that comes late cannot undo a withdrawal.
 async function load() {
-  applications.value = null
+  loading.abort()
+  loading = new AbortController()
+  const { signal } = loading
+  if (!applications.value?.length) applications.value = null
   loadError.value = null
   try {
-    applications.value = await getApplications(loading.signal)
+    const answer = await getApplications(signal)
+    if (signal.aborted) return
+    const shown = applications.value ?? []
+    const known = new Set(shown.map(({ id }) => id))
+    applications.value = [...answer.filter(({ id }) => !known.has(id)), ...shown]
   } catch (error) {
-    if (!loading.signal.aborted) loadError.value = apiErrorMessage(error)
+    if (!signal.aborted && !applications.value) loadError.value = apiErrorMessage(error)
   }
 }
+
+// Also after one that failed: the API may have saved it without its answer arriving. With an error
+// on screen, its own button loads the list.
+watch(sendingIds, (now, before) => {
+  if (!loadError.value && before.some((id) => !now.includes(id))) void load()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
@@ -120,6 +135,7 @@ async function openMatch(id: string, application: ApplicationForCandidate) {
 // The button that was pressed goes with the list, so the focus waits in the title.
 async function reload() {
   withdrawing.value = null
+  applications.value = null
   const loaded = load()
   // The dialog keeps the focus in it. Without one, the person may have moved it.
   const movesFocus = !confirming.value || isFocusLost()
@@ -171,9 +187,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!applications"
+      v-else-if="!applications || (applications.length === 0 && sendingIds.length > 0)"
       size="lg"
-      label="Buscando tus postulaciones"
+      :label="sendingIds.length > 0 ? 'Enviando tu postulación' : 'Buscando tus postulaciones'"
       class="w-full justify-center py-12"
     />
     <EmptyState

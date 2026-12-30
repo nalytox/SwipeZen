@@ -1,28 +1,38 @@
-import type { SwipeDirection } from '@swipzen/shared/common'
+import type { ApplicationInput } from '@swipzen/shared/candidate'
+import type { ApplicationForCandidate, SwipeDirection } from '@swipzen/shared/common'
 import { shallowReactive } from 'vue'
+import { apply } from '../../../api/candidate/applications'
 import { swipeOffer } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 
+type Decision = SwipeDirection | 'APPLY'
+
 // Outlives each screen: going to Explorar before the API saves a decision would show its offer
 // again. With the session, because the next account may still have that offer to decide.
-const inFlight = shallowReactive(
-  new Set<{ id: string; direction: SwipeDirection; session: number }>(),
-)
+const inFlight = shallowReactive(new Set<{ id: string; decision: Decision; session: number }>())
 
-export async function saveDecision(id: string, direction: SwipeDirection): Promise<void> {
-  const sent = { id, direction, session: currentSession() }
+async function track<T>(id: string, decision: Decision, request: Promise<T>): Promise<T> {
+  const sent = { id, decision, session: currentSession() }
   inFlight.add(sent)
   try {
-    await swipeOffer(id, direction)
+    return await request
   } finally {
     inFlight.delete(sent)
   }
 }
 
+export function saveDecision(id: string, direction: SwipeDirection): Promise<void> {
+  return track(id, direction, swipeOffer(id, direction))
+}
+
+export function sendApplication(input: ApplicationInput): Promise<ApplicationForCandidate> {
+  return track(input.jobOfferId, 'APPLY', apply(input))
+}
+
 // Reactive: a screen can follow it.
-export function offersBeingSaved(direction?: SwipeDirection): string[] {
+export function offersBeingSaved(decision?: Decision): string[] {
   return [...inFlight]
     .filter((sent) => sent.session === currentSession())
-    .filter((sent) => !direction || sent.direction === direction)
+    .filter((sent) => !decision || sent.decision === decision)
     .map(({ id }) => id)
 }

@@ -8,7 +8,6 @@ import {
   type RouteLocationNormalized,
   type RouteLocationRaw,
 } from 'vue-router'
-import { apply } from '../../../api/candidate/applications'
 import { getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -20,7 +19,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast, type ToastKind } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { saveDecision } from '../deck/decisions'
+import { saveDecision, sendApplication } from '../deck/decisions'
 import { swipeFailure } from '../deck/swipeFailure'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, mayHaveArrived, type ApplyFailure } from './applyFailure'
@@ -235,7 +234,7 @@ async function send() {
   sendError.value = null
   try {
     // Built from the questions of the offer: the draft may answer one that is no longer there.
-    await apply({
+    await sendApplication({
       jobOfferId: props.offer.id,
       answers: questions.value.flatMap(({ id, answer }) =>
         answer === undefined ? [] : [{ questionId: id, answer }],

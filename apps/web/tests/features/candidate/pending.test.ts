@@ -1,13 +1,16 @@
 import type { PendingOffer } from '@swipzen/shared/candidate'
+import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apply } from '../../../src/api/candidate/applications'
 import { discardPending, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
-import { saveDecision } from '../../../src/features/candidate/deck/decisions'
+import { saveDecision, sendApplication } from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
 import { mountExplore, NOT_FOUND, offerCard, OFFLINE } from './mountExplore'
 
+vi.mock('../../../src/api/candidate/applications')
 vi.mock('../../../src/api/candidate/feed')
 vi.mock('../../../src/api/candidate/profile')
 
@@ -302,6 +305,38 @@ describe('con una decisión todavía en camino', () => {
       expect(focused()).toBe('Cargo 3')
     },
   )
+})
+
+describe('con una postulación todavía en camino', () => {
+  async function applyWhileOpen() {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const screen = await open()
+    void sendApplication({ jobOfferId: idOf(1), answers: [], coverLetter: null }).catch(() => {})
+    await flushPromises()
+    return { ...screen, answer }
+  }
+
+  it('al enviarse sale de la lista, y si tenía el foco pasa al título', async () => {
+    const screen = await applyWhileOpen()
+    screen.button('Postular a Cargo 1 de Nube Canela Software')!.element.focus()
+    vi.mocked(getPending).mockResolvedValue([pending(2), pending(3, false)])
+    screen.answer.reject(OFFLINE)
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 2', 'Cargo 3'])
+    expect(focused()).toBe('Por completar')
+  })
+
+  it('si no se guardó, sigue ahí y nada mueve el foco', async () => {
+    const screen = await applyWhileOpen()
+    const button = screen.button('Postular a Cargo 1 de Nube Canela Software')!.element
+    button.focus()
+    screen.answer.reject(OFFLINE)
+    await flushPromises()
+    expect(getPending).toHaveBeenCalledTimes(2)
+    expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2', 'Cargo 3'])
+    expect(document.activeElement).toBe(button)
+  })
 })
 
 describe('descartar', () => {

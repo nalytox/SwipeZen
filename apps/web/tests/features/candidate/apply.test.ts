@@ -1071,6 +1071,35 @@ describe('irse mientras se envía', () => {
     return { ...screen, response: answer, download, leaving }
   }
 
+  // The API saves it before its answer arrives, also when the answer gets lost.
+  it.each([
+    ['se envía', null],
+    ['se pierde la respuesta', OFFLINE],
+  ])('si %s con Postulaciones o Por completar abierta, se ponen al día', async (_name, error) => {
+    for (const path of ['/candidato/postulaciones', '/candidato/por-completar']) {
+      vi.mocked(getApplications).mockResolvedValue([])
+      vi.mocked(getPending).mockResolvedValue([{ offer: offerCard(1), isOpen: true }])
+      const response = deferred<ApplicationForCandidate>()
+      vi.mocked(apply).mockReturnValueOnce(response.promise)
+      const { main, router, submit, toLastStep, wrapper } = await open()
+      await toLastStep()
+      await submit()
+      await router.push(path)
+      await flushPromises()
+      expect(main.text()).not.toContain('Aún no postulas')
+
+      vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+      vi.mocked(getPending).mockResolvedValue([])
+      if (error) response.reject(error)
+      else response.resolve(APPLICATION)
+      await flushPromises()
+      if (path.endsWith('postulaciones')) expect(main.get('li').text()).toContain('Cargo 1')
+      else expect(main.text()).toContain('Nada por completar')
+      wrapper.unmount()
+      sessionStorage.clear()
+    }
+  })
+
   it.each<[string, ApiRequestError | null, string, string[]]>([
     ['se envía', null, 'Enviamos tu postulación a «Cargo 1».', []],
     [

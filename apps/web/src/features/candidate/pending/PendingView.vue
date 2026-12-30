@@ -36,8 +36,8 @@ onBeforeUnmount(() => loading.value?.abort())
 
 const savingIds = computed(() => offersBeingSaved('RIGHT'))
 
-// It only adds the offers that are new: one that is being discarded waits for its own answer, one
-// already discarded does not come back, and no button loses the focus.
+// It keeps the list on screen: one that is being discarded waits for its own answer, one already
+// discarded does not come back, and only the offers that are gone, as after applying, leave.
 async function load() {
   loading.value?.abort()
   const controller = new AbortController()
@@ -48,7 +48,15 @@ async function load() {
     if (controller.signal.aborted) return
     const added = answer.filter(({ offer }) => !seen.has(offer.id))
     for (const { offer } of added) seen.add(offer.id)
-    pending.value = [...added, ...(pending.value ?? [])]
+    const current = new Set(answer.map(({ offer }) => offer.id))
+    const kept = pending.value?.filter(
+      ({ offer }) => current.has(offer.id) || discarding.value.has(offer.id),
+    )
+    const focused = document.activeElement
+    pending.value = [...added, ...(kept ?? [])]
+    void nextTick(() => {
+      if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
+    })
   } catch (error) {
     if (controller.signal.aborted) return
     if (!pending.value?.length) loadError.value = apiErrorMessage(error)
@@ -58,9 +66,12 @@ async function load() {
 
 // Also after one that failed: the API may have saved it without its answer arriving. With an error
 // on screen, its own button loads the list.
-watch(savingIds, (now, before) => {
-  if (!loadError.value && before.some((id) => !now.includes(id))) void load()
-})
+watch(
+  () => offersBeingSaved(),
+  (now, before) => {
+    if (!loadError.value && before.some((id) => !now.includes(id))) void load()
+  },
+)
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
