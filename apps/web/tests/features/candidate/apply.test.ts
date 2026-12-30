@@ -1197,6 +1197,19 @@ describe('irse mientras se envía', () => {
       expect(titles()).toEqual(['Ya postulaste'])
     })
 
+    it.each<[string, ApiRequestError, string]>([
+      ['la oferta cerró', JOB_NOT_OPEN, 'Ya no está disponible'],
+      ['ya había postulado', failure(409, 'APPLICATION_DUPLICATE'), 'Ya postulaste'],
+    ])(
+      'si se rechaza porque %s, lo dice en vez de empezar de nuevo',
+      async (_name, error, title) => {
+        const { response, titles } = await comeBack()
+        response.reject(error)
+        await flushPromises()
+        expect(titles()).toEqual([title])
+      },
+    )
+
     it('si no se envió, sigue donde iba', async () => {
       const { response, titles } = await comeBack()
       response.reject(OFFLINE)

@@ -2,10 +2,20 @@ import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../../../src/api/candidate/applications'
-import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
+import {
+  countFeed,
+  discardPending,
+  getFeed,
+  getOffer,
+  swipeOffer,
+} from '../../../src/api/candidate/feed'
 import { ApiRequestError, fileUrl, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
-import { saveDecision, sendApplication } from '../../../src/features/candidate/deck/decisions'
+import {
+  discardOffer,
+  saveDecision,
+  sendApplication,
+} from '../../../src/features/candidate/deck/decisions'
 import { createAuthGuard } from '../../../src/router/guards'
 import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
@@ -379,6 +389,29 @@ describe('decidir', () => {
       expect(messages()).toEqual(expected)
     },
   )
+
+  it('si la primera se rechazó sin guardarse, la contraria no avisa', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
+    vi.mocked(swipeOffer)
+      .mockRejectedValueOnce(new ApiRequestError(429, 'RATE_LIMITED', 'Espera un momento.'))
+      .mockRejectedValueOnce(ALREADY_SWIPED)
+    const { click } = await mountExplore()
+    await click('Me interesa')
+    for (const { id } of [...toasts.value]) dismiss(id)
+    await click('Descartar')
+    expect(swipeOffer).toHaveBeenCalledTimes(2)
+    expect(messages()).toEqual([])
+  })
+
+  it('un descarte de Por completar sin respuesta no cuenta como un «Me interesa»', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
+    vi.mocked(discardPending).mockRejectedValueOnce(OFFLINE)
+    vi.mocked(swipeOffer).mockRejectedValueOnce(ALREADY_SWIPED)
+    const { click } = await mountExplore()
+    await expect(discardOffer(offerCard(1).id)).rejects.toThrow()
+    await click('Descartar')
+    expect(messages()).toEqual([])
+  })
 
   it('lo que quedó sin respuesta no se le cuenta a la cuenta siguiente', async () => {
     vi.mocked(getFeed).mockResolvedValue(page(cards(1)))

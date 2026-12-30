@@ -18,7 +18,8 @@ interface Sent {
 // Outlives each screen: going to Explorar before the API saves a decision would show its offer
 // again. With the session, because the next account may still have that offer to decide.
 const inFlight = shallowReactive(new Set<Sent>())
-// The API may have saved one of these without its answer arriving.
+// The API may have saved one of these without its answer arriving. Not a discard: its offer was
+// already decided.
 const unconfirmed = new Set<Sent>()
 
 async function track<T>(id: string, decision: Decision, request: Promise<T>): Promise<T> {
@@ -27,7 +28,7 @@ async function track<T>(id: string, decision: Decision, request: Promise<T>): Pr
   try {
     return await request
   } catch (error) {
-    if (mayHaveArrived(error)) unconfirmed.add(sent)
+    if (decision !== 'DISCARD' && mayHaveArrived(error)) unconfirmed.add(sent)
     throw error
   } finally {
     inFlight.delete(sent)

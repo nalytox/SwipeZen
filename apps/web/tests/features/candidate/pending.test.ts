@@ -532,8 +532,10 @@ describe('descartar', () => {
       screen.answer.reject(OFFLINE)
       await flushPromises()
       expect(messages()).toHaveLength(1)
+      const calls = vi.mocked(getPending).mock.calls.length
       await screen.click(DISCARD_1)
       expect(names(screen)).toEqual(['Cargo 2'])
+      expect(getPending).toHaveBeenCalledTimes(calls)
     })
   })
 

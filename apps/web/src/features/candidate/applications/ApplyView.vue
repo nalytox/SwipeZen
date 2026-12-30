@@ -18,7 +18,7 @@ import { fitTitle } from '../fitTitle'
 import { isNotFound } from '../profile/profileItems'
 import { currentResume, describeMissing } from '../profile/requirements'
 import { useApplyDraftStore } from './applyDraft'
-import type { ApplyFailure } from './applyFailure'
+import { applyFailure, type ApplyFailure } from './applyFailure'
 import ApplyWizard from './ApplyWizard.vue'
 
 const props = defineProps<{ id: string }>()
@@ -86,13 +86,12 @@ async function loadCandidate() {
   )
   isSending.value = sent !== undefined
   try {
-    const wasSent = await sent?.request.then(
-      () => true,
-      () => false,
-    )
+    const answer = await sent?.request.then(() => 'sent' as const, applyFailure)
     if (signal.aborted) return
     isSending.value = false
-    if (wasSent) result.value = 'sent'
+    if (answer === 'sent' || answer === 'duplicate' || answer === 'unavailable') {
+      result.value = answer
+    }
     const [profile, resumes, applications] = await Promise.all([
       findProfile(signal),
       getResumes(),

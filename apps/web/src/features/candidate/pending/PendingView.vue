@@ -103,6 +103,7 @@ async function discard(offer: JobOfferCard, event: MouseEvent) {
   const card = button.closest('article')
   const session = currentSession()
   lastPressed = id
+  discardedBefore.delete(id)
   let isGone = true
   try {
     await discardOffer(id)
