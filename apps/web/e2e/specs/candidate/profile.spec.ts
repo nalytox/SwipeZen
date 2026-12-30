@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { expectNoHorizontalOverflow, menu, register } from '../../support/auth'
 
 test('una cuenta nueva completa su perfil y su experiencia, y todo sigue ahí al recargar', async ({
@@ -96,4 +96,51 @@ test('con el perfil a medio escribir, pregunta antes de salir y antes de recarga
   await link('Postulaciones').click()
   await expect(page).toHaveURL('/candidato/postulaciones')
   expect(questions).toHaveLength(2)
+})
+
+// `toBeInViewport` does not tell if the menu covers it.
+function expectUncovered(alert: Locator) {
+  const corners = () =>
+    alert.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      const seen = (x: number, y: number) => element.contains(document.elementFromPoint(x, y))
+      return [seen(left + 1, top + 1), seen(right - 1, bottom - 1)]
+    })
+  return expect.poll(corners).toEqual([true, true])
+}
+
+test('si falla guardar con Enter desde un campo de arriba, el error queda a la vista', async ({
+  page,
+}) => {
+  await register(page, /busco empleo/i)
+  await expect(page).toHaveURL('/candidato')
+  await menu(page, 'Candidato').getByRole('link', { name: 'Perfil' }).click()
+  await page.getByLabel('Nombre *').fill('Rocío')
+  await page.getByLabel('Apellido *').fill('Paredes')
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await page.getByRole('button', { name: 'Editar perfil' }).click()
+  await expect(page.getByLabel('Nombre *')).toBeFocused()
+
+  await page.route('**/candidates/me**', (route) =>
+    route.request().method() === 'GET' ? route.fallback() : route.abort(),
+  )
+  await page.keyboard.press('Enter')
+  await expectUncovered(page.getByRole('main').getByRole('alert'))
+  await expect(page.getByLabel('Nombre *')).toBeFocused()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+
+  const dialog = page.getByRole('dialog')
+  for (const [add, fields] of [
+    ['Agregar experiencia', ['Empresa', 'Cargo']],
+    ['Agregar formación', ['Institución', 'Título o curso']],
+  ] as const) {
+    await page.getByRole('button', { name: add }).click()
+    await dialog.getByLabel('Inicio').fill('2023-01-01')
+    for (const label of fields) await dialog.getByLabel(label).fill('Frigorífico Sur')
+    const first = dialog.getByLabel(fields[1])
+    await first.press('Enter')
+    await expectUncovered(dialog.getByRole('alert'))
+    await expect(first).toBeFocused()
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  }
 })

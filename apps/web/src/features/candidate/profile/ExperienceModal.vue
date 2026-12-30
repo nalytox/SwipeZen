@@ -13,6 +13,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
+import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ experience: Experience | null }>()
@@ -82,14 +83,12 @@ async function submit() {
         toast.show(`No guardamos tu experiencia. ${message}`, 'error')
       }
     } else if (props.experience && isNotFound(error)) emit('gone')
-    else apiError.value = message
+    else {
+      apiError.value = message
+      void showSaveError(root.value)
+    }
   } finally {
     submitting.value = false
-  }
-  if (apiError.value) {
-    // The button lost the focus while it was disabled.
-    await nextTick()
-    root.value?.querySelector<HTMLElement>('[type="submit"]')?.focus()
   }
 }
 </script>
@@ -143,7 +142,7 @@ async function submit() {
           :readonly="submitting"
           :error="errors.description"
         />
-        <FormAlert v-if="apiError" :message="apiError" class="mt-1" />
+        <FormAlert v-if="apiError" :message="apiError" class="mt-1 scroll-mb-4" />
         <template #actions>
           <AppButton variant="secondary" :disabled="submitting" @click="close">Cancelar</AppButton>
           <AppButton type="submit" :loading="submitting">Guardar</AppButton>

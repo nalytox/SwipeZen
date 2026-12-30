@@ -25,8 +25,12 @@ const RESUME: Resume = {
 
 const { toasts, dismiss } = useToast()
 
+// jsdom does not have it.
+const scrollIntoView = vi.fn()
+
 beforeEach(() => {
   vi.resetAllMocks()
+  Element.prototype.scrollIntoView = scrollIntoView
   // The view updates its lists in place, so each test needs its own copy.
   vi.mocked(getOwnProfile).mockResolvedValue(structuredClone(PROFILE))
   vi.mocked(getResumes).mockResolvedValue([])
@@ -513,6 +517,33 @@ describe('editar el perfil', () => {
     expect(locked()).not.toContain(true)
     expect(field('Sobre ti').element.value).toBe('Otro texto')
     expect(field('Comuna').element.value).toBe('')
+  })
+
+  it.each([
+    ['con clic en el botón, el foco vuelve a él', 'Guardar perfil'],
+    ['con Enter en un campo, el foco sigue en ese campo', 'Nombre *'],
+    ['y la persona ya lo movió, no se lo quita', 'menú'],
+  ])('si falla el guardado %s', async (_case, where) => {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, click, button, field, submit } = await mountProfile()
+    await click('Editar perfil')
+    const save = button('Guardar perfil')!.element
+    const link = document.querySelector<HTMLElement>('nav a')!
+    if (where === 'Nombre *') field(where).element.focus()
+    else save.focus()
+    await submit()
+    if (where === 'menú') link.focus()
+    // As a browser does with a button that gets disabled.
+    if (where === 'Guardar perfil') save.blur()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    const expected = { 'Guardar perfil': save, 'Nombre *': field('Nombre *').element, menú: link }
+    expect(document.activeElement).toBe(expected[where as keyof typeof expected])
+    // Next to the button, which can be off screen.
+    expect(scrollIntoView.mock.contexts).toEqual([main.get('[role="alert"]').element])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
   })
 })
 
