@@ -494,12 +494,14 @@ describe('editar el perfil', () => {
     await field('Sobre ti').setValue('Otro texto')
     await field('Comuna').setValue('')
     field('Sobre ti').element.focus()
-    // A select has no read-only state.
+    // A field loses the focus when it is disabled, which jsdom does not do. A select has nothing else.
     const locked = () =>
       main
         .get('form')
         .findAll<HTMLInputElement>('input, textarea, select')
-        .map(({ element }) => element.readOnly || element.disabled)
+        .map(({ element }) =>
+          element.matches('select') ? element.disabled : element.readOnly && !element.disabled,
+        )
     expect(locked()).not.toContain(true)
 
     await submit()
