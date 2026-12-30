@@ -1,12 +1,21 @@
+import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withdrawApplication } from '../../../src/api/candidate/applications'
+import { confirmMatch } from '../../../src/api/candidate/matches'
 import { countFeed, discardPending, getFeed, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile } from '../../../src/api/candidate/profile'
-import { discardOffer, saveDecision } from '../../../src/features/candidate/deck/decisions'
+import {
+  discardOffer,
+  saveDecision,
+  sendMatch,
+  sendWithdrawal,
+} from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
 import {
   ALREADY_SWIPED,
   JOB_NOT_OPEN,
+  matchDetail,
   mountExplore,
   NOT_FOUND,
   offerCard,
@@ -15,9 +24,18 @@ import {
   stubScreen,
 } from './mountExplore'
 
+vi.mock('../../../src/api/candidate/applications')
 vi.mock('../../../src/api/candidate/feed')
+vi.mock('../../../src/api/candidate/matches')
 vi.mock('../../../src/api/candidate/profile')
 
+const application: ApplicationForCandidate = {
+  id: '5d19b1f7-12c5-4533-83cf-9508df22dec9',
+  status: 'ACCEPTED',
+  submittedAt: '2026-12-27T12:00:00.000Z',
+  decidedAt: null,
+  jobOffer: offerCard(1),
+}
 const OPEN = '/candidato?filtros=1'
 
 beforeEach(() => {
@@ -518,13 +536,19 @@ describe('el botón dice cuántas ofertas hay', () => {
     expect(wrapper.text()).toContain('Ver 1 oferta')
   })
 
-  it.each<[string, (id: string) => Promise<void>, Error | null]>([
+  it.each<[string, (id: string) => Promise<unknown>, Error | null]>([
     ['una decisión que falla', (id) => saveDecision(id, 'LEFT'), OFFLINE],
     ['un descarte de Por completar', discardOffer, null],
+    ['un retiro', () => sendWithdrawal(application), null],
+    ['un Match', () => sendMatch(application), null],
   ])('no cuenta de nuevo al terminar %s', async (_name, send, error) => {
     const answer = deferred<void>()
     vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
     vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
+    vi.mocked(withdrawApplication).mockImplementationOnce(() =>
+      answer.promise.then(() => application),
+    )
+    vi.mocked(confirmMatch).mockImplementationOnce(() => answer.promise.then(() => matchDetail(1)))
     const { router } = await mountExplore('/candidato/matches')
     void send(offerCard(1).id).catch(() => {})
     await router.push(OPEN)

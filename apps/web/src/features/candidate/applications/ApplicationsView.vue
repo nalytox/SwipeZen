@@ -3,7 +3,7 @@ import type { ApplicationForCandidate, JobOfferCard } from '@swipzen/shared/comm
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getApplications } from '../../../api/candidate/applications'
-import { confirmMatch } from '../../../api/candidate/matches'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -15,7 +15,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { offersBeingSaved } from '../deck/decisions'
+import { offersBeingSaved, sendMatch } from '../deck/decisions'
 import { fitTitle } from '../fitTitle'
 import { isFocusLost } from '../isFocusLost'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
@@ -42,8 +42,14 @@ let loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
 
 const sendingIds = computed(() => offersBeingSaved('APPLY'))
+// On their way since an earlier visit, whose screen can no longer update the list.
+const changedBefore = offersBeingSaved('WITHDRAW', 'MATCH')
+const pendingIds = computed(() => [
+  ...sendingIds.value,
+  ...offersBeingSaved('WITHDRAW', 'MATCH').filter((id) => changedBefore.includes(id)),
+])
 
-// It only adds the ones that are new: an answer that comes late cannot undo a withdrawal.
+// An answer that comes late cannot undo a withdrawal, which is final.
 async function load() {
   loading.abort()
   loading = new AbortController()
@@ -53,9 +59,12 @@ async function load() {
   try {
     const answer = await getApplications(signal)
     if (signal.aborted) return
-    const shown = applications.value ?? []
-    const known = new Set(shown.map(({ id }) => id))
-    applications.value = [...answer.filter(({ id }) => !known.has(id)), ...shown]
+    const withdrawn = applications.value?.filter(({ status }) => status === 'WITHDRAWN')
+    const focused = document.activeElement
+    applications.value = answer.map((item) => withdrawn?.find(({ id }) => id === item.id) ?? item)
+    void nextTick(() => {
+      if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
+    })
   } catch (error) {
     if (signal.aborted) return
     const reason = apiErrorMessage(error)
@@ -67,7 +76,7 @@ let latest = load()
 
 // Also after one that failed: the API may have saved it without its answer arriving. With an error
 // on screen, its own button loads the list.
-watch(sendingIds, (now, before) => {
+watch(pendingIds, (now, before) => {
   if (!loadError.value && before.some((id) => !now.includes(id))) latest = load()
 })
 
@@ -95,11 +104,17 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
   if (confirming.value) return
   const button = event.currentTarget as HTMLElement
   confirming.value = application.id
+  const session = currentSession()
   try {
-    const { id } = await confirmMatch(application.id)
-    if (await isStillHere()) await openMatch(id, application)
+    const { id } = await sendMatch(application)
+    if (await isStillHere()) await openMatch(id)
+    // Also when they went somewhere else, but not to another account.
+    if (router.currentRoute.value.params.id !== id && session === currentSession()) {
+      showConfirmed(application)
+    }
   } catch (error) {
-    if (!(await isStillHere())) return
+    const isHere = await isStillHere()
+    if (session !== currentSession()) return
     if (hasChanged(error)) {
       await onChanged(application, 'MATCH')
       return
@@ -107,7 +122,7 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
     const { companyName } = application.jobOffer
     // It may have arrived without its answer.
     toast.show(
-      `No sabemos si tu Match con ${companyName} quedó confirmado. Inténtalo de nuevo.`,
+      `No sabemos si tu Match con ${companyName} quedó confirmado. ${isHere ? 'Inténtalo de nuevo.' : 'Revísalo en Postulaciones.'}`,
       'error',
     )
     const movesFocus = isFocusLost()
@@ -119,16 +134,14 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
   }
 }
 
-async function openMatch(id: string, application: ApplicationForCandidate) {
+async function openMatch(id: string) {
   try {
     await router.push({ name: 'candidate.match', params: { id } })
   } catch {
     // Below, because a navigation that another one replaced does not reject.
   }
   // The screen could not be opened, but the Match is there.
-  if (!(await isStillHere())) return
-  await reload()
-  if (await isStillHere()) showConfirmed(application)
+  if (await isStillHere()) await reload()
 }
 
 // The button that was pressed goes with the list, so the focus waits in the title.
@@ -154,11 +167,13 @@ function showConfirmed({ jobOffer }: ApplicationForCandidate) {
 }
 
 async function onChanged(application: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
-  await reload()
+  const session = currentSession()
+  if (await isStillHere()) await reload()
+  const isHere = await isStillHere()
   // Without the list nobody knows how it is now, and the screen already says that it failed.
-  if (!(await isStillHere()) || !applications.value) return
+  if (session !== currentSession() || (isHere && !applications.value)) return
   const name = `Tu postulación a «${application.jobOffer.title}»`
-  const status = applications.value.find(({ id }) => id === application.id)?.status
+  const status = applications.value?.find(({ id }) => id === application.id)?.status
   // An earlier try may have arrived without its answer.
   if (status !== wanted) toast.show(`${name} ya había cambiado.`, 'error')
   else if (wanted === 'MATCH') showConfirmed(application)

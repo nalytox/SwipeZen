@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
-import { withdrawApplication } from '../../../api/candidate/applications'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
@@ -9,6 +8,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { sendWithdrawal } from '../deck/decisions'
 import { hasChanged } from './hasChanged'
 import { useStillHere } from './useStillHere'
 
@@ -43,7 +43,7 @@ async function confirm() {
   sending.value = true
   const session = currentSession()
   try {
-    emit('withdrawn', await withdrawApplication(props.application.id))
+    emit('withdrawn', await sendWithdrawal(props.application))
   } catch (error) {
     if (!(await isStillHere())) {
       if (session === currentSession()) notifyFailure(error)
