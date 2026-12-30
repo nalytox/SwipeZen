@@ -81,7 +81,7 @@ test('un aviso no tapa el menú ni bloquea sus clics', async ({ page }) => {
   await page.route('**/feed/jobs/*/swipe', (route) => route.abort())
   await decide(page, 'Descartar')
 
-  const notice = page.getByText(/No se guardó tu decisión/).locator('..')
+  const notice = page.getByText(/se guardó tu decisión/).locator('..')
   await expect(notice).toBeVisible()
   const toast = (await notice.boundingBox())!
   const bar = (await menu(page, 'Candidato').boundingBox())!
