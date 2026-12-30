@@ -3,31 +3,34 @@ import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express, { type Express, type RequestHandler } from 'express'
 import helmet from 'helmet'
+import pg from 'pg'
 import { env } from './config/env'
 import { AppError } from './lib/errors'
 import { logger } from './lib/logger'
-import { prisma } from './lib/prisma'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler'
 import { createApiRouter } from './routes'
 
-const HEALTH_LIMIT_MS = 3000
+// Una conexión propia: si la red queda muda, los sondeos no gastan las del resto de la API.
+// query_timeout no va en el pool de Prisma: una transacción cortada volvería abierta al pool.
+const healthPool = new pg.Pool({
+  connectionString: env.databaseUrl,
+  max: 1,
+  connectionTimeoutMillis: 1500,
+  query_timeout: 1500,
+})
+// Sin esto, un corte con la conexión libre botaría el proceso. El error completo trae al cliente de pg.
+healthPool.on('error', ({ message }) =>
+  logger.warn({ reason: message }, 'Se cortó la conexión de los sondeos'),
+)
 
 let ping: Promise<unknown> | undefined
 
-async function pingDatabase(): Promise<void> {
-  let timer: NodeJS.Timeout | undefined
-  const limit = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('La base no respondió a tiempo')), HEALTH_LIMIT_MS)
-  })
-  // El límite no cancela la consulta: con una por sondeo, una base colgada agotaría las conexiones.
-  ping ??= prisma.$queryRaw`SELECT 1`.finally(() => {
+// La ruta es pública: los sondeos simultáneos comparten la consulta en curso.
+function pingDatabase(): Promise<unknown> {
+  ping ??= healthPool.query('SELECT 1').finally(() => {
     ping = undefined
   })
-  try {
-    await Promise.race([ping, limit])
-  } finally {
-    clearTimeout(timer)
-  }
+  return ping
 }
 
 const health: RequestHandler = async (_req, res) => {
