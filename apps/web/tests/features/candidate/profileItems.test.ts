@@ -240,8 +240,8 @@ describe('experiencia', () => {
     expect(titles()).toContain('Jefa de mantención')
   })
 
-  it.each(['Borrar', 'Cerrar'])(
-    'si falla el borrado con el foco en «%s», queda ahí',
+  it.each(['«Borrar»', 'el enlace que cierra'])(
+    'si falla el borrado con el foco en %s, queda ahí',
     async (focused) => {
       const answer = deferred<void>()
       vi.mocked(deleteExperience).mockReturnValue(answer.promise)
@@ -250,11 +250,13 @@ describe('experiencia', () => {
       await click('Borrar')
       // The button lost it while it was disabled.
       expect(document.activeElement).toBe(dialog().element)
-      if (focused === 'Cerrar') button('Cerrar')!.element.focus()
+      const close = dialog().get<HTMLElement>('header button').element
+      if (focused !== '«Borrar»') close.focus()
 
       answer.reject(OFFLINE)
       await flushPromises()
-      expect(document.activeElement).toBe(button(focused)!.element)
+      const expected = focused === '«Borrar»' ? button('Borrar')!.element : close
+      expect(document.activeElement).toBe(expected)
     },
   )
 
