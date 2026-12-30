@@ -20,6 +20,7 @@ import { fitTitle } from '../fitTitle'
 import { isFocusLost } from '../isFocusLost'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
 import { hasChanged } from './hasChanged'
+import { unknownOutcome } from './unknownOutcome'
 import { useStillHere } from './useStillHere'
 
 const toast = useToast()
@@ -42,11 +43,12 @@ let loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
 
 const sendingIds = computed(() => offersBeingSaved('APPLY'))
+const changingIds = computed(() => offersBeingSaved('WITHDRAW', 'MATCH'))
 // On their way since an earlier visit, whose screen can no longer update the list.
-const changedBefore = offersBeingSaved('WITHDRAW', 'MATCH')
+const changedBefore = changingIds.value
 const pendingIds = computed(() => [
   ...sendingIds.value,
-  ...offersBeingSaved('WITHDRAW', 'MATCH').filter((id) => changedBefore.includes(id)),
+  ...changingIds.value.filter((id) => changedBefore.includes(id)),
 ])
 
 // An answer that comes late cannot undo a withdrawal, which is final.
@@ -115,6 +117,10 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
   } catch (error) {
     const isHere = await isStillHere()
     if (session !== currentSession()) return
+    if (!isHere) {
+      toast.show(unknownOutcome(application, 'MATCH'), 'error')
+      return
+    }
     if (hasChanged(error)) {
       await onChanged(application, 'MATCH')
       return
@@ -122,7 +128,7 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
     const { companyName } = application.jobOffer
     // It may have arrived without its answer.
     toast.show(
-      `No sabemos si tu Match con ${companyName} quedó confirmado. ${isHere ? 'Inténtalo de nuevo.' : 'Revísalo en Postulaciones.'}`,
+      `No sabemos si tu Match con ${companyName} quedó confirmado. Inténtalo de nuevo.`,
       'error',
     )
     const movesFocus = isFocusLost()
@@ -168,12 +174,17 @@ function showConfirmed({ jobOffer }: ApplicationForCandidate) {
 
 async function onChanged(application: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
   const session = currentSession()
-  if (await isStillHere()) await reload()
+  await reload()
   const isHere = await isStillHere()
+  if (session !== currentSession()) return
+  if (!isHere) {
+    toast.show(unknownOutcome(application, wanted), 'error')
+    return
+  }
   // Without the list nobody knows how it is now, and the screen already says that it failed.
-  if (session !== currentSession() || (isHere && !applications.value)) return
+  if (!applications.value) return
   const name = `Tu postulación a «${application.jobOffer.title}»`
-  const status = applications.value?.find(({ id }) => id === application.id)?.status
+  const status = applications.value.find(({ id }) => id === application.id)?.status
   // An earlier try may have arrived without its answer.
   if (status !== wanted) toast.show(`${name} ya había cambiado.`, 'error')
   else if (wanted === 'MATCH') showConfirmed(application)
@@ -184,6 +195,9 @@ function onClose(isUncertain: boolean) {
   if (isUncertain) void reload()
   else withdrawing.value = null
 }
+
+const isBusy = ({ jobOffer }: ApplicationForCandidate) =>
+  confirming.value !== null || changingIds.value.includes(jobOffer.id)
 
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
@@ -239,7 +253,7 @@ const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyN
             <template #actions>
               <AppButton
                 variant="secondary"
-                :disabled="confirming !== null"
+                :disabled="isBusy(application)"
                 :aria-label="`Declinar ${nameOf(application.jobOffer)}`"
                 @click="askToWithdraw(application)"
               >
@@ -248,7 +262,7 @@ const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyN
               <AppButton
                 :aria-label="`Confirmar Match con ${application.jobOffer.companyName} por ${application.jobOffer.title}`"
                 :loading="confirming === application.id"
-                :disabled="confirming !== null"
+                :disabled="isBusy(application)"
                 @click="confirm(application, $event)"
               >
                 Confirmar Match
@@ -283,7 +297,7 @@ const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyN
             <button
               type="button"
               class="link-quiet text-left disabled:pointer-events-none"
-              :disabled="confirming !== null"
+              :disabled="isBusy(application)"
               :aria-label="`Retirar postulación a ${nameOf(application.jobOffer)}`"
               @click="askToWithdraw(application)"
             >

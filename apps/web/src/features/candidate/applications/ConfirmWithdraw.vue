@@ -10,6 +10,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { sendWithdrawal } from '../deck/decisions'
 import { hasChanged } from './hasChanged'
+import { unknownOutcome } from './unknownOutcome'
 import { useStillHere } from './useStillHere'
 
 const props = defineProps<{ application: ApplicationForCandidate }>()
@@ -46,7 +47,9 @@ async function confirm() {
     emit('withdrawn', await sendWithdrawal(props.application))
   } catch (error) {
     if (!(await isStillHere())) {
-      if (session === currentSession()) notifyFailure(error)
+      if (session === currentSession()) {
+        toast.show(unknownOutcome(props.application, 'WITHDRAWN'), 'error')
+      }
       return
     }
     if (hasChanged(error)) {
@@ -60,17 +63,6 @@ async function confirm() {
     const button: HTMLElement | undefined = confirmButton.value?.$el
     if (document.activeElement?.matches('[role="dialog"]')) button?.focus()
   }
-}
-
-// The person is already somewhere else in the app.
-function notifyFailure(error: unknown) {
-  const title = `«${props.application.jobOffer.title}»`
-  toast.show(
-    hasChanged(error)
-      ? `Tu postulación a ${title} ya había cambiado.`
-      : `No sabemos si se retiró tu postulación a ${title}. Revísala en Postulaciones.`,
-    'error',
-  )
 }
 </script>
 

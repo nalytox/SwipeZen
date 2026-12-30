@@ -474,7 +474,7 @@ describe('retirar', () => {
   it.each<[string, ApiRequestError | null, string[]]>([
     ['resuelve', null, []],
     ['falla', OFFLINE, [UNKNOWN]],
-    ['ya cambió', TRANSITION, [CHANGED]],
+    ['ya cambió', TRANSITION, [UNKNOWN]],
   ])(
     'si sale de la pantalla y después %s, no la mueve, y avisa solo si no se retiró',
     async (_name, error, notices) => {
@@ -530,6 +530,10 @@ describe('retirar', () => {
     await router.push('/candidato/postulaciones')
     await flushPromises()
     expect(row('Cargo 1').text()).toContain('aún no responde')
+    expect(button(RETIRE_1)!.attributes('disabled')).toBeDefined()
+    expect(button('Retirar postulación a Cargo 6 de Empresa 6')!.attributes('disabled')).toBe(
+      undefined,
+    )
 
     const withdrawn = application(1, 'WITHDRAWN')
     vi.mocked(getApplications).mockResolvedValue([withdrawn, ...ALL.slice(1)])
@@ -687,7 +691,7 @@ describe('confirmar el Match', () => {
   const ENDS: [string, string][] = [
     ['resuelve', ALREADY],
     ['falla', UNKNOWN_MATCH],
-    ['ya cambió', 'Tu postulación a «Cargo 2» ya había cambiado.'],
+    ['ya cambió', UNKNOWN_MATCH],
   ]
 
   it.each(ENDS)(
@@ -709,6 +713,30 @@ describe('confirmar el Match', () => {
       expect(getApplications).toHaveBeenCalledOnce()
     },
   )
+
+  it('si reintenta tras un fallo, sale y ya no se puede, no dice que cambió', async () => {
+    const answer = deferred<MatchDetail>()
+    vi.mocked(confirmMatch).mockRejectedValueOnce(OFFLINE).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(CONFIRM_2)
+    await click(CONFIRM_2)
+    await router.push('/candidato/matches')
+    // The first try had arrived.
+    answer.reject(TRANSITION)
+    await flushPromises()
+    expect(messages()).toEqual([UNSENT, UNKNOWN_MATCH])
+  })
+
+  it('si entra otra cuenta mientras la lista se recarga, no le avisa', async () => {
+    vi.mocked(confirmMatch).mockRejectedValueOnce(TRANSITION)
+    const { click, router } = await open()
+    vi.mocked(getApplications).mockReturnValueOnce(deferred<ApplicationForCandidate[]>().promise)
+    await click(CONFIRM_2)
+    startNewSession()
+    await router.push('/candidato/matches')
+    await flushPromises()
+    expect(messages()).toEqual([])
+  })
 
   it('si mientras tanto abrió otro Match, también se entera', async () => {
     const answer = deferred<MatchDetail>()
@@ -746,18 +774,23 @@ describe('confirmar el Match', () => {
     async (_name, error, status, phrase, notice) => {
       const answer = deferred<MatchDetail>()
       vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
-      const { click, router, row } = await open()
+      const { click, router, row, button } = await open()
       await click(CONFIRM_2)
       await router.push('/candidato/matches')
       await router.push('/candidato/postulaciones')
       await flushPromises()
       expect(row('Cargo 2').text()).toContain('Le interesas a Empresa 2')
+      for (const name of [CONFIRM_2, DECLINE_2]) {
+        expect(button(name)!.attributes('disabled')).toBeDefined()
+      }
+      expect(button(CONFIRM_7)!.attributes('disabled')).toBeUndefined()
 
       vi.mocked(getApplications).mockResolvedValue([ALL[0]!, application(2, status)])
       if (error) answer.reject(error)
       else answer.resolve(MATCH)
       await flushPromises()
       expect(row('Cargo 2').text()).toContain(phrase)
+      expect(button(CONFIRM_2)?.attributes('disabled')).toBeUndefined()
       expect(router.currentRoute.value.name).toBe('candidate.applications')
       expect(messages()).toEqual([notice])
     },
@@ -771,8 +804,11 @@ describe('confirmar el Match', () => {
     await router.push('/candidato/matches')
     await router.push('/candidato/postulaciones')
     await flushPromises()
-    button(DECLINE_2)!.element.focus()
-    vi.mocked(getApplications).mockResolvedValue([application(2, 'MATCH')])
+    button(CONFIRM_7)!.element.focus()
+    vi.mocked(getApplications).mockResolvedValue([
+      application(2, 'MATCH'),
+      application(7, 'REJECTED'),
+    ])
     answer.resolve(MATCH)
     await flushPromises()
     expect(focused()).toBe('Postulaciones')
@@ -944,6 +980,6 @@ describe('confirmar el Match', () => {
     await router.push('/candidato/matches')
     reload.resolve([application(2, 'WITHDRAWN')])
     await flushPromises()
-    expect(messages()).toEqual(['Tu postulación a «Cargo 2» ya había cambiado.'])
+    expect(messages()).toEqual([UNKNOWN_MATCH])
   })
 })
