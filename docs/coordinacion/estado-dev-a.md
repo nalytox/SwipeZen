@@ -24,7 +24,7 @@ Para seguir, ver "Por dónde seguir".
 | A3.1 | Fusionada | feat/a3.1-asistente | #24 |
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
-| A4.1 | Fusionada (#30). E2E con la API real, en revisión | feat/a4.1-api-real | #30 |
+| A4.1 | Fusionada, también sus E2E con la API real | feat/a4.1-api-real | #30 y #35 |
 | A4.2 | En revisión: PR en borrador, a la espera de D-032 en la API | feat/a4.2-matches | #36 |
 | M4b.1 y M4b.2 | En revisión, con un flujo de prueba en el emulador | feat/m4b-emulador | #44, #45 y #46 |
 | Demo en línea | En revisión | feat/demo-imagen, docs/despliegue, chore/shared-salud | #47, #48, #68 y #71 |
@@ -98,11 +98,11 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 ## Por dónde seguir
 
 1. Tras cada fusión, pasar la rama siguiente a `main` y volver a correr todo. El orden está en la primera línea de cada PR.
-2. Al entrar el #38 y el #35: pasar el #36 a `main` y marcarlo como listo.
+2. El #36 ya está sobre `main`. Al entrar el #38: correr sus E2E y marcarlo como listo.
 3. Al entrar #53, #54, #55 y #57: pasar el #63 a `main` y marcarlo como listo. Después el #69, el #74, el #78 y el #82, igual.
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
-6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #32, #36, #37, #39 y B3.1.
+6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #36, #37, #39 y B3.1.
 7. Auditoría: van ocho rondas. La API lleva dos seguidas sin fallos (quinta y sexta). La séptima, solo de la web, salió limpia, y la octava, en un navegador con mala señal, encontró dos fallos (#81 y #82). Termina con dos seguidas sin nada nuevo.
 8. Modelo: multilingual-e5-small sin entrenar ya está medido, en `modelos/candidato/RESULTADOS.md` (#51). Sigue lo que corre Felipe en Colab.
 
