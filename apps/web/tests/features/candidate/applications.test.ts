@@ -224,6 +224,16 @@ describe('con un envío todavía en camino', () => {
     expect(names()).toEqual(['Cargo 1'])
   })
 
+  it('con el error de carga a la vista, terminar el envío no lo quita', async () => {
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    const { answer, text } = await openWhileSending([ALL[0]!])
+    expect(text()).toContain('Reintentar')
+    answer.resolve(ALL[0]!)
+    await flushPromises()
+    expect(text()).toContain('Reintentar')
+    expect(getApplications).toHaveBeenCalledOnce()
+  })
+
   it('la nueva se suma sin deshacer un retiro ni cerrar otra confirmación', async () => {
     const { answer, names, wrapper, click } = await openWhileSending([ALL[5]!])
     const list = deferred<ApplicationForCandidate[]>()
