@@ -1,8 +1,7 @@
-import { InstantSchema } from '@swipzen/shared/candidate'
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
 import type { ApplicantsQuery } from '@swipzen/shared/employer'
-import { z } from 'zod'
 import type { Prisma } from '../../../generated/prisma/client'
+import { decodeCursor, encodeCursor } from '../../../lib/cursor'
 import { AppError } from '../../../lib/errors'
 import { prisma } from '../../../lib/prisma'
 
@@ -96,23 +95,9 @@ function toApplication({
   }
 }
 
-const CursorSchema = z.tuple([InstantSchema, z.uuid()])
-
-// Guarda los valores y no la posición: la última de la página puede cambiar de estado entre medio.
-function encodeCursor({ submittedAt, id }: ApplicationForEmployer): string {
-  return Buffer.from(JSON.stringify([submittedAt, id])).toString('base64url')
-}
-
 function afterCursor(cursor: string): Prisma.ApplicationWhereInput {
-  try {
-    const json: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString())
-    const [submittedAt, id] = CursorSchema.parse(json)
-    return { OR: [{ submittedAt: { gt: submittedAt } }, { submittedAt, id: { gt: id } }] }
-  } catch {
-    throw new AppError('VALIDATION_ERROR', {
-      details: [{ path: 'cursor', message: 'El cursor no es válido.' }],
-    })
-  }
+  const [submittedAt, id] = decodeCursor(cursor)
+  return { OR: [{ submittedAt: { gt: submittedAt } }, { submittedAt, id: { gt: id } }] }
 }
 
 export async function listApplicants(
@@ -134,7 +119,10 @@ export async function listApplicants(
   })
   const items = rows.slice(0, PAGE_SIZE).map(toApplication)
   const last = items.at(-1)
-  return { items, nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last) : null }
+  return {
+    items,
+    nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last.submittedAt, last.id) : null,
+  }
 }
 
 export async function getApplication(userId: string, id: string): Promise<ApplicationForEmployer> {
