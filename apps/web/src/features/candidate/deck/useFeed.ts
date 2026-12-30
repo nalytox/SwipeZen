@@ -3,7 +3,8 @@ import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
 import { computed, onScopeDispose, readonly, ref, shallowRef, watch, type Ref } from 'vue'
 import { getFeed } from '../../../api/candidate/feed'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { offersBeingSaved, saveDecision } from './decisions'
+import { decisionsInFlight, saveDecision } from './decisions'
+import { swipeFailure } from './swipeFailure'
 
 const NEXT_PAGE_AT = 3
 
@@ -15,8 +16,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
   const error = ref<string | null>(null)
   // Kept when the filters change: the API may build the new list before saving a decision that is
   // still on its way, and if that one fails, its offer has to come back.
-  // A copy of what is in flight: following it would put a card that fails on top of the one in view.
-  const decided = ref(new Set(offersBeingSaved()))
+  const decided = ref(new Set<string>())
   let controller = new AbortController()
 
   const remaining = computed(() => offers.value.filter(({ id }) => !decided.value.has(id)))
@@ -53,6 +53,18 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     others.splice(others.indexOf(shown) + 1, 0, returning)
     offers.value = others
   }
+
+  // Decided on another screen, which already tells the person if it fails.
+  async function follow(id: string, request: Promise<unknown>) {
+    decided.value.add(id)
+    try {
+      await request
+    } catch (cause) {
+      const { kind } = swipeFailure(cause, '')
+      if (kind === 'profile' || kind === 'unsaved') restore(id)
+    }
+  }
+  for (const { id, request } of decisionsInFlight()) void follow(id, request)
 
   function restart() {
     controller.abort()

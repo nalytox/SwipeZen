@@ -7,12 +7,19 @@ import { currentSession } from '../../../api/client'
 
 type Decision = SwipeDirection | 'APPLY'
 
+interface Sent {
+  id: string
+  decision: Decision
+  session: number
+  request: Promise<unknown>
+}
+
 // Outlives each screen: going to Explorar before the API saves a decision would show its offer
 // again. With the session, because the next account may still have that offer to decide.
-const inFlight = shallowReactive(new Set<{ id: string; decision: Decision; session: number }>())
+const inFlight = shallowReactive(new Set<Sent>())
 
 async function track<T>(id: string, decision: Decision, request: Promise<T>): Promise<T> {
-  const sent = { id, decision, session: currentSession() }
+  const sent = { id, decision, session: currentSession(), request }
   inFlight.add(sent)
   try {
     return await request
@@ -29,10 +36,13 @@ export function sendApplication(input: ApplicationInput): Promise<ApplicationFor
   return track(input.jobOfferId, 'APPLY', apply(input))
 }
 
+export function decisionsInFlight(): Sent[] {
+  return [...inFlight].filter((sent) => sent.session === currentSession())
+}
+
 // Reactive: a screen can follow it.
 export function offersBeingSaved(decision?: Decision): string[] {
-  return [...inFlight]
-    .filter((sent) => sent.session === currentSession())
+  return decisionsInFlight()
     .filter((sent) => !decision || sent.decision === decision)
     .map(({ id }) => id)
 }
