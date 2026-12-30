@@ -12,7 +12,7 @@ import { createOpaqueToken, hashToken } from '../../src/modules/auth/auth.tokens
 import { testApp } from '../helpers/app'
 import { resetDb, testPrisma } from '../helpers/db'
 import { createCandidate } from '../helpers/factories'
-import { createSession, raceOn, runInOrder } from './helpers'
+import { createSession, runInOrder, waitForLocks } from './helpers'
 
 const HOUR = 60 * 60 * 1000
 const app = testApp()
@@ -242,14 +242,45 @@ describe('POST /auth/reset-password', () => {
     expect((await post('reset-password', { token, password: 'Clave-nueva-2' })).status).toBe(204)
   })
 
-  it('dos usos simultáneos del mismo enlace: uno gana y el otro recibe 400', async () => {
+  it.each([
+    ['del mismo enlace', 1],
+    ['de dos enlaces de la cuenta', 2],
+  ])('dos usos simultáneos %s: uno gana y el otro recibe 400', async (_name, links) => {
     const { id } = await createAccount()
-    const token = await createResetToken(id)
-    const results = await raceOn('password_reset_tokens', [
-      post('reset-password', { token, password: 'Clave-primera-1' }),
-      post('reset-password', { token, password: 'Clave-segunda-2' }),
-    ])
-    expect(results.map((res) => res.status).sort()).toEqual([204, 400])
+    const first = await createResetToken(id)
+    const second = links === 1 ? first : await createResetToken(id)
+    const { results } = await testPrisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id}::uuid FOR UPDATE`
+      const sent = [first, second].map((token, n) =>
+        Promise.resolve(post('reset-password', { token, password: `Clave-nueva-${n}` })),
+      )
+      await waitForLocks(2)
+      return { results: Promise.all(sent) }
+    })
+    const responses = await results
+    expect(responses.map((res) => res.status).sort()).toEqual([204, 400])
+    expect(responses.find((res) => res.status === 400)?.body.error.code).toBe('TOKEN_INVALID')
+    // Quien recibió 400 no puede haber cambiado la contraseña.
+    const winner = responses.findIndex((res) => res.status === 204)
+    const { passwordHash } = await findUser(id)
+    expect(await argon2.verify(passwordHash, `Clave-nueva-${winner}`)).toBe(true)
+  })
+
+  it.each(['usado', 'vencido'])('un enlace %s no espera ni bloquea la cuenta', async (kind) => {
+    const { id } = await createAccount()
+    const token = await createResetToken(id, kind === 'vencido' ? -1000 : HOUR)
+    if (kind === 'usado') {
+      await testPrisma.passwordResetToken.updateMany({
+        where: { userId: id },
+        data: { usedAt: new Date() },
+      })
+    }
+    await testPrisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id}::uuid FOR UPDATE`
+      const res = await post('reset-password', { token, password: 'Clave-nueva-2' })
+      expect(res.status).toBe(400)
+      expect(res.body.error.code).toBe('TOKEN_INVALID')
+    })
   })
 
   describe('si se cruza con un login con la contraseña anterior', () => {
