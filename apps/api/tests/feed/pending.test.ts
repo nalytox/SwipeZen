@@ -8,6 +8,7 @@ import { loginWithoutProfile, type AuthHeaders } from '../candidates/helpers'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
 import { createApplication, createResume } from '../helpers/factories'
+import { raceWhile } from '../jobs/helpers'
 import { app, createJobs, getFeed, type JobChanges } from './helpers'
 
 const PENDING = '/api/v1/feed/pending'
@@ -188,6 +189,27 @@ describe('POST /feed/pending/:id/discard', () => {
       expect(await storedSwipes(jobId)).toEqual([{ candidateId: profileId, direction: 'RIGHT' }])
     },
   )
+
+  it('mientras se guarda la postulación da 404 y no cambia', async () => {
+    const { headers, profileId, jobId } = await setup()
+    const { id: resumeId } = await createResume(profileId, { isCurrent: true })
+    // Los mismos pasos que al postular: primero la postulación y después el swipe.
+    const [res] = await raceWhile(
+      async (tx) => {
+        await tx.application.create({
+          data: { candidateId: profileId, jobOfferId: jobId, resumeId },
+        })
+        await tx.jobSwipe.update({
+          where: { candidateId_jobOfferId: { candidateId: profileId, jobOfferId: jobId } },
+          data: { direction: 'RIGHT' },
+        })
+      },
+      [discard(headers, jobId)],
+    )
+    expect(res!.status).toBe(404)
+    expect(res!.body.error.code).toBe('NOT_FOUND')
+    expect(await storedSwipes(jobId)).toEqual([{ candidateId: profileId, direction: 'RIGHT' }])
+  })
 
   it.each([
     ['que no existe', randomUUID()],

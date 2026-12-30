@@ -4,6 +4,7 @@ import type { JobOfferCard } from '@swipzen/shared/common'
 import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { discardPending, getPending } from '../../../api/candidate/feed'
+import { currentSession } from '../../../api/client'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -54,10 +55,12 @@ function ownsFocus(id: string, card: Element | null | undefined) {
   return isLost && lastPressed === id
 }
 
-async function discard({ id, title }: JobOfferCard, event: MouseEvent) {
+async function discard(offer: JobOfferCard, event: MouseEvent) {
+  const { id } = offer
   if (discarding.value.has(id)) return
   const button = event.currentTarget as HTMLElement
   const card = button.closest('article')
+  const session = currentSession()
   lastPressed = id
   discarding.value.add(id)
   let isGone = true
@@ -65,8 +68,9 @@ async function discard({ id, title }: JobOfferCard, event: MouseEvent) {
     await discardPending(id)
   } catch (error) {
     isGone = isNotFound(error)
-    if (!isGone) {
-      toast.show(`No pudimos quitar «${title}» de la lista. Inténtalo de nuevo.`, 'error')
+    // Another account must not read what this one had in its list.
+    if (!isGone && session === currentSession()) {
+      toast.show(`No pudimos quitar «${nameOf(offer)}» de la lista. Inténtalo de nuevo.`, 'error')
     }
   }
   const movesFocus = ownsFocus(id, card)
@@ -86,6 +90,9 @@ function focusCard(index: number) {
   const target = titles?.[index] ?? root.value?.querySelector('h1')
   target?.focus()
 }
+
+// The same title may be in two companies.
+const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
 
 // On a narrow screen or with a large text, only as big as its longest word fits.
 function titleStyle(title: string, size: '--text-xl' | '--text-lg') {
@@ -130,14 +137,14 @@ void load()
             <AppButton
               variant="secondary"
               :loading="discarding.has(offer.id)"
-              :aria-label="`Descartar ${offer.title}`"
+              :aria-label="`Descartar ${nameOf(offer)}`"
               @click="discard(offer, $event)"
             >
               Descartar
             </AppButton>
             <AppButton
               :disabled="discarding.has(offer.id)"
-              :aria-label="`Postular a ${offer.title}`"
+              :aria-label="`Postular a ${nameOf(offer)}`"
               @click="router.push({ name: 'candidate.apply', params: { id: offer.id } })"
             >
               Postular
@@ -159,7 +166,7 @@ void load()
             <AppButton
               variant="secondary"
               :loading="discarding.has(offer.id)"
-              :aria-label="`Quitar de la lista ${offer.title}`"
+              :aria-label="`Quitar de la lista ${nameOf(offer)}`"
               @click="discard(offer, $event)"
             >
               Quitar de la lista

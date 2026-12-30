@@ -26,9 +26,17 @@ export async function listPending(userId: string): Promise<PendingOffer[]> {
 }
 
 export async function discardPending(userId: string, jobOfferId: string): Promise<void> {
-  const { count } = await prisma.jobSwipe.updateMany({
-    where: { ...pendingWhere(userId), jobOfferId },
-    data: { direction: 'LEFT' },
+  await prisma.$transaction(async (tx) => {
+    // Espera a quien esté postulando. Va en otra sentencia: el updateMany solo ve la postulación si parte después.
+    await tx.$queryRaw`
+      SELECT 1 FROM job_swipes
+      WHERE job_offer_id = ${jobOfferId}::uuid
+        AND candidate_id = (SELECT id FROM candidate_profiles WHERE user_id = ${userId}::uuid)
+      FOR UPDATE`
+    const { count } = await tx.jobSwipe.updateMany({
+      where: { ...pendingWhere(userId), jobOfferId },
+      data: { direction: 'LEFT' },
+    })
+    if (count === 0) throw new AppError('NOT_FOUND')
   })
-  if (count === 0) throw new AppError('NOT_FOUND')
 }
