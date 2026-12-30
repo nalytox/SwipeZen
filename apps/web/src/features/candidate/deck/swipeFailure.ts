@@ -13,6 +13,7 @@ export function swipeFailure(
 ): SwipeFailure {
   switch (error instanceof ApiRequestError ? error.code : undefined) {
     case 'ALREADY_SWIPED':
+    case 'APPLICATION_DUPLICATE':
       return { kind: 'decided', notice: 'Ya habías decidido sobre esta oferta.' }
     case 'JOB_NOT_OPEN':
     case 'NOT_FOUND':
