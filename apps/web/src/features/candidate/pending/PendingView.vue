@@ -35,6 +35,7 @@ const loading = shallowRef<AbortController | null>(null)
 onBeforeUnmount(() => loading.value?.abort())
 
 const savingIds = computed(() => offersBeingSaved('RIGHT'))
+const sendingIds = computed(() => offersBeingSaved('APPLY'))
 
 // It keeps the list on screen: one that is being discarded waits for its own answer, one already
 // discarded does not come back, and only the offers that are gone, as after applying, leave.
@@ -59,19 +60,22 @@ async function load() {
     })
   } catch (error) {
     if (controller.signal.aborted) return
-    if (!pending.value?.length) loadError.value = apiErrorMessage(error)
+    const reason = apiErrorMessage(error)
+    if (pending.value?.length) toast.show(`No pudimos actualizar la lista. ${reason}`, 'error')
+    else loadError.value = reason
   }
   loading.value = null
 }
 
 // Also after one that failed: the API may have saved it without its answer arriving. With an error
 // on screen, its own button loads the list.
-watch(
-  () => offersBeingSaved(),
-  (now, before) => {
-    if (!loadError.value && before.some((id) => !now.includes(id))) void load()
-  },
-)
+watch([savingIds, sendingIds], ([saving, sending], [wasSaving, wasSending]) => {
+  const hasSaved = wasSaving.some((id) => !saving.includes(id))
+  // Applying only takes an offer out: an empty list stays as it is.
+  const hasSent =
+    (loading.value || pending.value?.length) && wasSending.some((id) => !sending.includes(id))
+  if (!loadError.value && (hasSaved || hasSent)) void load()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {

@@ -192,13 +192,14 @@ describe('con una decisión todavía en camino', () => {
     expect(screen.main.text()).toContain('Nada por completar')
   })
 
-  it('un descarte en camino no cuenta', async () => {
+  it('un descarte no cuenta', async () => {
     vi.mocked(getPending).mockResolvedValue([])
-    vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
+    vi.mocked(swipeOffer).mockResolvedValueOnce(undefined)
     const { main } = await open()
-    void saveDecision(idOf(1), 'LEFT')
+    await saveDecision(idOf(1), 'LEFT')
     await flushPromises()
     expect(main.text()).toContain('Nada por completar')
+    expect(getPending).toHaveBeenCalledOnce()
   })
 
   it('la oferta nueva se suma sin mover el foco ni mostrar la carga', async () => {
@@ -224,6 +225,7 @@ describe('con una decisión todavía en camino', () => {
     await flushPromises()
     expect(names(screen)).toEqual(['Cargo 2'])
     expect(screen.main.find('[role="alert"]').exists()).toBe(false)
+    expect(messages()).toEqual([`No pudimos actualizar la lista. ${OFFLINE.message}`])
   })
 
   it('y si estaba vacía lo avisa, porque la oferta sí se guardó', async () => {
@@ -325,6 +327,31 @@ describe('con una postulación todavía en camino', () => {
     await flushPromises()
     expect(names(screen)).toEqual(['Cargo 2', 'Cargo 3'])
     expect(focused()).toBe('Por completar')
+  })
+
+  it('con la lista vacía no la pide de nuevo, y el foco sigue en su enlace', async () => {
+    vi.mocked(getPending).mockResolvedValue([])
+    const screen = await applyWhileOpen()
+    const link = screen.link('Ir a Explorar')!.element
+    link.focus()
+    vi.mocked(getPending).mockReturnValueOnce(deferred<PendingOffer[]>().promise)
+    screen.answer.reject(OFFLINE)
+    await flushPromises()
+    expect(getPending).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(link)
+  })
+
+  it('si termina mientras se carga la lista, la pide de nuevo', async () => {
+    const old = deferred<PendingOffer[]>()
+    vi.mocked(getPending)
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce([pending(2)])
+    const screen = await applyWhileOpen()
+    screen.answer.reject(OFFLINE)
+    await flushPromises()
+    old.resolve([pending(1), pending(2)])
+    await flushPromises()
+    expect(names(screen)).toEqual(['Cargo 2'])
   })
 
   it('si no se guardó, sigue ahí y nada mueve el foco', async () => {

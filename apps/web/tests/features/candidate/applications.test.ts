@@ -241,6 +241,73 @@ describe('con un envío todavía en camino', () => {
     expect(names()).toEqual(['Cargo 1', 'Cargo 6'])
     expect(wrapper.text()).toContain('Te retiraste de Empresa 6')
   })
+
+  it('si no se puede actualizar, conserva la lista y lo avisa', async () => {
+    const { answer, names } = await openWhileSending([ALL[5]!])
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(names()).toEqual(['Cargo 6'])
+    expect(messages()).toEqual([`No pudimos actualizar la lista. ${OFFLINE.message}`])
+  })
+
+  it.each(['trae la lista vacía', 'falla'])(
+    'una respuesta anterior que %s mientras llega la nueva no cuenta',
+    async (end) => {
+      const old = deferred<ApplicationForCandidate[]>()
+      const latest = deferred<ApplicationForCandidate[]>()
+      const answer = deferred<ApplicationForCandidate>()
+      vi.mocked(getApplications)
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(latest.promise)
+      vi.mocked(apply).mockReturnValueOnce(answer.promise)
+      const { main, names } = await open()
+      void sendApplication({ jobOfferId: offerCard(1).id, answers: [], coverLetter: null })
+      await flushPromises()
+      answer.resolve(ALL[0]!)
+      await flushPromises()
+
+      if (end === 'falla') old.reject(OFFLINE)
+      else old.resolve([])
+      await flushPromises()
+      expect(main.get('[role="status"]').text()).toBe('Buscando tus postulaciones')
+      latest.resolve([ALL[0]!])
+      await flushPromises()
+      expect(names()).toEqual(['Cargo 1'])
+    },
+  )
+
+  it.each([
+    ['un retiro', 'WITHDRAWN', 'Tu postulación a «Cargo 2» ya está retirada.'],
+    ['un Match', 'MATCH', 'Tu Match con Empresa 2 por «Cargo 2» ya está confirmado.'],
+  ] as const)(
+    'si termina mientras se recarga tras %s que ya estaba hecho, el aviso llega igual',
+    async (_name, status, notice) => {
+      const { answer, names, wrapper } = await openWhileSending([ALL[1]!])
+      vi.mocked(withdrawApplication).mockRejectedValueOnce(TRANSITION)
+      vi.mocked(confirmMatch).mockRejectedValueOnce(TRANSITION)
+      // As fetch does.
+      vi.mocked(getApplications).mockImplementationOnce(
+        (signal) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener('abort', () => reject(signal!.reason))
+          }),
+      )
+      const latest = deferred<ApplicationForCandidate[]>()
+      vi.mocked(getApplications).mockReturnValueOnce(latest.promise)
+      const label = status === 'MATCH' ? CONFIRM_2 : DECLINE_2
+      await wrapper.get(`button[aria-label="${label}"]`).trigger('click')
+      if (status === 'WITHDRAWN') await press('Declinar')
+      await flushPromises()
+
+      answer.resolve(ALL[0]!)
+      await flushPromises()
+      latest.resolve([ALL[0]!, application(2, status)])
+      await flushPromises()
+      expect(names()).toEqual(['Cargo 1', 'Cargo 2'])
+      expect(messages()).toEqual([notice])
+    },
+  )
 })
 
 describe('retirar', () => {

@@ -56,14 +56,18 @@ async function load() {
     const known = new Set(shown.map(({ id }) => id))
     applications.value = [...answer.filter(({ id }) => !known.has(id)), ...shown]
   } catch (error) {
-    if (!signal.aborted && !applications.value) loadError.value = apiErrorMessage(error)
+    if (signal.aborted) return
+    const reason = apiErrorMessage(error)
+    if (applications.value) toast.show(`No pudimos actualizar la lista. ${reason}`, 'error')
+    else loadError.value = reason
   }
 }
+let latest = load()
 
 // Also after one that failed: the API may have saved it without its answer arriving. With an error
 // on screen, its own button loads the list.
 watch(sendingIds, (now, before) => {
-  if (!loadError.value && before.some((id) => !now.includes(id))) void load()
+  if (!loadError.value && before.some((id) => !now.includes(id))) latest = load()
 })
 
 // The button is about to go, so the focus waits in the title.
@@ -136,12 +140,15 @@ async function openMatch(id: string, application: ApplicationForCandidate) {
 async function reload() {
   withdrawing.value = null
   applications.value = null
-  const loaded = load()
+  latest = load()
   // The dialog keeps the focus in it. Without one, the person may have moved it.
   const movesFocus = !confirming.value || isFocusLost()
   await nextTick()
   if (movesFocus) root.value?.querySelector('h1')?.focus()
-  await loaded
+  // An application that ends meanwhile asks for the list again, and only the last one brings it.
+  let awaited
+  do await (awaited = latest)
+  while (awaited !== latest)
 }
 
 function showConfirmed({ jobOffer }: ApplicationForCandidate) {
@@ -170,8 +177,6 @@ function onClose(isUncertain: boolean) {
 
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
-
-void load()
 </script>
 
 <template>
