@@ -54,6 +54,8 @@ const form = reactive({
 })
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
+// The fields do not change while it saves: that part would be lost without a word. Read-only and not
+// disabled, which drops the focus. A select only has disabled, and it never sends the form.
 const submitting = ref(false)
 const canDiscard = useUnsavedChanges(form, submitting)
 
@@ -144,6 +146,7 @@ async function submit() {
           autocomplete="given-name"
           maxlength="80"
           required
+          :readonly="submitting"
           :error="errors.firstName"
         />
         <AppInput
@@ -152,6 +155,7 @@ async function submit() {
           autocomplete="family-name"
           maxlength="80"
           required
+          :readonly="submitting"
           :error="errors.lastName"
         />
       </div>
@@ -161,18 +165,32 @@ async function submit() {
         type="tel"
         autocomplete="tel"
         hint="Solo lo ven las empresas con las que haces Match."
+        :readonly="submitting"
         :error="errors.phone"
       />
       <div
         class="grid gap-x-1 @min-[20rem]:grid-cols-2 @min-[20rem]:*:last:col-span-2 @min-[32rem]:grid-cols-3 @min-[32rem]:*:last:col-span-1"
       >
-        <AppInput v-model="form.city" label="Ciudad" maxlength="100" :error="errors.city" />
-        <AppInput v-model="form.region" label="Región" maxlength="100" :error="errors.region" />
+        <AppInput
+          v-model="form.city"
+          label="Ciudad"
+          maxlength="100"
+          :readonly="submitting"
+          :error="errors.city"
+        />
+        <AppInput
+          v-model="form.region"
+          label="Región"
+          maxlength="100"
+          :readonly="submitting"
+          :error="errors.region"
+        />
         <AppInput
           v-model="form.country"
           label="País"
           autocomplete="country-name"
           maxlength="100"
+          :readonly="submitting"
           :error="errors.country"
         />
       </div>
@@ -181,12 +199,14 @@ async function submit() {
         label="Comuna"
         :options="COMUNA_CHOICES"
         hint="Para filtrar ofertas por distancia. Las empresas no la ven."
+        :disabled="submitting"
         :error="errors.comunaCode"
       />
       <AppInput
         v-model="form.profession"
         label="Profesión"
         maxlength="120"
+        :readonly="submitting"
         :error="errors.profession"
       />
       <AppSelect
@@ -198,12 +218,14 @@ async function submit() {
             ? undefined
             : `Tenías «${savedArea}», que ya no está en la lista. Elige otra.`
         "
+        :disabled="submitting"
         :error="errors.areaOfInterest"
       />
       <AppInput
         v-model="form.skills"
         label="Habilidades"
         :hint="`Separadas por comas, hasta ${MAX_SKILLS}.`"
+        :readonly="submitting"
         :error="errors.skills"
       />
       <AppTextarea
@@ -212,6 +234,7 @@ async function submit() {
         hint="Qué sabes hacer y qué buscas."
         maxlength="2000"
         :rows="5"
+        :readonly="submitting"
         :error="errors.bio"
       />
       <!-- Next to the button and not on top, which on a phone is off screen when saving. -->
