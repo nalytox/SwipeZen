@@ -207,6 +207,19 @@ describe('si la API cambió el token y su respuesta se perdió', () => {
     await vi.advanceTimersByTimeAsync(3_000)
     expect(app.text()).toBe('Inicio')
   })
+
+  it('un ingreso que falla no suma otra petición a la que sigue en camino', async () => {
+    await openApp()
+    vi.mocked(authApi.refresh).mockReturnValue(deferred<AuthResponse>().promise)
+    await vi.advanceTimersByTimeAsync(3_000)
+    vi.mocked(authApi.login).mockRejectedValue(REJECTED)
+    await useAuthStore()
+      .login({ email: 'ana@example.com', password: 'otra' })
+      .catch(() => {})
+
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(authApi.refresh).toHaveBeenCalledTimes(2)
+  })
 })
 
 it.each([
