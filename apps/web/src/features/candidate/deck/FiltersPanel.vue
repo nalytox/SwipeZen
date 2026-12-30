@@ -206,7 +206,7 @@ onBeforeUnmount(() => clearTimeout(salaryTimer))
         <h1
           :aria-level="isDesktop ? 2 : undefined"
           tabindex="-1"
-          class="grow text-2xl text-[length:min(var(--text-2xl),100cqw/6.5)] font-bold wrap-anywhere"
+          class="grow text-2xl outline-none text-[length:min(var(--text-2xl),100cqw/6.5)] font-bold wrap-anywhere"
         >
           Filtros
         </h1>
