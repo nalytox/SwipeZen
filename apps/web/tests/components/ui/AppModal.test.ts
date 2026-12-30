@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import AppButton from '../../../src/components/ui/AppButton.vue'
 import AppModal from '../../../src/components/ui/AppModal.vue'
+import { useToast } from '../../../src/composables/useToast'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -46,6 +47,18 @@ describe('AppModal', () => {
     const backdrop = document.body.querySelector<HTMLElement>('[data-modal-backdrop]')
     backdrop?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(wrapper.emitted('update:open')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
+  it('al abrirse cierra los avisos anteriores, que en un teléfono lo tapan', async () => {
+    const { toasts, show } = useToast()
+    const wrapper = mountModal(false)
+    show('Guardado')
+    expect(toasts.value).toHaveLength(1)
+    await wrapper.setProps({ open: true })
+    expect(toasts.value).toHaveLength(0)
+    show('No pudimos guardar', 'error')
+    expect(toasts.value).toHaveLength(1)
     wrapper.unmount()
   })
 
