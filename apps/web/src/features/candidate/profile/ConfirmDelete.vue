@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref, useTemplateRef } from 'vue'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
+import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 
 const props = defineProps<{ title: string; name: string; remove: () => Promise<void> }>()
 const emit = defineEmits<{ deleted: []; gone: []; close: [] }>()
 
+const toast = useToast()
+const isStillHere = useStillHere()
+
+const confirmButton = useTemplateRef('confirmButton')
 const apiError = ref<string | null>(null)
 const deleting = ref(false)
 
@@ -21,14 +28,26 @@ async function confirm() {
   if (deleting.value) return
   apiError.value = null
   deleting.value = true
+  const session = currentSession()
   try {
     await props.remove()
     emit('deleted')
   } catch (error) {
-    if (isNotFound(error)) emit('gone')
+    if (!(await isStillHere())) {
+      // The person is already somewhere else in the app.
+      if (session === currentSession() && !isNotFound(error)) {
+        toast.show(`No sabemos si se borró «${props.name}». Revísalo en Perfil.`, 'error')
+      }
+    } else if (isNotFound(error)) emit('gone')
     else apiError.value = apiErrorMessage(error)
   } finally {
     deleting.value = false
+  }
+  if (apiError.value) {
+    await nextTick()
+    // The dialog kept the focus while the button was disabled, unless the person moved it.
+    const button: HTMLElement | undefined = confirmButton.value?.$el
+    if (document.activeElement?.matches('[role="dialog"]')) button?.focus()
   }
 }
 </script>
@@ -42,7 +61,9 @@ async function confirm() {
       <FormAlert v-if="apiError" :message="apiError" class="-mx-6 -mb-4" />
       <template #actions>
         <AppButton variant="secondary" :disabled="deleting" @click="close">Cancelar</AppButton>
-        <AppButton variant="danger" :loading="deleting" @click="confirm">Borrar</AppButton>
+        <AppButton ref="confirmButton" variant="danger" :loading="deleting" @click="confirm"
+          >Borrar</AppButton
+        >
       </template>
     </SplitCard>
   </AppModal>

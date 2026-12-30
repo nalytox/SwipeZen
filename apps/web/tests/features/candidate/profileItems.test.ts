@@ -1,6 +1,7 @@
 import type { Education, Experience } from '@swipzen/shared/candidate'
 import { DOMWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startNewSession } from '../../../src/api/client'
 import {
   createEducation,
   createExperience,
@@ -239,6 +240,26 @@ describe('experiencia', () => {
     expect(titles()).toContain('Jefa de mantención')
   })
 
+  it.each(['«Borrar»', 'el enlace que cierra'])(
+    'si falla el borrado con el foco en %s, queda ahí',
+    async (focused) => {
+      const answer = deferred<void>()
+      vi.mocked(deleteExperience).mockReturnValue(answer.promise)
+      const { click, button, dialog } = await mountItems()
+      await click(DELETE_CURRENT)
+      await click('Borrar')
+      // The button lost it while it was disabled.
+      expect(document.activeElement).toBe(dialog().element)
+      const close = dialog().get<HTMLElement>('header button').element
+      if (focused !== '«Borrar»') close.focus()
+
+      answer.reject(OFFLINE)
+      await flushPromises()
+      const expected = focused === '«Borrar»' ? button('Borrar')!.element : close
+      expect(document.activeElement).toBe(expected)
+    },
+  )
+
   it.each(['editar', 'borrar'])(
     'si ya no existe al %s, avisa y vuelve a cargar',
     async (action) => {
@@ -402,5 +423,150 @@ describe.each([
     confirm.mockReturnValue(true)
     await pressEscape()
     expect(dialog().exists()).toBe(false)
+  })
+
+  it('con cambios también pregunta, una sola vez, al ir a otra pantalla o recargar', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const { router, click, field } = await mountItems()
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented ? 'pregunta' : 'recarga'
+    }
+    await click(edit)
+    expect(reload()).toBe('recarga')
+    await field(label).setValue('Otro título')
+    expect(reload()).toBe('pregunta')
+
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(field(label).element.value).toBe('Otro título')
+
+    confirm.mockReturnValue(true)
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(reload()).toBe('recarga')
+  })
+})
+
+describe.each([
+  {
+    kind: 'experiencia',
+    edit: EDIT_CURRENT,
+    update: updateExperience,
+    failure: 'No guardamos tu experiencia.',
+  },
+  {
+    kind: 'formación',
+    edit: EDIT_SCHOOL,
+    update: updateEducation,
+    failure: 'No guardamos tu formación.',
+  },
+])('salir mientras se guarda: $kind', ({ edit, update, failure }) => {
+  const saved = { ...CURRENT, ...SCHOOL }
+
+  async function leaveSaving() {
+    const answer = deferred<Experience & Education>()
+    vi.mocked(update).mockReturnValue(answer.promise)
+    const { click, submit, leave } = await mountItems()
+    await click(edit)
+    await submit()
+    leave()
+    return answer
+  }
+
+  it.each([
+    ['falla', OFFLINE],
+    ['ya no existe', NOT_FOUND],
+  ])('si %s, lo avisa', async (_case, error) => {
+    const answer = await leaveSaving()
+    answer.reject(error)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: `${failure} ${error.message}` }])
+  })
+
+  it.each(['falla', 'sale bien'])('si %s con otra sesión ya abierta, no avisa', async (result) => {
+    const answer = await leaveSaving()
+    startNewSession()
+    if (result === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(saved)
+    await flushPromises()
+
+    expect(toasts.value).toEqual([])
+  })
+})
+
+describe.each([
+  {
+    kind: 'experiencia',
+    remove: DELETE_CURRENT,
+    request: deleteExperience,
+    notice: 'No sabemos si se borró «Jefa de mantención en Frigorífico Sur». Revísalo en Perfil.',
+  },
+  {
+    kind: 'formación',
+    remove: DELETE_SCHOOL,
+    request: deleteEducation,
+    notice:
+      'No sabemos si se borró «Técnica de nivel medio en Liceo Industrial». Revísalo en Perfil.',
+  },
+])('salir mientras se borra: $kind', ({ remove, request, notice }) => {
+  async function mountDeleting() {
+    const answer = deferred<void>()
+    vi.mocked(request).mockReturnValue(answer.promise)
+    const screen = await mountItems()
+    await screen.click(remove)
+    await screen.click('Borrar')
+    return { ...screen, answer }
+  }
+
+  async function leaveDeleting() {
+    const { leave, answer } = await mountDeleting()
+    leave()
+    return answer
+  }
+
+  it('si falla mientras la otra pantalla se descarga, avisa al llegar', async () => {
+    const { router, answer } = await mountDeleting()
+    const download = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => download.promise })
+    const arrival = router.push('/lenta')
+    await flushPromises()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+
+    download.resolve({ template: '<p />' })
+    await arrival
+    await flushPromises()
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: notice }])
+  })
+
+  it('si falla, lo avisa', async () => {
+    const answer = await leaveDeleting()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: notice }])
+  })
+
+  it('si ya no existía, no avisa: quedó como quería', async () => {
+    const answer = await leaveDeleting()
+    answer.reject(NOT_FOUND)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+  })
+
+  it('si falla con otra sesión ya abierta, no avisa', async () => {
+    const answer = await leaveDeleting()
+    startNewSession()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
   })
 })
