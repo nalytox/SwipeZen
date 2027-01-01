@@ -53,6 +53,29 @@ describe('panel de filtros', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Filtros')
   })
 
+  it('en escritorio su título va bajo el de Explorar, y al cambiar el ancho guarda el foco', async () => {
+    let isWide = false
+    const changes: (() => void)[] = []
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return isWide
+      },
+      addEventListener: (_type: string, listener: () => void) => changes.push(listener),
+      removeEventListener: vi.fn(),
+    }))
+    const { follow } = await mountExplore()
+    await follow('Filtros')
+    const title = document.activeElement!
+    expect(title.textContent!.trim()).toBe('Filtros')
+    expect(title.getAttribute('aria-level')).toBeNull()
+
+    isWide = true
+    for (const change of changes) change()
+    await flushPromises()
+    expect(document.activeElement).toBe(title)
+    expect(title.getAttribute('aria-level')).toBe('2')
+  })
+
   it('el botón Atrás lo cierra y sigue en Explorar', async () => {
     const { titles, follow, go, router } = await mountExplore()
     await follow('Filtros')

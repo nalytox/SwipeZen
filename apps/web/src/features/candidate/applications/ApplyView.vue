@@ -4,7 +4,6 @@ import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { getApplications } from '../../../api/candidate/applications'
 import { getOwnProfile, getResumes } from '../../../api/candidate/profile'
-import { wordWidth } from '../../../components/swipe/titleSize'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
@@ -14,6 +13,7 @@ import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
 import OfferNotFound from '../deck/OfferNotFound.vue'
 import { useOffer } from '../deck/useOffer'
+import { fitTitle } from '../fitTitle'
 import { isNotFound } from '../profile/profileItems'
 import { currentResume, describeMissing } from '../profile/requirements'
 import { useApplyDraftStore } from './applyDraft'
@@ -115,11 +115,8 @@ const hasApplied = computed(() =>
 const outcome = computed(() => result.value ?? (hasApplied.value ? 'duplicate' : null))
 const resumeName = computed(() => currentResume(candidate.value?.resumes ?? [])?.originalName ?? '')
 
-// As in the wizard, the sides are in px, and the title only as big as its longest word fits. A word
-// too long even for that breaks before it gets too small to read.
-const titleStyle = computed(() => ({
-  fontSize: `max(0.75rem, min(var(--text-lg), (100cqw - 48px) / ${wordWidth(offer.value?.title ?? '')}))`,
-}))
+// As in the wizard, the sides are in px.
+const titleStyle = computed(() => fitTitle(offer.value?.title ?? '', 'var(--text-lg)', '48px'))
 
 const screen = computed(() => {
   if (notFound.value) return 'notFound'

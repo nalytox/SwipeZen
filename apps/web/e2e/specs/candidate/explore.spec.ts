@@ -420,7 +420,8 @@ test('con el teclado se decide y se abren y cierran los filtros sin perder el fo
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
 
-  const title = page.getByRole('heading', { level: 1, name: 'Filtros' })
+  // Without the level: Playwright takes it from the tag, and not from its aria-level.
+  const title = page.getByRole('heading', { name: 'Filtros' })
   await filtersLink(page, '1 filtro').focus()
   await page.keyboard.press('Enter')
   await expect(title).toBeFocused()

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { PendingOffer } from '@swipzen/shared/candidate'
 import type { JobOfferCard } from '@swipzen/shared/common'
-import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { discardPending, getPending } from '../../../api/candidate/feed'
-import { wordWidth } from '../../../components/swipe/titleSize'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -14,6 +14,8 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { offersBeingSaved } from '../deck/decisions'
+import { fitTitle } from '../fitTitle'
 import { describePlace } from '../format'
 import { isNotFound } from '../profile/profileItems'
 
@@ -27,17 +29,38 @@ const loadError = ref<string | null>(null)
 const discarding = ref(new Set<string>())
 let lastPressed: string | null = null
 
-const loading = new AbortController()
-onBeforeUnmount(() => loading.abort())
+// Every offer that was ever in the list.
+const seen = new Set<string>()
+const loading = shallowRef<AbortController | null>(null)
+onBeforeUnmount(() => loading.value?.abort())
 
+const savingIds = computed(() => offersBeingSaved('RIGHT'))
+
+// It only adds the offers that are new: one that is being discarded waits for its own answer, one
+// already discarded does not come back, and no button loses the focus.
 async function load() {
+  loading.value?.abort()
+  const controller = new AbortController()
+  loading.value = controller
   loadError.value = null
   try {
-    pending.value = await getPending(loading.signal)
+    const answer = await getPending(controller.signal)
+    if (controller.signal.aborted) return
+    const added = answer.filter(({ offer }) => !seen.has(offer.id))
+    for (const { offer } of added) seen.add(offer.id)
+    pending.value = [...added, ...(pending.value ?? [])]
   } catch (error) {
-    if (!loading.signal.aborted) loadError.value = apiErrorMessage(error)
+    if (controller.signal.aborted) return
+    if (!pending.value?.length) loadError.value = apiErrorMessage(error)
   }
+  loading.value = null
 }
+
+// Also after one that failed: the API may have saved it without its answer arriving. With an error
+// on screen, its own button loads the list.
+watch(savingIds, (now, before) => {
+  if (!loadError.value && before.some((id) => !now.includes(id))) void load()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
@@ -54,10 +77,12 @@ function ownsFocus(id: string, card: Element | null | undefined) {
   return isLost && lastPressed === id
 }
 
-async function discard({ id, title }: JobOfferCard, event: MouseEvent) {
+async function discard(offer: JobOfferCard, event: MouseEvent) {
+  const { id } = offer
   if (discarding.value.has(id)) return
   const button = event.currentTarget as HTMLElement
   const card = button.closest('article')
+  const session = currentSession()
   lastPressed = id
   discarding.value.add(id)
   let isGone = true
@@ -65,8 +90,9 @@ async function discard({ id, title }: JobOfferCard, event: MouseEvent) {
     await discardPending(id)
   } catch (error) {
     isGone = isNotFound(error)
-    if (!isGone) {
-      toast.show(`No pudimos quitar «${title}» de la lista. Inténtalo de nuevo.`, 'error')
+    // Another account must not read what this one had in its list.
+    if (!isGone && session === currentSession()) {
+      toast.show(`No pudimos quitar «${nameOf(offer)}» de la lista. Inténtalo de nuevo.`, 'error')
     }
   }
   const movesFocus = ownsFocus(id, card)
@@ -87,10 +113,8 @@ function focusCard(index: number) {
   target?.focus()
 }
 
-// On a narrow screen or with a large text, only as big as its longest word fits.
-function titleStyle(title: string, size: '--text-xl' | '--text-lg') {
-  return { fontSize: `min(var(${size}), (100cqw - 3rem) / ${wordWidth(title)})` }
-}
+// The same title may be in two companies.
+const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
 
 void load()
 </script>
@@ -106,9 +130,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!pending"
+      v-else-if="!pending || (pending.length === 0 && (loading || savingIds.length > 0))"
       size="lg"
-      label="Buscando tus ofertas"
+      :label="savingIds.length > 0 ? 'Guardando tu decisión' : 'Buscando tus ofertas'"
       class="w-full justify-center py-12"
     />
     <EmptyState
@@ -121,7 +145,11 @@ void load()
     <ul v-else class="flex flex-col gap-3.5">
       <li v-for="{ offer, isOpen } in pending" :key="offer.id">
         <SplitCard v-if="isOpen" as="article">
-          <h2 tabindex="-1" class="text-xl font-bold" :style="titleStyle(offer.title, '--text-xl')">
+          <h2
+            tabindex="-1"
+            class="text-xl font-bold"
+            :style="fitTitle(offer.title, 'var(--text-xl)', '3rem')"
+          >
             {{ offer.title }}
           </h2>
           <p class="mt-3">{{ offer.companyName }}</p>
@@ -130,14 +158,14 @@ void load()
             <AppButton
               variant="secondary"
               :loading="discarding.has(offer.id)"
-              :aria-label="`Descartar ${offer.title}`"
+              :aria-label="`Descartar ${nameOf(offer)}`"
               @click="discard(offer, $event)"
             >
               Descartar
             </AppButton>
             <AppButton
               :disabled="discarding.has(offer.id)"
-              :aria-label="`Postular a ${offer.title}`"
+              :aria-label="`Postular a ${nameOf(offer)}`"
               @click="router.push({ name: 'candidate.apply', params: { id: offer.id } })"
             >
               Postular
@@ -148,7 +176,7 @@ void load()
           <h2
             tabindex="-1"
             class="text-lg font-semibold"
-            :style="titleStyle(offer.title, '--text-lg')"
+            :style="fitTitle(offer.title, 'var(--text-lg)', '3rem')"
           >
             {{ offer.title }}
           </h2>
@@ -159,7 +187,7 @@ void load()
             <AppButton
               variant="secondary"
               :loading="discarding.has(offer.id)"
-              :aria-label="`Quitar de la lista ${offer.title}`"
+              :aria-label="`Quitar de la lista ${nameOf(offer)}`"
               @click="discard(offer, $event)"
             >
               Quitar de la lista
