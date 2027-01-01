@@ -24,6 +24,8 @@ export function useStillHere(): () => Promise<boolean> {
   const stops = [router.afterEach((to) => settle(to)), router.onError((_error, to) => settle(to))]
   onBeforeUnmount(() => {
     isUnmounted = true
+    // Nobody will listen when that navigation ends.
+    if (leavingTo) settle(leavingTo)
     for (const stop of stops) stop()
   })
 
