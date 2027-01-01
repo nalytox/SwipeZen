@@ -91,6 +91,9 @@ export const PROFILE_INCOMPLETE = new ApiRequestError(422, 'PROFILE_INCOMPLETE',
 
 // Without animation, so a decided card leaves at once.
 export function stubScreen({ desktop = false, short = false } = {}) {
+  // Half a second between clicks: one that comes sooner does not count.
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-height')
       ? !short
