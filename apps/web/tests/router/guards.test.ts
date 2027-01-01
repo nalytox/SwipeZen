@@ -71,6 +71,23 @@ describe('createAuthGuard', () => {
     expect(router.currentRoute.value.name).toBe('candidate.home')
   })
 
+  // As after a reload, when the first attempt to recover the session had failed.
+  it.each([
+    ['/candidato/postulaciones?orden=1', '/candidato/postulaciones?orden=1'],
+    ['/empresa/perfil', '/candidato'],
+    ['https://evil.example', '/candidato'],
+    ['//evil.example', '/candidato'],
+    ['/\t/evil.example', '/candidato'],
+    ['/no-existe', '/candidato'],
+    ['/ingresar', '/candidato'],
+    ['/ingresar?redirect=/ingresar?redirect=/ingresar', '/candidato'],
+    ['/?redirect=/registro', '/candidato'],
+  ])('con sesión, /ingresar con redirect=%s termina en %s', async (redirect, end) => {
+    const { router } = setup(candidate)
+    await router.push({ path: '/ingresar', query: { redirect } })
+    expect(router.currentRoute.value.fullPath).toBe(end)
+  })
+
   it('con sesión, /registro lleva al inicio del rol', async () => {
     const { router } = setup(candidate)
     await router.push('/registro')

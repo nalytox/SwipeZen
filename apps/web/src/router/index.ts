@@ -1,8 +1,10 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { createAuthGuard, LOGIN_PATH } from './guards'
+import { warnLoadFailures } from './loadFailure'
 import { candidateRoutes } from './routes.candidate'
 import { employerRoutes } from './routes.employer'
+import { announceScreens } from './screenChange'
 
 const authRoutes: RouteRecordRaw[] = [
   {
@@ -13,18 +15,19 @@ const authRoutes: RouteRecordRaw[] = [
       {
         path: 'ingresar',
         name: 'auth.login',
-        meta: { guestOnly: true },
+        meta: { title: 'Ingresar', guestOnly: true },
         component: () => import('../features/auth/LoginView.vue'),
       },
       {
         path: 'registro',
         name: 'auth.register',
-        meta: { guestOnly: true },
+        meta: { title: 'Crear cuenta', guestOnly: true },
         component: () => import('../features/auth/RegisterView.vue'),
       },
       {
         path: 'recuperar',
         name: 'auth.recover',
+        meta: { title: 'Recuperar contraseña' },
         // Not guestOnly: someone with a session must still be able to open the reset link.
         component: () => import('../features/auth/RecoverView.vue'),
       },
@@ -38,6 +41,7 @@ const devRoutes: RouteRecordRaw[] = import.meta.env.DEV
       {
         path: '/demo/explorar',
         name: 'demo.deck',
+        meta: { title: 'Demo' },
         component: () => import('../features/demo/SwipeDemoView.vue'),
       },
     ]
@@ -57,6 +61,9 @@ export const router = createRouter({
   // With only another query it is still the same screen.
   scrollBehavior: (to, from) => (to.path === from.path ? false : { top: 0 }),
 })
+
+warnLoadFailures(router)
+announceScreens(router)
 
 let authGuard: ReturnType<typeof createAuthGuard> | null = null
 
