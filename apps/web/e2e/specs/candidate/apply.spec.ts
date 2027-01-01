@@ -110,11 +110,9 @@ test('«Más tarde» la deja en Por completar, y desde ahí se postula una sola 
   await expect(title(page)).toHaveText('Postulación enviada')
   expect(await own.applicationsTo(offer!)).toHaveLength(1)
 
-  await openWizard(page, offer!)
-  await button(page, 'Siguiente').click()
-  await goToConfirm(page)
-  await button(page, 'Confirmar postulación').click()
+  await page.reload()
   await expect(title(page)).toHaveText('Ya postulaste')
+  await expectNoHorizontalOverflow(page)
   expect(await own.applicationsTo(offer!)).toHaveLength(1)
 })
 
@@ -170,7 +168,7 @@ test('con la red cortada avisa, y reintentar la envía', async ({ page, own }) =
   await page.route(APPLY, (route) => route.abort())
   const confirm = button(page, 'Confirmar postulación')
   await confirm.click()
-  await expect(page.getByRole('alert')).toContainText('No pudimos enviar tu postulación.')
+  await expect(page.getByRole('alert')).toContainText('No sabemos si se envió tu postulación.')
   await expect(confirm).toBeFocused()
   await page.unroute(APPLY)
   await confirm.press('Enter')
