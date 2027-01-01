@@ -2,12 +2,15 @@
 import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import { withdrawApplication } from '../../../api/candidate/applications'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
+import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { hasChanged } from './hasChanged'
+import { useStillHere } from './useStillHere'
 
 const props = defineProps<{ application: ApplicationForCandidate }>()
 const emit = defineEmits<{
@@ -17,6 +20,8 @@ const emit = defineEmits<{
   close: [isUncertain: boolean]
 }>()
 
+const toast = useToast()
+const isStillHere = useStillHere()
 const warningId = useId()
 const confirmButton = useTemplateRef('confirmButton')
 const apiError = ref<string | null>(null)
@@ -36,9 +41,14 @@ async function confirm() {
   if (sending.value) return
   apiError.value = null
   sending.value = true
+  const session = currentSession()
   try {
     emit('withdrawn', await withdrawApplication(props.application.id))
   } catch (error) {
+    if (!(await isStillHere())) {
+      if (session === currentSession()) notifyFailure(error)
+      return
+    }
     if (hasChanged(error)) {
       emit('changed')
       return
@@ -50,6 +60,17 @@ async function confirm() {
     const button: HTMLElement | undefined = confirmButton.value?.$el
     if (document.activeElement?.matches('[role="dialog"]')) button?.focus()
   }
+}
+
+// The person is already somewhere else in the app.
+function notifyFailure(error: unknown) {
+  const title = `«${props.application.jobOffer.title}»`
+  toast.show(
+    hasChanged(error)
+      ? `Tu postulación a ${title} ya había cambiado.`
+      : `No sabemos si se retiró tu postulación a ${title}. Revísala en Postulaciones.`,
+    'error',
+  )
 }
 </script>
 
