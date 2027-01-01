@@ -40,8 +40,12 @@ async function mountItems() {
 
 const pressEscape = () => new DOMWrapper(document.body).trigger('keydown', { key: 'Escape' })
 
+// jsdom does not have it.
+const scrollIntoView = vi.fn()
+
 beforeEach(() => {
   vi.resetAllMocks()
+  Element.prototype.scrollIntoView = scrollIntoView
   // The view updates its lists in place, so each test needs its own copy.
   vi.mocked(getOwnProfile).mockResolvedValue(structuredClone(PROFILE))
   vi.mocked(getResumes).mockResolvedValue([])
@@ -175,6 +179,7 @@ describe('experiencia', () => {
 
     await click(EDIT_CURRENT)
     await field('Descripción').setValue('Diez cámaras a cargo.')
+    button('Guardar')!.element.focus()
     await submit()
 
     expect(dialog().get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
@@ -355,6 +360,7 @@ describe('formación', () => {
     expect(updateEducation).not.toHaveBeenCalled()
 
     await field('Término').setValue('2018-12-01')
+    button('Guardar')!.element.focus()
     await submit()
     expect(dialog().get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
     expect(document.activeElement).toBe(button('Guardar')!.element)
@@ -477,6 +483,35 @@ describe.each([
       { kind: 'error', message: 'Eso ya no existe. Actualizamos tu perfil.' },
     ])
     expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it.each([
+    ['con clic en el botón, el foco vuelve a él', 'Guardar'],
+    ['con Enter en un campo, el foco sigue en ese campo', 'Término'],
+    ['y la persona ya lo movió, no se lo quita', 'Salir'],
+  ])('si falla el guardado %s', async (_case, where) => {
+    const answer = deferred<Experience & Education>()
+    vi.mocked(item.update).mockReturnValue(answer.promise)
+    const { dialog, button, click, field, submit } = await mountItems()
+    await click(item.edit)
+    const target = {
+      Guardar: button('Guardar')!,
+      Término: field('Término'),
+      Salir: dialog().get<HTMLElement>('header button'),
+    }[where]!.element
+    if (where === 'Término') target.focus()
+    else button('Guardar')!.element.focus()
+    await submit()
+    // The dialog takes the focus of a button that gets disabled.
+    if (where !== 'Término') expect(document.activeElement).toBe(dialog().element)
+    if (where === 'Salir') target.focus()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(document.activeElement).toBe(target)
+    // Next to the button, which can be off screen.
+    expect(scrollIntoView.mock.contexts).toEqual([dialog().get('[role="alert"]').element])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
   })
 
   it('mientras guarda no deja escribir, sin perder el foco ni lo escrito', async () => {

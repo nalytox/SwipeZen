@@ -19,6 +19,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { COMUNA_OPTIONS } from '../comunas'
+import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ profile: CandidateProfile | null }>()
@@ -108,17 +109,14 @@ async function submit() {
     emit('saved', saved)
   } catch (error) {
     const message = apiErrorMessage(error)
-    if (await isStillHere()) apiError.value = message
-    else if (session === currentSession()) {
+    if (await isStillHere()) {
+      apiError.value = message
+      void showSaveError(root.value)
+    } else if (session === currentSession()) {
       toast.show(`No guardamos tu perfil. ${message}`, 'error')
     }
   } finally {
     submitting.value = false
-  }
-  if (apiError.value) {
-    // The button lost the focus while it was disabled.
-    await nextTick()
-    focus('[type="submit"]')
   }
 }
 </script>
@@ -237,8 +235,13 @@ async function submit() {
         :readonly="submitting"
         :error="errors.bio"
       />
-      <!-- Next to the button and not on top, which on a phone is off screen when saving. -->
-      <FormAlert v-if="apiError" :message="apiError" class="mt-1" />
+      <!-- Next to the button and not on top, which on a phone is off screen when saving. The margin
+           keeps it clear of the menu. -->
+      <FormAlert
+        v-if="apiError"
+        :message="apiError"
+        class="mt-1 scroll-mb-[calc(var(--spacing-menu)+1rem)]"
+      />
       <template #actions>
         <AppButton
           v-if="profile"
