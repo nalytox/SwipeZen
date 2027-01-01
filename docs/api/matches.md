@@ -1,6 +1,6 @@
 # Matches
 
-Rutas bajo `/api/v1/matches`. `CreateMatchInput` y `MatchesQuery` están en `@swipzen/shared/employer`; `MatchSummary`, `MatchDetail` y `Paginated`, en `@swipzen/shared/common`.
+Rutas bajo `/api/v1/matches`. `CreateMatchInput` y `MatchesQuery` están en `@swipzen/shared/employer`; `MatchDetail` y `Paginated`, en `@swipzen/shared/common`.
 
 `counterpart` y `counterpartContact` son siempre de la otra parte:
 
@@ -45,10 +45,10 @@ HTTP/1.1 201 Created
 ### GET /matches
 - Rol: CANDIDATE o EMPLOYER
 - Query: `MatchesQuery`. `cursor` es opcional: el `nextCursor` de la página anterior
-- 200: `Paginated<MatchSummary>`, solo los propios, del más nuevo al más antiguo, 20 por página. Sin contacto
+- 200: `Paginated<MatchDetail>`, solo los propios, del más nuevo al más antiguo, 20 por página. Cada uno trae el contacto de la otra parte, igual que `GET /matches/:id` (D-032)
 - Errores: 400 VALIDATION_ERROR (`cursor` no es un uuid) · 401 UNAUTHENTICATED
 - En la última página, `nextCursor` es null. Sin perfil, lista vacía.
-- Ejemplo:
+- Ejemplo, visto por la empresa:
 
 ```http
 GET /api/v1/matches
@@ -64,7 +64,8 @@ HTTP/1.1 200 OK
       "id": "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
       "createdAt": "2026-12-28T15:04:05.000Z",
       "jobOffer": { "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69", "title": "Analista de datos" },
-      "counterpart": { "name": "Rosa Fuentes", "avatarFileId": null }
+      "counterpart": { "name": "Rosa Fuentes", "avatarFileId": null },
+      "counterpartContact": { "email": "rosa@correo.test", "phone": "+56 9 8765 4321" }
     }
   ],
   "nextCursor": null

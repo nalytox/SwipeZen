@@ -55,12 +55,16 @@ beforeEach(() => {
   vi.resetAllMocks()
   // Reduced motion: the deck changes card at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  // Half a second between clicks: one that comes sooner does not count.
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
   vi.mocked(getApplicants).mockResolvedValue(page([1, 2]))
 })
 
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 

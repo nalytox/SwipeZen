@@ -7,6 +7,7 @@ import { button, expectCleanLayout, requiredJob, test } from '../../pages/employ
 import { offerCard, PANEL } from '../../pages/employer/jobsPanel'
 import { expectNothingCut } from '../../pages/employer/layout'
 import { loginAs, SEED_EMPLOYER } from '../../support/auth'
+import { letCardSettle } from '../../support/deck'
 import { mouseDrag, touchDrag } from '../../support/drag'
 import { setTextSize } from '../../support/textSize'
 
@@ -68,6 +69,7 @@ test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha
   await expect(noMore(page)).toBeVisible()
   await expectCleanLayout(page)
 
+  await letCardSettle(page)
   await page.getByRole('link', { name: 'Volver a mis ofertas' }).click()
   await expect(page).toHaveURL(PANEL)
   await expect(offerCard(page, FULL_STACK)).toContainText('2 por revisar')
