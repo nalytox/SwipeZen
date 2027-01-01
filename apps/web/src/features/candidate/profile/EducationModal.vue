@@ -12,6 +12,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
+import { trackSave } from './runningSaves'
 import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
@@ -65,8 +66,8 @@ async function submit() {
   submitting.value = true
   try {
     const saved = props.education
-      ? await updateEducation(props.education.id, parsed.data)
-      : await createEducation(parsed.data)
+      ? await trackSave(updateEducation(props.education.id, parsed.data))
+      : await trackSave(createEducation(parsed.data))
     // Whoever signed in meanwhile did not save anything.
     if (session === currentSession()) {
       toast.show(props.education ? 'Guardamos los cambios.' : 'Agregamos tu formación.', 'success')

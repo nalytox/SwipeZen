@@ -4,6 +4,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { z } from 'zod'
 import { getOwnProfile } from '../../../api/candidate/profile'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
@@ -21,6 +22,9 @@ import ProfileForm from './ProfileForm.vue'
 import { isNotFound } from './profileItems'
 import { describeMissing } from './requirements'
 import ResumeSection from './ResumeSection.vue'
+import { waitForSaves } from './runningSaves'
+
+const STILL_SAVING = 'Tus últimos cambios aún se están guardando. Espera un momento y reintenta.'
 
 const profile = ref<CandidateProfile | null>(null)
 // Apart from the profile, so that an answer about its data that left before the upload does not bring
@@ -78,8 +82,16 @@ const facts = computed(() => [
 async function load() {
   loading.value = true
   loadError.value = null
-  const photoBefore = uploadedPhoto.value
+  const session = currentSession()
   try {
+    // With what was there before, saving again would undo the save that is on its way.
+    const isSaved = await waitForSaves()
+    if (session !== currentSession()) return
+    if (!isSaved) {
+      loadError.value = STILL_SAVING
+      return
+    }
+    const photoBefore = uploadedPhoto.value
     profile.value = await getOwnProfile()
     // This answer already knows that photo, unless it was uploaded while the answer was on its way.
     if (uploadedPhoto.value === photoBefore) uploadedPhoto.value = null
@@ -88,7 +100,8 @@ async function load() {
     if (isNotFound(error)) profile.value = null
     else loadError.value = apiErrorMessage(error)
   } finally {
-    loading.value = false
+    // If the session ended, the empty form would show up while the login page arrives.
+    if (session === currentSession()) loading.value = false
   }
 }
 

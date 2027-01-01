@@ -719,3 +719,54 @@ describe.each([
     expect(toasts.value).toEqual([])
   })
 })
+
+describe.each([
+  {
+    kind: 'experiencia',
+    add: 'Agregar experiencia',
+    edit: EDIT_CURRENT,
+    remove: DELETE_CURRENT,
+    fields: ['Cargo *', 'Empresa *'],
+    requests: { agrega: createExperience, edita: updateExperience, borra: deleteExperience },
+    after: { experiences: [{ ...FIRST, position: 'Lo último' }] },
+  },
+  {
+    kind: 'formación',
+    add: 'Agregar formación',
+    edit: EDIT_SCHOOL,
+    remove: DELETE_SCHOOL,
+    fields: ['Título o curso *', 'Institución *'],
+    requests: { agrega: createEducation, edita: updateEducation, borra: deleteEducation },
+    after: { educations: [{ ...SCHOOL, degree: 'Lo último' }] },
+  },
+])('volver a Perfil mientras se guarda: $kind', (item) => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['agrega', 'edita', 'borra'] as const)('si %s, espera la respuesta', async (action) => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const answer = deferred<never>()
+    vi.mocked(item.requests[action]).mockReturnValue(answer.promise)
+    const { main, router, click, field, submit, titles } = await mountItems()
+    if (action === 'borra') {
+      await click(item.remove)
+      await click('Borrar')
+    } else {
+      await click(action === 'agrega' ? item.add : item.edit)
+      for (const label of item.fields) await field(label).setValue('Clima Norte')
+      await field('Inicio *').setValue('2015-03-01')
+      await submit()
+    }
+    expect(item.requests[action]).toHaveBeenCalledOnce()
+    await router.push('/candidato/postulaciones')
+    await router.push('/candidato/perfil')
+    await flushPromises()
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...structuredClone(PROFILE), ...item.after })
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(titles()).toContain('Lo último')
+  })
+})

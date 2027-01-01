@@ -13,6 +13,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
+import { trackSave } from './runningSaves'
 import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
@@ -66,8 +67,8 @@ async function submit() {
   submitting.value = true
   try {
     const saved = props.experience
-      ? await updateExperience(props.experience.id, parsed.data)
-      : await createExperience(parsed.data)
+      ? await trackSave(updateExperience(props.experience.id, parsed.data))
+      : await trackSave(createExperience(parsed.data))
     // Whoever signed in meanwhile did not save anything.
     if (session === currentSession()) {
       toast.show(

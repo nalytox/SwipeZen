@@ -19,6 +19,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { COMUNA_OPTIONS } from '../comunas'
+import { trackSave } from './runningSaves'
 import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
@@ -103,7 +104,7 @@ async function submit() {
   const session = currentSession()
   submitting.value = true
   try {
-    const saved = await saveOwnProfile(parsed.data)
+    const saved = await trackSave(saveOwnProfile(parsed.data))
     // Whoever signed in meanwhile did not save anything.
     if (session === currentSession()) toast.show('Guardamos tu perfil.', 'success')
     emit('saved', saved)

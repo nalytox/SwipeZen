@@ -144,3 +144,30 @@ test('si falla guardar con Enter desde un campo de arriba, el error queda a la v
     await dialog.getByRole('button', { name: 'Cancelar' }).click()
   }
 })
+
+test('al volver a Perfil antes de que termine el primer guardado, espera y muestra lo guardado', async ({
+  page,
+}) => {
+  await register(page, /busco empleo/i)
+  await expect(page).toHaveURL('/candidato')
+  const link = (name: string) => menu(page, 'Candidato').getByRole('link', { name })
+  await link('Perfil').click()
+  await page.getByLabel('Nombre *').fill('Rocío')
+  await page.getByLabel('Apellido *').fill('Paredes')
+
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/candidates/me', async (route) => {
+    if (route.request().method() === 'PUT') await held
+    await route.fallback()
+  })
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await link('Postulaciones').click()
+  await expect(page).toHaveURL('/candidato/postulaciones')
+  await link('Perfil').click()
+  await expect(page.getByText('Cargando tu perfil')).toBeVisible()
+  await expect(page.getByLabel('Nombre *')).toHaveCount(0)
+
+  release()
+  await expect(page.getByRole('heading', { name: 'Rocío Paredes' })).toBeVisible()
+})

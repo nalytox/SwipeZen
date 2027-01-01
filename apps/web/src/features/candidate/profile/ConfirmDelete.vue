@@ -9,6 +9,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
+import { trackSave } from './runningSaves'
 
 const props = defineProps<{ title: string; name: string; remove: () => Promise<void> }>()
 const emit = defineEmits<{ deleted: []; gone: []; close: [] }>()
@@ -30,7 +31,7 @@ async function confirm() {
   deleting.value = true
   const session = currentSession()
   try {
-    await props.remove()
+    await trackSave(props.remove())
     emit('deleted')
   } catch (error) {
     if (!(await isStillHere())) {
