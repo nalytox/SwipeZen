@@ -145,3 +145,16 @@ test('con contraste forzado se ve qué está elegido', async ({ page }) => {
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => look(toggle)).not.toBe(off)
 })
+
+test('con contraste forzado, el menú de un teléfono dice en qué pantalla se está', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.emulateMedia({ forcedColors: 'active' })
+  await loginAs(page, SEED_CANDIDATE)
+  const entry = (name: string) => menu(page, 'Candidato').getByRole('link', { name })
+  await expect(entry('Explorar')).toHaveCSS('text-decoration-line', 'underline')
+  await expect(entry('Perfil')).toHaveCSS('text-decoration-line', 'none')
+  await page.emulateMedia({ forcedColors: 'none' })
+  await expect(entry('Explorar')).toHaveCSS('text-decoration-line', 'none')
+})
