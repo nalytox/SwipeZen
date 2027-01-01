@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppSpinner from './components/ui/AppSpinner.vue'
 import ErrorState from './components/ui/ErrorState.vue'
 import ToastHost from './components/ui/ToastHost.vue'
+import { isNative } from './native/platform'
+import { useAuthStore } from './stores/auth'
 
+const RestoreNotice = defineAsyncComponent(() => import('./native/RestoreNotice.vue'))
+
+const auth = useAuthStore()
 const route = useRoute()
 const loadFailed = ref(false)
 
@@ -23,7 +28,11 @@ function reload() {
 </script>
 
 <template>
-  <RouterView v-if="hasRoute" />
+  <template v-if="hasRoute">
+    <!-- Only in the app: a browser has its own button to load the page again. -->
+    <RestoreNotice v-if="isNative() && auth.restoreFailed" />
+    <RouterView />
+  </template>
   <main v-else class="flex min-h-dvh items-center justify-center p-4">
     <ErrorState
       v-if="loadFailed"
