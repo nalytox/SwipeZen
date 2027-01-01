@@ -22,33 +22,45 @@ const SIZES = [
   '[--title:1.875rem] lg:[--title:2.375rem]',
   '[--title:1.5rem] lg:[--title:1.875rem]',
 ]
+// When not even that is enough, the other texts are cut and last the title: the detail has them whole.
+// What is cut could also be squeezed, and then everything would seem to fit.
+const CUTS = [
+  '',
+  '[&>p]:shrink-0 [&>p]:line-clamp-2',
+  '[&>p]:shrink-0 [&>p]:line-clamp-1',
+  '[&>p]:shrink-0 [&>p]:line-clamp-1',
+]
 const STARTS_AT: Record<TitleSize, number> = { lg: 0, md: 1, sm: 2 }
 
 const face = useTemplateRef<HTMLElement>('face')
 const titleText = useTemplateRef<HTMLElement>('titleText')
 const summaryEl = useTemplateRef<HTMLElement>('summaryEl')
 const ownSize = computed(() => STARTS_AT[titleSize(props.title)])
-const size = ref(ownSize.value)
+// How far it had to go: first through the sizes and then through the cuts.
+const step = ref(ownSize.value)
+const LAST_STEP = SIZES.length + CUTS.length - 2
+const size = computed(() => Math.min(step.value, SIZES.length - 1))
+const cut = computed(() => step.value - size.value)
 // Meanwhile the content does not push the screen, to see the room there really is.
 const isMeasuring = ref(false)
-// Same as the line-clamp-4 class of the title.
-const MAX_LINES = 4
+const maxLines = computed(() => (step.value === LAST_STEP ? 2 : 4))
 // Such a title goes without padding below, or the tops of its fifth line would show there.
 const isCut = ref(false)
 // The lines of the summary that CSS left in view, so that the last one can end in an ellipsis.
 const lines = ref<number>()
 
-// The summary goes first, and CSS sees to that. If the rest does not fit either, the title shrinks.
+// The summary goes first, and CSS sees to that. If the rest does not fit either, the title shrinks
+// and then the texts are cut.
 async function fit() {
   lines.value = undefined
   isMeasuring.value = true
-  for (size.value = ownSize.value; size.value < SIZES.length - 1; size.value++) {
+  for (step.value = ownSize.value; step.value < LAST_STEP; step.value++) {
     await nextTick()
     if (!face.value || face.value.scrollHeight <= face.value.clientHeight) break
   }
   isMeasuring.value = false
   await nextTick()
-  if (titleText.value) isCut.value = titleText.value.getClientRects().length > MAX_LINES
+  if (titleText.value) isCut.value = titleText.value.getClientRects().length > maxLines.value
   if (summaryEl.value) lines.value = countLines(summaryEl.value)
 }
 
@@ -71,14 +83,14 @@ onBeforeUnmount(() => window.removeEventListener('resize', fit))
   <article
     ref="face"
     class="flex grow basis-0 flex-col rounded-t-block bg-[var(--card-color,var(--color-lilac))] px-(--inset) pt-(--inset) transition-[background-color] duration-140 motion-reduce:transition-none @max-2xs:basis-auto"
-    :class="{ 'min-h-0': isMeasuring }"
+    :class="[CUTS[cut], { 'min-h-0': isMeasuring }]"
   >
     <p v-if="eyebrow" class="mb-3.5 font-semibold">{{ eyebrow }}</p>
     <!-- Without the padding, the clamp cuts the accents and tails that stick out of the line. -->
     <h2
-      class="-mt-[0.08em] line-clamp-4 shrink-0 pt-[0.08em] text-3xl text-[length:min(var(--title),(100cqw-2*var(--inset))/var(--word))] font-bold"
+      class="-mt-[0.08em] line-clamp-(--max-lines) shrink-0 pt-[0.08em] text-3xl text-[length:max(16px,min(var(--title),(100cqw-2*var(--inset))/var(--word)))] font-bold"
       :class="[SIZES[size], { '-mb-[0.08em] pb-[0.08em]': !isCut }]"
-      :style="{ '--word': wordWidth(title) }"
+      :style="{ '--word': wordWidth(title, -0.027), '--max-lines': maxLines }"
     >
       <span ref="titleText">{{ title }}</span>
     </h2>

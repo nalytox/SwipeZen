@@ -28,7 +28,7 @@ const { id, errorId, hintId, describedBy, invalid } = useFieldIds(
       v-bind="$attrs"
       :aria-invalid="invalid"
       :aria-describedby="describedBy"
-      class="pr-4.5 placeholder:font-normal placeholder:text-ink-muted"
+      class="pr-[18px] placeholder:font-normal placeholder:text-ink-muted"
       :class="[CONTROL, COVER, COVER_LABEL]"
       @input="onInput"
     />

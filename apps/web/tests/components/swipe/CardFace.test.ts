@@ -92,6 +92,29 @@ describe('CardFace', () => {
     expect(titleClass(wrapper)).toBe(size)
   })
 
+  it.each([
+    ['a dos líneas', 303, '[&>p]:line-clamp-2', '4'],
+    ['a una', 275, '[&>p]:line-clamp-1', '4'],
+    ['a una, y el título a dos', 250, '[&>p]:line-clamp-1', '2'],
+  ])(
+    'si con el título más chico no cabe, los textos se cortan %s',
+    async (_case, room, cut, max) => {
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(room)
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains('[&>p]:line-clamp-2')) return 300
+        return this.classList.contains('[&>p]:line-clamp-1') ? 270 : 400
+      })
+      const wrapper = mountFace()
+      await flushPromises()
+
+      expect(titleClass(wrapper)).toBe(SMALLEST)
+      expect(wrapper.get('article').classes()).toContain(cut)
+      expect(wrapper.get('h2').element.style.getPropertyValue('--max-lines')).toBe(max)
+    },
+  )
+
   it('el resumen se corta con puntos suspensivos en la última línea que cabe', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(47)
     vi.spyOn(window, 'getComputedStyle').mockReturnValue({

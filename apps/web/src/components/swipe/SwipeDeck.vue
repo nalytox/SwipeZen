@@ -148,7 +148,7 @@ defineExpose({
       <SwipeCard
         ref="card"
         :key="current.id"
-        class="grow basis-0"
+        class="grow basis-0 @max-2xs:[&_a]:scroll-mb-[calc(var(--spacing-menu)+10rem)]"
         :threshold="threshold"
         :aria-label="`${label}: tarjeta actual`"
         :aria-describedby="hintId"
@@ -164,14 +164,16 @@ defineExpose({
         }}».
       </p>
 
-      <!-- With a very large text the halves do not fit: these are the buttons of a SplitCard. -->
+      <!-- With a very large text the halves do not fit: these are the buttons of a SplitCard,
+           in view over the menu. Their height does not grow with the text, to leave room to read.
+           With the focus they go over the menu, which would cut its outline. -->
       <div
-        class="relative z-10 shrink-0 pt-1 *:cursor-pointer *:scroll-mb-menu *:text-base *:font-semibold *:transition-[background-color] @2xs:grid @2xs:grid-cols-[var(--halves-gap)_auto] @2xs:justify-items-start @2xs:pl-(--inset) @max-2xs:flex @max-2xs:gap-1 @max-2xs:bg-white @max-2xs:max-lg:tall:sticky @max-2xs:max-lg:tall:bottom-menu @max-[13rem]:flex-col"
+        class="relative z-10 shrink-0 pt-1 has-focus-visible:z-40 *:cursor-pointer *:scroll-mb-menu *:text-base *:font-semibold *:transition-[background-color] @2xs:grid @2xs:grid-cols-[var(--halves-gap)_auto] @2xs:justify-items-start @2xs:pl-(--inset) @max-2xs:flex @max-2xs:gap-1 @max-2xs:bg-white @max-2xs:max-lg:[@media(min-height:480px)]:sticky @max-2xs:max-lg:[@media(min-height:480px)]:bottom-menu @max-[13rem]:flex-col"
       >
         <button
           type="button"
           data-decision="reject"
-          class="decoration-[1.5px] underline-offset-5 group-has-data-[pull=left]/deck:underline @2xs:h-(--label) @2xs:hover:underline @max-2xs:min-h-15 @max-2xs:flex-1 @max-2xs:bg-lilac-50 @max-2xs:px-2.5 @max-2xs:hover:bg-lilac-100 @max-2xs:active:bg-lilac @max-2xs:@min-[13rem]:rounded-bl-block"
+          class="decoration-[1.5px] underline-offset-5 group-has-data-[pull=left]/deck:underline @2xs:h-(--label) @2xs:hover:underline @max-2xs:min-h-[60px] @max-2xs:flex-1 @max-2xs:bg-lilac-50 @max-2xs:px-[10px] @max-2xs:hover:bg-lilac-100 @max-2xs:active:bg-lilac @max-2xs:@min-[13rem]:rounded-bl-block"
           @keydown.enter="ignoreRepeat"
           @click="card?.swipe('left')"
         >
@@ -180,7 +182,7 @@ defineExpose({
         <button
           type="button"
           data-decision="accept"
-          class="bg-ink text-white hover:bg-ink/90 active:bg-ink/80 @2xs:h-(--half) @2xs:w-[calc(var(--half)*2)] @2xs:rounded-b-full @2xs:pb-[calc(var(--half)-var(--label))] @max-2xs:min-h-15 @max-2xs:flex-[1.7] @max-2xs:rounded-br-block @max-2xs:px-2.5 @max-[13rem]:rounded-bl-block"
+          class="bg-ink text-white hover:bg-ink/90 active:bg-ink/80 @2xs:h-(--half) @2xs:w-[calc(var(--half)*2)] @2xs:rounded-b-full @2xs:pb-[calc(var(--half)-var(--label))] @max-2xs:min-h-[60px] @max-2xs:flex-[1.7] @max-2xs:rounded-br-block @max-2xs:px-[10px] @max-[13rem]:rounded-bl-block"
           @keydown.enter="ignoreRepeat"
           @click="card?.swipe('right')"
         >
