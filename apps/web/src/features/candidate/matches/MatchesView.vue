@@ -22,6 +22,7 @@ const matches = shallowRef<MatchDetail[] | null>(null)
 const nextCursor = ref<string | null>(null)
 const loadError = ref<string | null>(null)
 const loadingMore = ref(false)
+const refreshing = ref(false)
 
 const loading = new AbortController()
 const { signal } = loading
@@ -51,6 +52,7 @@ async function load() {
 
 // The newest ones go first, and the pages already on screen stay as they are.
 async function refresh() {
+  refreshing.value = true
   try {
     const page = await getMatches(undefined, signal)
     if (signal.aborted) return
@@ -68,11 +70,13 @@ async function refresh() {
       toast.show(`No pudimos actualizar la lista. ${apiErrorMessage(error)}`, 'error')
     }
   }
+  refreshing.value = false
 }
 
 // One confirmed in Postulaciones just before coming here. Also after one that failed: the API may
 // have saved it without its answer arriving. With an error on screen, its own button loads the list.
 const confirming = computed(() => offersBeingSaved('MATCH'))
+const isFirstOnItsWay = computed(() => confirming.value.length > 0 || refreshing.value)
 watch(confirming, (now, before) => {
   if (!loadError.value && before.some((id) => !now.includes(id))) void refresh()
 })
@@ -148,9 +152,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!matches"
+      v-else-if="!matches || (matches.length === 0 && isFirstOnItsWay)"
       size="lg"
-      label="Buscando tus Matches"
+      :label="matches ? 'Confirmando tu Match' : 'Buscando tus Matches'"
       class="w-full justify-center py-12"
     />
     <EmptyState

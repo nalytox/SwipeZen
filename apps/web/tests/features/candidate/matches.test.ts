@@ -263,18 +263,33 @@ describe('con un Match confirmándose desde Postulaciones', () => {
     expect(focused()).toBe('Empresa 4')
   })
 
-  it('si era el primero, la lista deja de estar vacía y el foco va al título', async () => {
-    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([]))
+  it('si es el primero, no dice que no hay ninguno mientras espera', async () => {
+    const latest = deferred<Page>()
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([])).mockReturnValueOnce(latest.promise)
     const screen = await open()
     const answer = confirm()
-    screen.link('Ir a Postulaciones')!.element.focus()
+    await flushPromises()
+    const waiting = () => screen.main.find('[role="status"]')
+    expect(waiting().text()).toBe('Confirmando tu Match')
+    expect(screen.main.text()).not.toContain('Aún no tienes Matches')
 
-    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([3], 'cursor-3'))
     answer.resolve(matchDetail(3))
+    await flushPromises()
+    expect(waiting().text()).toBe('Confirmando tu Match')
+
+    latest.resolve(pageOf([3], 'cursor-3'))
     await flushPromises()
     expect(names(screen)).toEqual(['Empresa 3'])
     expect(screen.button('Ver más')).toBeDefined()
-    expect(focused()).toBe('Matches')
+    expect(waiting().exists()).toBe(false)
+  })
+
+  it('si el primero no se confirmó, dice que no hay ninguno', async () => {
+    vi.mocked(getMatches).mockResolvedValue(pageOf([]))
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    expect(screen.main.text()).toContain('Aún no tienes Matches')
   })
 
   it.each(['llega', 'falla'])(
