@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MatchDetail } from '@swipzen/shared/common'
-import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { getMatches } from '../../../api/candidate/matches'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -11,6 +11,8 @@ import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { offersBeingSaved } from '../deck/decisions'
+import { isFocusLost } from '../isFocusLost'
 
 const toast = useToast()
 
@@ -39,9 +41,36 @@ async function load() {
   try {
     await loadPage()
   } catch (error) {
-    if (!signal.aborted) loadError.value = apiErrorMessage(error)
+    // A refresh may have brought the list meanwhile.
+    if (!signal.aborted && !matches.value) loadError.value = apiErrorMessage(error)
   }
 }
+
+// The newest ones go first, and the pages already on screen stay as they are.
+async function refresh() {
+  try {
+    const page = await getMatches(undefined, signal)
+    if (signal.aborted) return
+    const shown = matches.value ?? []
+    const ids = new Set(shown.map(({ id }) => id))
+    const focused = document.activeElement
+    matches.value = [...page.items.filter(({ id }) => !ids.has(id)), ...shown]
+    if (shown.length === 0) nextCursor.value = page.nextCursor
+    await nextTick()
+    if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
+  } catch (error) {
+    if (!signal.aborted) {
+      toast.show(`No pudimos actualizar la lista. ${apiErrorMessage(error)}`, 'error')
+    }
+  }
+}
+
+// One confirmed in Postulaciones just before coming here. Also after one that failed: the API may
+// have saved it without its answer arriving. With an error on screen, its own button loads the list.
+const confirming = computed(() => offersBeingSaved('MATCH'))
+watch(confirming, (now, before) => {
+  if (!loadError.value && before.some((id) => !now.includes(id))) void refresh()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
@@ -49,16 +78,10 @@ function retry() {
   void load()
 }
 
-// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active.matches(':disabled')
-}
-
 async function loadMore(event: MouseEvent) {
   if (loadingMore.value) return
   const button = event.currentTarget as HTMLElement
-  const shownCount = matches.value?.length ?? 0
+  const lastShown = matches.value?.at(-1)?.id
   loadingMore.value = true
   try {
     await loadPage()
@@ -73,6 +96,8 @@ async function loadMore(event: MouseEvent) {
   await nextTick()
   if (!movesFocus) return
   const names = root.value?.querySelectorAll<HTMLElement>('article h2')
+  // Counted now: a refresh may have added some on top.
+  const shownCount = (matches.value?.findIndex(({ id }) => id === lastShown) ?? -1) + 1
   const firstNew = names?.[shownCount]
   if (firstNew) firstNew.focus()
   else if (button.isConnected) button.focus()
