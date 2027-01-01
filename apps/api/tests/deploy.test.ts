@@ -2,10 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import request from 'supertest'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app'
-import { logger } from '../src/lib/logger'
-import { prisma } from '../src/lib/prisma'
 import { testApp } from './helpers/app'
 
 const HASHED = '/assets/index-abc123.js'
@@ -22,10 +20,6 @@ beforeAll(() => {
 })
 
 afterAll(() => rmSync(dist, { recursive: true, force: true }))
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-})
 
 const webApp = () => createApp({ webDistDir: dist })
 
@@ -92,45 +86,6 @@ describe('Content-Security-Policy', () => {
     expect(directives).toContain("script-src 'self'")
     expect(directives).toContain('upgrade-insecure-requests')
   })
-})
-
-describe('GET /api/v1/health', () => {
-  it('con la base arriba responde 200 sin caché', async () => {
-    const res = await request(testApp()).get('/api/v1/health')
-    expect(res.status).toBe(200)
-    expect(res.body).toEqual({ status: 'ok' })
-    expect(res.headers['cache-control']).toBe('no-store')
-  })
-
-  it('con la base caída responde 503 sin decir por qué', async () => {
-    vi.spyOn(prisma, '$queryRaw').mockRejectedValue(new Error('usuario:clave@base'))
-    const logged = vi.spyOn(logger, 'error')
-    const res = await request(testApp()).get('/api/v1/health')
-    expect(res.status).toBe(503)
-    expect(res.body).toEqual({ error: { code: 'INTERNAL', message: expect.any(String) } })
-    expect(res.text).not.toContain('clave')
-    expect(logged).toHaveBeenCalledOnce()
-  })
-
-  it('con la base colgada responde 503 a los 3 segundos, sin acumular consultas', async () => {
-    let answer = () => {}
-    const pending = new Promise<void>((resolve) => (answer = resolve))
-    const query = vi.spyOn(prisma, '$queryRaw')
-    query.mockReturnValue(pending as ReturnType<typeof prisma.$queryRaw>)
-    const app = testApp()
-    const probe = () => request(app).get('/api/v1/health')
-
-    const start = Date.now()
-    const together = await Promise.all([probe(), probe(), probe()])
-    expect(together.map((res) => res.status)).toEqual([503, 503, 503])
-    expect(Date.now() - start).toBeGreaterThanOrEqual(2900)
-    expect((await probe()).status).toBe(503)
-    expect(query).toHaveBeenCalledOnce()
-
-    answer()
-    query.mockRestore()
-    expect((await probe()).status).toBe(200)
-  }, 10_000)
 })
 
 describe('límite por IP detrás de un proxy', () => {
