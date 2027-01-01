@@ -49,7 +49,8 @@ function ariaCurrent({ name }: NavItem) {
       <RouterView />
     </main>
 
-    <!-- Of a fixed height, and its text grows with the text size only as far as the labels fit. -->
+    <!-- Of a fixed height, and its text grows with the text size only as far as the labels fit. The
+         screen it is on differs only in color, which forced colors drop: then it is underlined. -->
     <nav
       :aria-label="`Menú de ${areaLabel}`"
       class="fixed inset-x-0 bottom-0 z-30 h-menu bg-white px-[16px] pb-[calc(8px+env(safe-area-inset-bottom))] max-[22rem]:px-[8px] lg:hidden"
@@ -60,7 +61,7 @@ function ariaCurrent({ name }: NavItem) {
           <RouterLink
             :to="{ name: item.name }"
             :aria-current="ariaCurrent(item)"
-            class="group flex h-full flex-col items-center justify-center gap-[5px] text-[length:min(0.71875rem,17.5vw/var(--entries))] font-medium whitespace-nowrap text-ink-muted -outline-offset-3 aria-[current]:text-ink"
+            class="group flex h-full flex-col items-center justify-center gap-[5px] text-[length:min(0.71875rem,17.5vw/var(--entries))] font-medium whitespace-nowrap text-ink-muted underline-offset-2 -outline-offset-3 aria-[current]:text-ink forced-colors:aria-[current]:underline"
           >
             <AppIcon :name="item.icon" class="text-dim group-aria-[current]:text-ink" />
             {{ item.label }}

@@ -81,7 +81,7 @@ test('un aviso no tapa el menú ni bloquea sus clics', async ({ page }) => {
   await page.route('**/feed/jobs/*/swipe', (route) => route.abort())
   await decide(page, 'Descartar')
 
-  const notice = page.getByText(/No se guardó tu decisión/).locator('..')
+  const notice = page.getByText(/se guardó tu decisión/).locator('..')
   await expect(notice).toBeVisible()
   const toast = (await notice.boundingBox())!
   const bar = (await menu(page, 'Candidato').boundingBox())!
@@ -89,4 +89,72 @@ test('un aviso no tapa el menú ni bloquea sus clics', async ({ page }) => {
   expect(isApart).toBe(true)
   await menu(page, 'Candidato').getByRole('link', { name: 'Matches' }).click({ timeout: 2000 })
   await expect(page).toHaveURL('/candidato/matches')
+})
+
+test('al llegar con Tab, el texto largo no queda bajo el menú', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'En escritorio el menú va al costado')
+  await register(page, /Busco empleo/)
+  await expect(menu(page, 'Candidato')).toBeVisible()
+  await page.goto('/candidato/perfil')
+
+  const bio = page.getByLabel('Sobre ti')
+  await page.getByLabel('Nombre *').focus()
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab')
+    if (await bio.evaluate((field) => field === document.activeElement)) break
+  }
+  await expect(bio).toBeFocused()
+  const { y: menuTop } = (await menu(page, 'Candidato').boundingBox())!
+  await expect
+    .poll(async () => {
+      const { y, height } = (await bio.boundingBox())!
+      return y + height
+    })
+    .toBeLessThanOrEqual(menuTop)
+})
+
+test('con contraste forzado se ve qué está elegido', async ({ page }) => {
+  // The browser drops the backgrounds, so both states must not look the same without focus nor hover.
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark', reducedMotion: 'reduce' })
+  const look = async (target: Locator) => {
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await page.mouse.move(0, 0)
+    return target.evaluate((element) => {
+      const { backgroundColor, color } = getComputedStyle(element)
+      return `${color} / ${backgroundColor}`
+    })
+  }
+
+  await page.goto('/registro')
+  const role = page.getByText('Busco empleo', { exact: true })
+  const notChosen = await look(role)
+  await role.click()
+  await expect.poll(() => look(role)).not.toBe(notChosen)
+
+  // What is chosen also keeps an outline that can be seen on a dark page.
+  await page.getByRole('radio', { name: 'Busco talento' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('radio', { name: 'Busco empleo' })).toBeFocused()
+  await expect(role).toHaveCSS('outline-style', 'solid')
+  await expect(role).toHaveCSS('outline-color', 'rgb(255, 255, 255)')
+
+  await openFilters(page)
+  const toggle = page.getByRole('button', { name: 'Con sueldo publicado' })
+  const off = await look(toggle)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => look(toggle)).not.toBe(off)
+})
+
+test('con contraste forzado, el menú de un teléfono dice en qué pantalla se está', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.emulateMedia({ forcedColors: 'active' })
+  await loginAs(page, SEED_CANDIDATE)
+  const entry = (name: string) => menu(page, 'Candidato').getByRole('link', { name })
+  await expect(entry('Explorar')).toHaveCSS('text-decoration-line', 'underline')
+  await expect(entry('Perfil')).toHaveCSS('text-decoration-line', 'none')
+  await page.emulateMedia({ forcedColors: 'none' })
+  await expect(entry('Explorar')).toHaveCSS('text-decoration-line', 'none')
 })
