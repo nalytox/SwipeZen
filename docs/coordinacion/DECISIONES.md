@@ -223,3 +223,10 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Motivo:** los dos modelos aprenden de los mismos ejemplos. Si cada uno resuelve estos casos a su manera, los ejemplos se contradicen.
 - **Falta decidir:** si quien tiene un requisito sin cumplir puede llegar al 3 por lo deseable, y hasta cuántos años de diferencia valen. Las dos preguntas están en "Por decidir".
 - **Qué cambia ahora:** nada en los datos ni en las pantallas.
+
+### D-032 · La lista de Matches trae el contacto
+- **Fecha:** 2026-12-28 · **Origen:** lo encontraron los dos carriles, en A4.1 y en B4.3. Arnaldo lo confirma al aprobar el PR.
+- **Decisión:** `GET /matches` responde `Paginated<MatchDetail>`: cada Match llega con el contacto de la otra parte, igual que en `GET /matches/:id`.
+- **Motivo:** las láminas `candidato/09` y `empresa/05` muestran el correo y el teléfono en la lista. Sin esto, cada pantalla tendría que pedir un detalle por Match.
+- **Privacidad:** no cambia quién ve qué. La lista trae solo Matches propios, y quien participa en uno ya podía ver ese contacto en su detalle. Sigue valiendo D-020.
+- **Qué hay que cambiar:** `list`, en `modules/matches/`, su test "sin contacto" y `docs/api/matches.md`. Lo hace el carril B. A4.2 y B4.4 dependen de ese cambio.
