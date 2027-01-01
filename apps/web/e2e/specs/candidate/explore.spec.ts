@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { expectNoHorizontalOverflow, menu } from '../../support/auth'
+import { decide, letCardSettle } from '../../support/deck'
 import { mouseDrag, touchDrag } from '../../support/drag'
 import {
   COMPANY,
@@ -82,9 +83,9 @@ test('lo decidido con botones o arrastrando no vuelve al recargar', async ({
   await expect(decision(page, 'Descartar')).toBeInViewport({ ratio: 1 })
   await expectNoHorizontalOverflow(page)
 
-  await decideAndSave(page, () => decision(page, 'Descartar').click())
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expectTopCard(page, 'Barnizador')
-  await decideAndSave(page, () => decision(page, 'Me interesa').click())
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
   await expectTopCard(page, 'Vendedora de tienda')
   await decideAndSave(page, () =>
     isMobile ? touchDrag(topCard(page), 160) : mouseDrag(page, topCard(page), 160),
@@ -163,9 +164,9 @@ test('filtra por modalidad, área y sueldo, y los filtros se conservan', async (
 
   // Going through all of them shows that none of the others got in.
   await expectTopCard(page, 'Analista de datos')
-  await decideAndSave(page, () => decision(page, 'Me interesa').click())
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
   await expectTopCard(page, 'Programador de pagos')
-  await decideAndSave(page, () => decision(page, 'Descartar').click())
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
 })
 
@@ -274,7 +275,7 @@ test('el detalle muestra todo, y decidir ahí abre el asistente o vuelve a Explo
   await expect(main).toContainText(COMPANY.description)
   await expectNoHorizontalOverflow(page)
 
-  await decideAndSave(page, () => decision(page, 'Me interesa').click())
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
   await expect(page).toHaveURL(`/candidato/ofertas/${first!.id}/postular?${OWN_FILTERS}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dos preguntas')
 
@@ -284,7 +285,7 @@ test('el detalle muestra todo, y decidir ahí abre el asistente o vuelve a Explo
   await expectTopCard(page, second!.title)
 
   await openDetail(page, second!, isMobile)
-  await decideAndSave(page, () => decision(page, 'Descartar').click())
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expect(page).toHaveURL(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
   await page.reload()
@@ -297,7 +298,7 @@ test('sin perfil, decidir lleva a completarlo y la oferta sigue ahí', async ({ 
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
 
-  await decision(page, 'Me interesa').click()
+  await decide(page, 'Me interesa')
   await expect(page.getByText('Completa tu perfil para empezar a decidir.')).toBeVisible()
   await expect(page).toHaveURL('/candidato/perfil')
   await page.getByLabel('Nombre *').fill('Rocío')
@@ -310,7 +311,7 @@ test('sin perfil, decidir lleva a completarlo y la oferta sigue ahí', async ({ 
   await expect(topCard(page)).toBeVisible()
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
-  await decideAndSave(page, () => decision(page, 'Me interesa').click())
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
   await page.reload()
   await expectTopCard(page, 'Barnizador')
 })
@@ -328,7 +329,7 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
     page.getByText(`No se guardó tu decisión sobre «${title}». Inténtalo de nuevo.`)
 
   let cut = await holdThenAbort(page)
-  await decision(page, 'Me interesa').click()
+  await decide(page, 'Me interesa')
   await expectTopCard(page, 'Barnizador')
   cut()
   await expect(notice('Tapicera')).toBeVisible()
@@ -337,26 +338,27 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
   await expect(topCard(page)).toBeInViewport()
 
   await page.unroute(SWIPE)
-  await decideAndSave(page, () => decision(page, 'Me interesa').click())
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
   await expectTopCard(page, 'Barnizador')
 
   // The last one leaves the deck empty for a moment, and still has to come back.
   cut = await holdThenAbort(page)
-  await decision(page, 'Descartar').click()
+  await decide(page, 'Descartar')
   await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
   cut()
   await expect(notice('Barnizador')).toBeVisible()
   await expectTopCard(page, 'Barnizador')
 
+  await letCardSettle(page)
   await openDetail(page, last!, isMobile)
   await expect(notice('Barnizador')).toHaveCount(0)
-  await decision(page, 'Descartar').click()
+  await decide(page, 'Descartar')
   await expect(notice('Barnizador')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Barnizador')
   await expect(decision(page, 'Descartar')).toBeFocused()
 
   await page.unroute(SWIPE)
-  await decideAndSave(page, () => decision(page, 'Descartar').click())
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expect(page).toHaveURL(OWN_DECK)
   await expect(page.getByRole('heading', { name: 'Nada con estos filtros' })).toBeVisible()
 })
@@ -393,7 +395,7 @@ test('con más de dos páginas pasa por todas, en orden y sin repetir', async ({
 
   for (const title of titles) {
     await expectTopCard(page, title)
-    await decideAndSave(page, () => decision(page, 'Descartar').click())
+    await decideAndSave(page, () => decide(page, 'Descartar'))
   }
   await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
   expect(pages).toBe(3)
@@ -479,7 +481,7 @@ test('en escritorio el detalle sigue a la tarjeta y los filtros la cambian al mo
   const card = (await topCard(page).boundingBox())!
   expect((await offerPanel(page).boundingBox())!.x).toBeGreaterThan(card.x + card.width)
 
-  await decideAndSave(page, () => decision(page, 'Me interesa').click())
+  await decideAndSave(page, () => decide(page, 'Me interesa'))
   await expectTopCard(page, 'Barnizador')
   await expect(offerPanel(page)).toContainText(sectionsOf('Barnizador').responsibilities)
   await expect(offerPanel(page)).not.toContainText('Tapicera')
@@ -495,7 +497,7 @@ test('en escritorio el detalle sigue a la tarjeta y los filtros la cambian al mo
   await panel.getByRole('button', { name: 'Remoto' }).click()
   await expectTopCard(page, 'Barnizador')
   await expect(panel.getByRole('button', { name: 'Ver 2 ofertas' })).toBeVisible()
-  await decideAndSave(page, () => decision(page, 'Descartar').click())
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expectTopCard(page, 'Profesor de taller')
   await panel.getByRole('button', { name: 'Ver 1 oferta' }).click()
 
@@ -520,7 +522,7 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
   await expectTopCard(page, 'Tapicera')
 
   const cut = await holdThenAbort(page)
-  await decision(page, 'Descartar').click()
+  await decide(page, 'Descartar')
   await expectTopCard(page, 'Barnizador')
   // The API does not know about the decision yet, so the new list still brings the offer.
   const filtered = page.waitForResponse((response) => FEED.test(response.url()))
@@ -537,7 +539,7 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
   await expect(filtersPanel(page).getByRole('button', { name: 'Ver 2 ofertas' })).toBeVisible()
 
   await page.unroute(SWIPE)
-  await decideAndSave(page, () => decision(page, 'Descartar').click())
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expectTopCard(page, 'Vendedora de tienda')
   await page.reload()
   await expectTopCard(page, 'Vendedora de tienda')
