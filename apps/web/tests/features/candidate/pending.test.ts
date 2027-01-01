@@ -379,6 +379,9 @@ describe('con una postulación todavía en camino', () => {
 })
 
 describe('descartar', () => {
+  const UNKNOWN =
+    'No sabemos si quitamos «Cargo 1 de Nube Canela Software» de la lista. Inténtalo de nuevo.'
+
   it('espera la respuesta, no se envía dos veces y pasa el foco a la siguiente', async () => {
     const answer = deferred<void>()
     vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
@@ -428,28 +431,34 @@ describe('descartar', () => {
   })
 
   it.each([
-    ['sin conexión', OFFLINE],
-    ['con un error del servidor', new ApiRequestError(500, 'INTERNAL', 'Falló.')],
-  ])('%s queda en la lista, avisa y deja reintentar desde el mismo botón', async (_name, error) => {
-    const answer = deferred<void>()
-    vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
-    const screen = await open()
-    await screen.click('Descartar Cargo 1 de Nube Canela Software')
-    blurDisabled()
-    answer.reject(error)
-    await flushPromises()
-
-    expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2', 'Cargo 3'])
-    expect(messages()).toEqual([
+    ['sin conexión', OFFLINE, UNKNOWN],
+    ['con un error del servidor', new ApiRequestError(500, 'INTERNAL', 'Falló.'), UNKNOWN],
+    [
+      'con un rechazo',
+      new ApiRequestError(429, 'RATE_LIMITED', 'Espera un momento.'),
       'No pudimos quitar «Cargo 1 de Nube Canela Software» de la lista. Inténtalo de nuevo.',
-    ])
-    expect(document.activeElement).toBe(
-      screen.button('Descartar Cargo 1 de Nube Canela Software')!.element,
-    )
+    ],
+  ])(
+    '%s queda en la lista, avisa y deja reintentar desde el mismo botón',
+    async (_name, error, notice) => {
+      const answer = deferred<void>()
+      vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
+      const screen = await open()
+      await screen.click('Descartar Cargo 1 de Nube Canela Software')
+      blurDisabled()
+      answer.reject(error)
+      await flushPromises()
 
-    await screen.click('Descartar Cargo 1 de Nube Canela Software')
-    expect(names(screen)).toEqual(['Cargo 2', 'Cargo 3'])
-  })
+      expect(names(screen)).toEqual(['Cargo 1', 'Cargo 2', 'Cargo 3'])
+      expect(messages()).toEqual([notice])
+      expect(document.activeElement).toBe(
+        screen.button('Descartar Cargo 1 de Nube Canela Software')!.element,
+      )
+
+      await screen.click('Descartar Cargo 1 de Nube Canela Software')
+      expect(names(screen)).toEqual(['Cargo 2', 'Cargo 3'])
+    },
+  )
 
   it('con dos a la vez cada una sale con su respuesta, y el foco sigue a la última', async () => {
     const first = deferred<void>()
@@ -531,7 +540,9 @@ describe('descartar', () => {
       const screen = await comeBack()
       screen.answer.reject(OFFLINE)
       await flushPromises()
-      expect(messages()).toHaveLength(1)
+      expect(messages()).toEqual([
+        'No sabemos si quitamos «Cargo 1 de Nube Canela Software» de la lista. Revisa Por completar.',
+      ])
       const calls = vi.mocked(getPending).mock.calls.length
       await screen.click(DISCARD_1)
       expect(names(screen)).toEqual(['Cargo 2'])

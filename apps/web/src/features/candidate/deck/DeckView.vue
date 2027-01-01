@@ -74,11 +74,7 @@ async function onSwipe(offer: JobOfferCard, direction: SwipeDirection) {
   } catch (cause) {
     // Another account must not read what this one decided.
     if (session !== currentSession()) return
-    const { kind, notice } = swipeFailure(
-      cause,
-      offer.title,
-      'Si vuelve a aparecer, decide de nuevo.',
-    )
+    const { kind, notice } = swipeFailure(cause, offer.title, false)
     if (kind === 'profile') {
       await sendToProfile(notice)
     } else if (kind !== 'decided') {

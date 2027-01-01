@@ -488,34 +488,67 @@ describe('más tarde', () => {
     const { click, router, titles } = await open()
     await click('Más tarde')
     expect(titles()).toEqual(['Tres preguntas'])
-    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
+    expect(messages()).toEqual([
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+    ])
 
     await click('Más tarde')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
 
-  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void]>([
-    ['se guarda', (pending) => pending.resolve([])],
-    ['falla', (pending) => pending.reject(OFFLINE)],
-  ])('si %s mientras se descarga otra pantalla, no la saca de esa', async (_name, settle) => {
-    const pending = deferred<[]>()
-    vi.mocked(getPending).mockReturnValueOnce(pending.promise)
-    const { click, router } = await open()
-    const push = vi.spyOn(router, 'push')
-    await click('Más tarde')
-    const download = holdDownload(router, 'candidate.matches')
-    const leaving = router.push('/candidato/matches')
-    await flushPromises()
+  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void, string[]]>([
+    ['se guarda', (pending) => pending.resolve([]), []],
+    [
+      'falla antes de enviarla',
+      (pending) => pending.reject(OFFLINE),
+      [
+        'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+      ],
+    ],
+  ])(
+    'si %s mientras se descarga otra pantalla, no la saca de esa',
+    async (_name, settle, notices) => {
+      const pending = deferred<[]>()
+      vi.mocked(getPending).mockReturnValueOnce(pending.promise)
+      const { click, router } = await open()
+      const push = vi.spyOn(router, 'push')
+      await click('Más tarde')
+      const download = holdDownload(router, 'candidate.matches')
+      const leaving = router.push('/candidato/matches')
+      await flushPromises()
 
-    settle(pending)
-    await flushPromises()
-    download.resolve()
-    await leaving
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('candidate.matches')
-    expect(push).toHaveBeenCalledOnce()
-    expect(messages()).toEqual([])
-  })
+      settle(pending)
+      await flushPromises()
+      download.resolve()
+      await leaving
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+      expect(push).toHaveBeenCalledOnce()
+      expect(messages()).toEqual(notices)
+    },
+  )
+
+  it.each([
+    [
+      'sin respuesta',
+      OFFLINE,
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+    ],
+    ['porque cerró', JOB_NOT_OPEN, '«Cargo 1» ya no está disponible.'],
+  ])(
+    'si ya está en otra pantalla y falla %s, le avisa sin moverla',
+    async (_name, error, notice) => {
+      const saved = deferred<void>()
+      vi.mocked(swipeOffer).mockReturnValueOnce(saved.promise)
+      const { click, router } = await open()
+      await click('Más tarde')
+      await router.push('/candidato/matches')
+      saved.reject(error)
+      await flushPromises()
+      expect(messages()).toEqual([notice])
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+    },
+  )
 
   it('si siguió a otro paso mientras esperaba, se queda ahí y el botón sigue sirviendo', async () => {
     const pending = deferred<[]>()

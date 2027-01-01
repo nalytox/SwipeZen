@@ -130,7 +130,7 @@ test('si falla la carga o el descarte, avisa y deja reintentar', async ({ page, 
   await page.route(`${PENDING}/*/discard`, (route) => route.abort())
   const discard = page.getByRole('button', { name: `Descartar Tapicera de ${COMPANY.name}` })
   await discard.click()
-  await expect(page.getByText(/No pudimos/).first()).toBeVisible()
+  await expect(page.getByText(/No sabemos si quitamos/).first()).toBeVisible()
   await expect(discard).toBeFocused()
   await page.unroute(`${PENDING}/*/discard`)
   await discard.click()

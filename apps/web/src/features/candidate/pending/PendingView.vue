@@ -14,6 +14,7 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { mayHaveArrived } from '../applications/applyFailure'
 import { discardOffer, offersBeingSaved } from '../deck/decisions'
 import { fitTitle } from '../fitTitle'
 import { describePlace } from '../format'
@@ -111,7 +112,10 @@ async function discard(offer: JobOfferCard, event: MouseEvent) {
     isGone = isNotFound(error)
     // Another account must not read what this one had in its list.
     if (!isGone && session === currentSession()) {
-      toast.show(`No pudimos quitar «${nameOf(offer)}» de la lista. Inténtalo de nuevo.`, 'error')
+      const outcome = mayHaveArrived(error) ? 'No sabemos si quitamos' : 'No pudimos quitar'
+      // Without its root, the person already left this screen.
+      const next = root.value ? 'Inténtalo de nuevo.' : 'Revisa Por completar.'
+      toast.show(`${outcome} «${nameOf(offer)}» de la lista. ${next}`, 'error')
     }
   }
   const movesFocus = ownsFocus(id, card)

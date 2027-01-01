@@ -55,7 +55,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     try {
       await request
     } catch (cause) {
-      const { kind } = swipeFailure(cause, '')
+      const { kind } = swipeFailure(cause, '', false)
       if (kind === 'profile' || kind === 'unsaved') {
         restore(id)
         return

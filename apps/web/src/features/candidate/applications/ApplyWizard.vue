@@ -193,8 +193,9 @@ async function later() {
     if (session !== currentSession()) return
     if (!pending.some(({ offer }) => offer.id === id)) await saveDecision(id, 'RIGHT')
   } catch (error) {
-    if (!(await isStillHere()) || session !== currentSession()) return
-    const { kind, notice } = swipeFailure(error, title)
+    const isHere = await isStillHere()
+    if (session !== currentSession()) return
+    const { kind, notice } = swipeFailure(error, title, isHere)
     toast.show(notice, kind === 'decided' ? 'info' : 'error')
     if (kind === 'unsaved') {
       isLeaving = false

@@ -1,16 +1,12 @@
 import { ApiRequestError } from '../../../api/client'
+import { mayHaveArrived } from '../applications/applyFailure'
 
 export interface SwipeFailure {
   kind: 'decided' | 'unavailable' | 'profile' | 'unsaved'
   notice: string
 }
 
-// What to do next depends on whether the offer is still the one in view.
-export function swipeFailure(
-  error: unknown,
-  title: string,
-  next = 'Inténtalo de nuevo.',
-): SwipeFailure {
+export function swipeFailure(error: unknown, title: string, isInView: boolean): SwipeFailure {
   switch (error instanceof ApiRequestError ? error.code : undefined) {
     case 'ALREADY_SWIPED':
     case 'APPLICATION_DUPLICATE':
@@ -20,10 +16,10 @@ export function swipeFailure(
       return { kind: 'unavailable', notice: `«${title}» ya no está disponible.` }
     case 'PROFILE_INCOMPLETE':
       return { kind: 'profile', notice: 'Completa tu perfil para empezar a decidir.' }
-    default:
-      return {
-        kind: 'unsaved',
-        notice: `No se guardó tu decisión sobre «${title}». ${next}`,
-      }
+    default: {
+      const outcome = mayHaveArrived(error) ? 'No sabemos si se guardó' : 'No se guardó'
+      const next = isInView ? 'Inténtalo de nuevo.' : 'Si vuelve a aparecer, decide de nuevo.'
+      return { kind: 'unsaved', notice: `${outcome} tu decisión sobre «${title}». ${next}` }
+    }
   }
 }

@@ -75,9 +75,10 @@ async function sendDecision({ id, title }: JobOfferPublic, direction: SwipeDirec
   try {
     await saveDecision(id, direction)
   } catch (cause) {
+    const isInView = (await isStillHere()) && props.id === id
     // Another account must not read what this one decided.
     if (session !== currentSession()) return
-    const failure = swipeFailure(cause, title)
+    const failure = swipeFailure(cause, title, isInView)
     kind = failure.kind
     // Already decided does not stop them from applying: the application replaces that decision.
     opensWizard &&= kind === 'decided'
