@@ -24,7 +24,19 @@ Datos consultados el 29 de diciembre de 2026.
 | [Koyeb, gratis](https://www.koyeb.com/docs/faqs/pricing) | $0 | Un servicio de 512 MB y 0,1 CPU. Se duerme tras una hora sin visitas. Sin volúmenes | Sin comprobar |
 | [Google Cloud Run](https://cloud.google.com/run/pricing) | $0 hasta 180.000 vCPU-segundos, 360.000 GiB-segundos y 2 millones de peticiones al mes | Se apaga sin visitas. El disco no se conserva. Es la más larga de configurar | Sin comprobar |
 
-La imagen usó 106 MB de memoria recién partida y sin carga, así que 512 MB alcanzan.
+La imagen usa unos 100 MB de memoria sin carga. Cada ingreso ocupa 64 MB mientras revisa la contraseña, y la API revisa hasta 4 a la vez. Las imágenes que sube la gente se limpian de a una, y una muy grande ocupa hasta 300 MB. Los topes por tipo de imagen están en [files.md](api/files.md).
+
+Con 512 MB y 4 personas ingresando sin parar:
+
+| Se subió | Resultado |
+|---|---|
+| 11 JPEG de 12 megapíxeles a la vez | Aguantó |
+| 11 JPEG de 25 megapíxeles a la vez | Aguantó, casi sin margen |
+| 11 PNG con transparencia de 18 megapíxeles a la vez | Aguantó, casi sin margen |
+| 11 WebP con transparencia de 4 megapíxeles, casi su tope, a la vez | Aguantó, casi sin margen |
+| 5 WebP sin transparencia de 12 megapíxeles, casi su tope, a la vez | Aguantó |
+
+Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para dejarla abierta, usa 1 GB.
 
 ### Postgres
 
@@ -56,7 +68,7 @@ La imagen usó 106 MB de memoria recién partida y sin carga, así que 512 MB al
 
 El costo es la espera: la primera visita después de 15 minutos tarda cerca de un minuto. El día que la muestren, abran la página un rato antes, o suban el servicio a Starter (US$7 al mes, cobrado por segundo) y bájenlo después.
 
-**R2 tiene que esperar a `STORAGE_PROVIDER=s3`, que todavía no existe.** Hasta entonces Render gratis pierde los CV y las fotos cada vez que se duerme: las cuentas y las ofertas siguen, pero esos archivos dan 404. Hay que esperar a que exista antes de mostrar la demo. Un Render Starter con un disco montado en `/data` podría servir antes, pero está **sin comprobar**: la imagen corre con el usuario 1000 y no se encontró en la documentación de Render de quién queda el disco. Si queda de root, no se podría subir ningún archivo.
+**Los archivos van a R2, con `STORAGE_PROVIDER=s3`.** Con `local`, Render gratis pierde los CV y las fotos cada vez que se duerme: las cuentas y las ofertas siguen, pero esos archivos dan 404. Pasar de `local` a `s3` no copia lo que ya se subió: conviene partir con `s3`. La API se probó con un S3 local, no con R2.
 
 ## Pasos
 
@@ -69,7 +81,7 @@ Los que dicen **tú** necesitan una cuenta, y no los hace Claude.
 
 Es `DATABASE_URL`. Trae la clave: no la pegues en un chat, un PR ni un archivo del repo.
 
-### 2. Los archivos (tú, cuando exista `s3`)
+### 2. Los archivos (tú)
 
 1. En Cloudflare, activa R2 y crea un bucket privado, por ejemplo `swipezen-demo`. No actives el acceso público: ahí van los CV.
 2. Crea un token con permiso "Object Read & Write" solo para ese bucket. El secreto se muestra una sola vez.
@@ -87,7 +99,7 @@ Es `DATABASE_URL`. Trae la clave: no la pegues en un chat, un PR ni un archivo d
 | `JWT_ACCESS_SECRET` | Uno nuevo: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `TRUST_PROXY_HOPS` | `1` para partir; se ajusta en el paso 5 |
 | `MAIL_TRANSPORT` | `memory`, o `smtp` con las del paso 6 |
-| `STORAGE_PROVIDER` | `local` por ahora. Cuando exista: `s3`, con `S3_ENDPOINT` (`https://<id de la cuenta>.r2.cloudflarestorage.com`), `S3_REGION` (`auto`), `S3_BUCKET`, `S3_ACCESS_KEY_ID` y `S3_SECRET_ACCESS_KEY` |
+| `STORAGE_PROVIDER` | `s3`, con `S3_ENDPOINT` (`https://<id de la cuenta>.r2.cloudflarestorage.com`), `S3_REGION` (`auto`), `S3_BUCKET`, `S3_ACCESS_KEY_ID` y `S3_SECRET_ACCESS_KEY` |
 
 No pongas `NODE_ENV`, `PORT`, `STORAGE_DIR` ni `WEB_DIST_DIR`: la imagen ya los trae, y `PORT` lo cambia Render.
 
@@ -200,7 +212,7 @@ Detrás de un proxy con certificado propio, el certificado se pasa solo para con
 |---|---|
 | No parte y dice "Variables de entorno inválidas" | Nombra la variable y qué le falta |
 | No parte y dice `P3009` | Una migración quedó a medias: más abajo |
-| No parte y dice `STORAGE_PROVIDER=s3 todavía no está disponible` | Usa `local` |
+| Subir o ver un archivo da error 500 | Las `S3_*`: que el bucket exista y que el token pueda leer, escribir y listar ese bucket |
 | `/api/v1/health` da 503 | La API está arriba y la base no contesta en 3 segundos. En Neon, revisa si se acabaron las horas del mes |
 | La sesión se cierra al recargar | Se está abriendo por http, o la web y la API quedaron en dominios distintos |
 | Todas las personas reciben "Demasiados intentos" | `TRUST_PROXY_HOPS` quedó corto: paso 5 |
