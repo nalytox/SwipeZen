@@ -12,7 +12,9 @@ import {
   test,
   writeJob,
 } from '../../pages/employer/jobForm'
+import { applyTo, publishJob } from '../../pages/employer/applications'
 import { JOBS_REQUEST, offerCard, PANEL } from '../../pages/employer/jobsPanel'
+import { expectNothingCut } from '../../pages/employer/layout'
 
 const APPLICANT_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'MATCH'] as const
 
@@ -127,26 +129,10 @@ test('cuando alguien postula, el panel la cuenta como por revisar', async ({
   const job = requiredJob()
   const title = job['Título *'] as string
   const email = await company.signUp()
-  await page.goto(NEW_JOB)
-  await writeJob(page, job)
-  await button(page, 'Publicar').click()
-  await expectStatus(page, 'Activa.')
-  const id = new URL(page.url()).pathname.split('/').at(-2)!
+  const id = await publishJob(page, job)
 
   await own.signUp({ isReady: true })
-  await page.goto(`/candidato/ofertas/${id}/postular`)
-  await expect(titleOf(page)).toHaveText('Sin preguntas')
-  for (const next of [
-    'Revisa tus respuestas',
-    'Carta de interés',
-    'Resumen',
-    'Confirma tu postulación',
-  ]) {
-    await button(page, 'Siguiente').click()
-    await expect(titleOf(page)).toHaveText(next)
-  }
-  await button(page, 'Confirmar postulación').click()
-  await expect(titleOf(page)).toHaveText('Postulación enviada')
+  await applyTo(page, id)
 
   await page.context().clearCookies()
   await loginAs(page, email)
@@ -271,35 +257,6 @@ const LONG_TITLE =
     .padEnd(120, 's')
     .slice(0, 120)
 const TITLE_WITHOUT_SPACES = 'DESARROLLADOR/PROGRAMADOR/ANALISTA'
-
-// Every line of text, inside the screen and inside whatever clips it.
-async function expectNothingCut(page: Page) {
-  const cut = await page.evaluate(async () => {
-    await document.fonts.ready
-    const found: string[] = []
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-    while (walker.nextNode()) {
-      const node = walker.currentNode
-      const parent = node.parentElement!
-      if (!node.textContent!.trim() || parent.closest('.sr-only, option')) continue
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      for (const line of range.getClientRects()) {
-        let { left, right } = { left: 0, right: document.documentElement.clientWidth }
-        for (let box: Element | null = parent; box; box = box.parentElement) {
-          if (getComputedStyle(box).overflowX === 'visible') continue
-          const limits = box.getBoundingClientRect()
-          left = Math.max(left, limits.left)
-          right = Math.min(right, limits.right)
-        }
-        if (line.width > 0 && (line.left < left - 1 || line.right > right + 1))
-          found.push(node.textContent!.trim())
-      }
-    }
-    return found
-  })
-  expect(cut).toEqual([])
-}
 
 for (const percent of [100, 200]) {
   test(`a 320×568 y con la letra al ${percent} %, nada se desborda ni se corta`, async ({
