@@ -159,14 +159,21 @@ export async function resetPassword({ token, password }: ResetPasswordInput): Pr
   const passwordHash = await argon2.hash(password)
   await prisma.$transaction(async (tx) => {
     const now = new Date()
-    const [used] = await tx.passwordResetToken.updateManyAndReturn({
-      where: { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: now } },
-      data: { usedAt: now },
+    const valid = { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: now } }
+    const link = await tx.passwordResetToken.findFirst({
+      where: valid,
       select: { userId: true },
     })
-    if (!used) throw new AppError('TOKEN_INVALID')
-    const { userId } = used
+    if (!link) throw new AppError('TOKEN_INVALID')
+    const { userId } = link
+    // La cuenta va primero: dos enlaces de la misma persona hacen fila aquí y no se bloquean entre sí.
     await tx.user.update({ where: { id: userId }, data: { passwordHash } })
+    // Otro enlace pudo ganar durante la espera; el error deshace el cambio de contraseña.
+    const { count } = await tx.passwordResetToken.updateMany({
+      where: valid,
+      data: { usedAt: now },
+    })
+    if (count === 0) throw new AppError('TOKEN_INVALID')
     await tx.passwordResetToken.updateMany({
       where: { userId, usedAt: null },
       data: { usedAt: now },
