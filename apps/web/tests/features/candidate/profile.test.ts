@@ -756,6 +756,215 @@ describe('salir mientras se guarda el perfil', () => {
   })
 })
 
+describe('salir con el perfil a medio escribir', () => {
+  const answer = (discard: boolean) => vi.spyOn(window, 'confirm').mockReturnValue(discard)
+  const reload = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented ? 'pregunta' : 'recarga'
+  }
+
+  beforeEach(() => {
+    // The next screens ask for their data: they stay loading.
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+  })
+
+  it('pregunta antes de ir a otra pantalla', async () => {
+    const confirm = answer(false)
+    const { router, click, field } = await mountProfile()
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledExactlyOnceWith('¿Descartar lo que escribiste?')
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(field('Sobre ti').element.value).toBe('Otro texto')
+
+    confirm.mockReturnValue(true)
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it('pregunta antes de recargar, y ya no después de salir', async () => {
+    const { click, field, leave } = await mountProfile()
+    await click('Editar perfil')
+    expect(reload()).toBe('recarga')
+
+    await field('Sobre ti').setValue('Otro texto')
+    expect(reload()).toBe('pregunta')
+    leave()
+    expect(reload()).toBe('recarga')
+  })
+
+  it.each([
+    ['sin cambios', async () => {}],
+    [
+      'si ya no hay sesión',
+      async ({ field }: Awaited<ReturnType<typeof mountProfile>>) => {
+        await field('Sobre ti').setValue('Otro texto')
+        useAuthStore().user = null
+      },
+    ],
+  ])('%s no pregunta', async (_case, prepare) => {
+    const confirm = answer(false)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await prepare(screen)
+
+    expect(reload()).toBe('recarga')
+    await screen.router.push('/candidato/postulaciones')
+    await flushPromises()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('mientras guarda pregunta al recargar, que corta el envío, pero no al salir', async () => {
+    vi.mocked(saveOwnProfile).mockReturnValue(new Promise(() => {}))
+    const confirm = answer(false)
+    const { router, click, field, submit } = await mountProfile()
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    await submit()
+
+    expect(reload()).toBe('pregunta')
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('si el destino lleva a otra pantalla, pregunta una sola vez', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const auth = useAuthStore()
+    auth.accessToken = 'token'
+    router.beforeEach(createAuthGuard(auth))
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+
+    await router.push('/ingresar')
+
+    expect(router.currentRoute.value.name).toBe('candidate.home')
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('si ya aceptó, no pregunta de nuevo mientras baja la otra pantalla, salvo que falle', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const first = deferred<never>()
+    const second = deferred<never>()
+    router.addRoute({ path: '/lenta', component: () => first.promise })
+    router.addRoute({ path: '/otra', component: () => second.promise })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+
+    const arrivals = [router.push('/lenta').catch(() => 'falló')]
+    await flushPromises()
+    expect(reload()).toBe('recarga')
+    arrivals.push(router.push('/otra').catch(() => 'falló'))
+    await flushPromises()
+    // The one that was replaced says nothing about the one on its way.
+    first.reject(new Error('offline'))
+    await flushPromises()
+    expect(reload()).toBe('recarga')
+    expect(confirm).toHaveBeenCalledTimes(1)
+
+    second.reject(new Error('offline'))
+    await Promise.all(arrivals)
+    expect(field('Sobre ti').element.value).toBe('Otro texto')
+    expect(reload()).toBe('pregunta')
+    confirm.mockReturnValue(false)
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+  })
+
+  it('si aceptó y eligió otra pantalla, la primera al terminar de bajar no hace que pregunte de nuevo', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const first = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => first.promise })
+    router.addRoute({ path: '/otra', component: () => new Promise<never>(() => {}) })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    const canceled = router.push('/lenta')
+    await flushPromises()
+    void router.push('/otra')
+    await flushPromises()
+
+    first.resolve({ template: '<p />' })
+    await canceled
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(reload()).toBe('recarga')
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('si aceptó y se arrepiente volviendo a tocar Perfil, protege otra vez lo escrito', async () => {
+    answer(true)
+    const { router, click, field } = await mountProfile()
+    router.addRoute({ path: '/lenta', component: () => new Promise<never>(() => {}) })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    void router.push('/lenta')
+    await flushPromises()
+
+    await router.push('/candidato/perfil')
+
+    expect(reload()).toBe('pregunta')
+  })
+})
+
+describe('salir mientras se guarda el perfil', () => {
+  const FAILED = 'No guardamos tu perfil. No pudimos conectar con el servidor.'
+
+  async function mountSaving() {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await screen.submit()
+    return { ...screen, answer }
+  }
+
+  it('si falla, lo avisa', async () => {
+    const { leave, answer } = await mountSaving()
+    leave()
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: FAILED }])
+  })
+
+  it('si falla mientras la otra pantalla se descarga, lo avisa al llegar', async () => {
+    const { router, answer } = await mountSaving()
+    const download = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => download.promise })
+    const arrival = router.push('/lenta')
+    await flushPromises()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+
+    download.resolve({ template: '<p />' })
+    await arrival
+    await flushPromises()
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: FAILED }])
+  })
+
+  it.each(['falla', 'sale bien'])('si %s con otra sesión ya abierta, no avisa', async (result) => {
+    const { leave, answer } = await mountSaving()
+    leave()
+    startNewSession()
+    if (result === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(PROFILE)
+    await flushPromises()
+
+    expect(toasts.value).toEqual([])
+  })
+})
+
 describe('el botón Atrás de Android mientras se edita', () => {
   const pressBack = async () => {
     const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })

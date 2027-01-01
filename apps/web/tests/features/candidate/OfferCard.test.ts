@@ -1,4 +1,4 @@
-import type { JobOfferCard } from '@swipzen/shared/common'
+import { JobOfferPublicSchema, type JobOfferCard } from '@swipzen/shared/common'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileUrl } from '../../../src/api/client'
@@ -13,6 +13,12 @@ function linesOf(changes: Partial<JobOfferCard>) {
   const wrapper = mount(OfferCard, { props: { offer: { ...SAMPLE_OFFERS[0]!, ...changes } } })
   return wrapper.findAll('p').map((line) => line.text())
 }
+
+it('las ofertas de los tests cumplen su esquema', () => {
+  for (const offer of SAMPLE_OFFERS) {
+    expect(JobOfferPublicSchema.safeParse(offer).error).toBeUndefined()
+  }
+})
 
 describe('OfferCard', () => {
   it('muestra empresa, sueldo, lugar, contrato y resumen, en ese orden', () => {
