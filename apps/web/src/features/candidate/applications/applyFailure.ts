@@ -18,3 +18,8 @@ export function applyFailure(error: unknown): ApplyFailure {
       return 'unsent'
   }
 }
+
+// Without a clear refusal from the API, the application may have been saved.
+export function mayHaveArrived(error: unknown): boolean {
+  return !(error instanceof ApiRequestError) || error.status < 400 || error.status >= 500
+}
