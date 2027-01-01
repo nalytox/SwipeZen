@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getFeed, getOffer, getPending, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile, getResumes } from '../../../src/api/candidate/profile'
-import { startNewSession } from '../../../src/api/client'
+import { startNewSession, type ApiRequestError } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import {
@@ -415,6 +415,55 @@ describe('decidir en el detalle', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-swipe-card]').text()).toContain('Cargo 2')
+  })
+
+  it.each<[string, number[], ApiRequestError, string[], string]>([
+    [
+      'no se guarda, vuelve detrás de la que está a la vista',
+      [1, 2, 3],
+      OFFLINE,
+      ['Cargo 2', 'Cargo 1', 'Cargo 3'],
+      'No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+    ],
+    [
+      'no se guarda y era la única, vuelve',
+      [1],
+      OFFLINE,
+      ['Cargo 1'],
+      'No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+    ],
+    [
+      'falta el perfil, vuelve',
+      [1],
+      PROFILE_INCOMPLETE,
+      ['Cargo 1'],
+      'Completa tu perfil para empezar a decidir.',
+    ],
+    [
+      'ya no está disponible, no vuelve',
+      [1, 2],
+      JOB_NOT_OPEN,
+      ['Cargo 2'],
+      '«Cargo 1» ya no está disponible.',
+    ],
+  ])('con Explorar ya abierto, si %s', async (_name, offers, error, left, notice) => {
+    vi.mocked(getFeed).mockResolvedValue(page(offers.map((number) => offerCard(number))))
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const { click, router, wrapper } = await mountExplore(PATH)
+    await click('Me interesa')
+    await router.push('/candidato')
+    await flushPromises()
+    answer.reject(error)
+    await flushPromises()
+    expect(messages()).toEqual([notice])
+
+    const seen: string[] = []
+    while (wrapper.find('[data-swipe-card]').exists()) {
+      seen.push(wrapper.get('[data-swipe-card] h2').text())
+      await click('Descartar')
+    }
+    expect(seen).toEqual(left)
   })
 
   it('ni si no se pudo descargar la pantalla siguiente', async () => {

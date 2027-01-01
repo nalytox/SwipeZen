@@ -1,8 +1,13 @@
+import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apply } from '../../../src/api/candidate/applications'
 import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
-import { fileUrl, startNewSession } from '../../../src/api/client'
+import { ApiRequestError, fileUrl, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
+import { sendApplication } from '../../../src/features/candidate/deck/decisions'
+import { createAuthGuard } from '../../../src/router/guards'
+import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
 import {
   ALREADY_SWIPED,
@@ -17,8 +22,11 @@ import {
   stubScreen,
 } from './mountExplore'
 
+vi.mock('../../../src/api/candidate/applications')
 vi.mock('../../../src/api/candidate/feed')
 vi.mock('../../../src/api/candidate/profile')
+
+const APPLICATION_DUPLICATE = new ApiRequestError(409, 'APPLICATION_DUPLICATE', 'Ya postulaste.')
 
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ message }) => message)
@@ -367,6 +375,33 @@ describe('decidir', () => {
       expect(await comeBack()).toContain('Cargo 1')
     })
 
+    it.each<[string, ApiRequestError, string[]]>([
+      ['no se envía', OFFLINE, ['Cargo 2', 'Cargo 1']],
+      ['ya había postulado', APPLICATION_DUPLICATE, ['Cargo 2']],
+    ])(
+      'una postulación oculta su oferta, y si %s quedan las que se pueden decidir',
+      async (_name, error, left) => {
+        const answer = deferred<ApplicationForCandidate>()
+        vi.mocked(apply).mockReturnValueOnce(answer.promise)
+        const { router, wrapper, click } = await mountExplore('/candidato/matches')
+        const input = { jobOfferId: offerCard(1).id, answers: [], coverLetter: null }
+        void sendApplication(input).catch(() => {})
+        await router.push('/candidato')
+        await flushPromises()
+        const card = () => wrapper.find('[data-swipe-card]')
+        expect(card().text()).toContain('Cargo 2')
+
+        answer.reject(error)
+        await flushPromises()
+        const seen: string[] = []
+        while (card().exists()) {
+          seen.push(card().get('h2').text())
+          await click('Descartar')
+        }
+        expect(seen).toEqual(left)
+      },
+    )
+
     it('la cuenta siguiente sí la ve', async () => {
       const { wrapper } = await leaveWhileSending()
       wrapper.unmount()
@@ -404,6 +439,20 @@ describe('decidir', () => {
 
     expect(messages()).toEqual(['Completa tu perfil para empezar a decidir.'])
     // The screen is loaded on demand.
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.profile'))
+  })
+
+  // Who creates an account has that screen right before this one.
+  it('sin perfil, lleva a completarlo también después de un Atrás a Ingresar', async () => {
+    vi.mocked(swipeOffer).mockRejectedValue(PROFILE_INCOMPLETE)
+    const { click, go, router } = await mountExplore('/candidato', { before: '/ingresar' })
+    const auth = useAuthStore()
+    auth.accessToken = 'access-1'
+    router.beforeEach(createAuthGuard(auth))
+    await go(-1)
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/candidato'))
+    await click('Me interesa')
+
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.profile'))
   })
 

@@ -5,10 +5,15 @@ import type {
 } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getApplications, withdrawApplication } from '../../../src/api/candidate/applications'
+import {
+  apply,
+  getApplications,
+  withdrawApplication,
+} from '../../../src/api/candidate/applications'
 import { confirmMatch, getMatch } from '../../../src/api/candidate/matches'
 import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
+import { sendApplication } from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
 import {
   matchDetail,
@@ -162,6 +167,157 @@ describe('postulaciones', () => {
     wrapper.unmount()
     expect(signal.aborted).toBe(true)
   })
+})
+
+describe('con un envío todavía en camino', () => {
+  // Sent from the wizard, which was left before the answer.
+  async function openWhileSending(list: ApplicationForCandidate[]) {
+    vi.mocked(getApplications).mockResolvedValue(list)
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const screen = await mountExplore('/candidato/matches')
+    const input = { jobOfferId: offerCard(1).id, answers: [], coverLetter: null }
+    void sendApplication(input).catch(() => {})
+    await screen.router.push('/candidato/postulaciones')
+    await flushPromises()
+    return {
+      ...screen,
+      answer,
+      names: () => screen.wrapper.findAll('li h2').map((h2) => h2.text()),
+      text: () => screen.wrapper.get('main').text(),
+      click: async (name: string) => {
+        const button = screen.wrapper.findAll('main button').find((item) => item.text() === name)!
+        await button.trigger('click')
+        await flushPromises()
+      },
+    }
+  }
+
+  it('la lista vacía no dice que no hay nada hasta saberlo', async () => {
+    const { answer, text } = await openWhileSending([])
+    expect(text()).toContain('Enviando tu postulación')
+    expect(text()).not.toContain('Aún no postulas')
+
+    const list = deferred<ApplicationForCandidate[]>()
+    vi.mocked(getApplications).mockReturnValueOnce(list.promise)
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(text()).toContain('Buscando tus postulaciones')
+    list.resolve([])
+    await flushPromises()
+    expect(text()).toContain('Aún no postulas')
+  })
+
+  it('si la lista no se puede pedir de nuevo lo avisa, y al reintentar vuelve a buscar', async () => {
+    const { answer, text, click, names } = await openWhileSending([])
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    answer.resolve(ALL[0]!)
+    await flushPromises()
+    expect(text()).toContain(OFFLINE.message)
+
+    const list = deferred<ApplicationForCandidate[]>()
+    vi.mocked(getApplications).mockReturnValueOnce(list.promise)
+    await click('Reintentar')
+    expect(text()).toContain('Buscando tus postulaciones')
+    list.resolve([ALL[0]!])
+    await flushPromises()
+    expect(names()).toEqual(['Cargo 1'])
+  })
+
+  it('con el error de carga a la vista, terminar el envío no lo quita', async () => {
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    const { answer, text } = await openWhileSending([ALL[0]!])
+    expect(text()).toContain('Reintentar')
+    answer.resolve(ALL[0]!)
+    await flushPromises()
+    expect(text()).toContain('Reintentar')
+    expect(getApplications).toHaveBeenCalledOnce()
+  })
+
+  it('la nueva se suma sin deshacer un retiro ni cerrar otra confirmación', async () => {
+    const { answer, names, wrapper, click } = await openWhileSending([ALL[5]!])
+    const list = deferred<ApplicationForCandidate[]>()
+    vi.mocked(getApplications).mockReturnValueOnce(list.promise)
+    answer.resolve(ALL[0]!)
+    await flushPromises()
+    expect(names()).toEqual(['Cargo 6'])
+
+    await click('Retirar postulación')
+    await press('Retirar')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Te retiraste de Empresa 6'))
+    // Built before the withdrawal.
+    list.resolve([ALL[0]!, ALL[5]!])
+    await flushPromises()
+    expect(names()).toEqual(['Cargo 1', 'Cargo 6'])
+    expect(wrapper.text()).toContain('Te retiraste de Empresa 6')
+  })
+
+  it('si no se puede actualizar, conserva la lista y lo avisa', async () => {
+    const { answer, names } = await openWhileSending([ALL[5]!])
+    vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(names()).toEqual(['Cargo 6'])
+    expect(messages()).toEqual([`No pudimos actualizar la lista. ${OFFLINE.message}`])
+  })
+
+  it.each(['trae la lista vacía', 'falla'])(
+    'una respuesta anterior que %s mientras llega la nueva no cuenta',
+    async (end) => {
+      const old = deferred<ApplicationForCandidate[]>()
+      const latest = deferred<ApplicationForCandidate[]>()
+      const answer = deferred<ApplicationForCandidate>()
+      vi.mocked(getApplications)
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(latest.promise)
+      vi.mocked(apply).mockReturnValueOnce(answer.promise)
+      const { main, names } = await open()
+      void sendApplication({ jobOfferId: offerCard(1).id, answers: [], coverLetter: null })
+      await flushPromises()
+      answer.resolve(ALL[0]!)
+      await flushPromises()
+
+      if (end === 'falla') old.reject(OFFLINE)
+      else old.resolve([])
+      await flushPromises()
+      expect(main.get('[role="status"]').text()).toBe('Buscando tus postulaciones')
+      latest.resolve([ALL[0]!])
+      await flushPromises()
+      expect(names()).toEqual(['Cargo 1'])
+    },
+  )
+
+  it.each([
+    ['un retiro', 'WITHDRAWN', 'Tu postulación a «Cargo 2» ya está retirada.'],
+    ['un Match', 'MATCH', 'Tu Match con Empresa 2 por «Cargo 2» ya está confirmado.'],
+  ] as const)(
+    'si termina mientras se recarga tras %s que ya estaba hecho, el aviso llega igual',
+    async (_name, status, notice) => {
+      const { answer, names, wrapper } = await openWhileSending([ALL[1]!])
+      vi.mocked(withdrawApplication).mockRejectedValueOnce(TRANSITION)
+      vi.mocked(confirmMatch).mockRejectedValueOnce(TRANSITION)
+      // As fetch does.
+      vi.mocked(getApplications).mockImplementationOnce(
+        (signal) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener('abort', () => reject(signal!.reason))
+          }),
+      )
+      const latest = deferred<ApplicationForCandidate[]>()
+      vi.mocked(getApplications).mockReturnValueOnce(latest.promise)
+      const label = status === 'MATCH' ? CONFIRM_2 : DECLINE_2
+      await wrapper.get(`button[aria-label="${label}"]`).trigger('click')
+      if (status === 'WITHDRAWN') await press('Declinar')
+      await flushPromises()
+
+      answer.resolve(ALL[0]!)
+      await flushPromises()
+      latest.resolve([ALL[0]!, application(2, status)])
+      await flushPromises()
+      expect(names()).toEqual(['Cargo 1', 'Cargo 2'])
+      expect(messages()).toEqual([notice])
+    },
+  )
 })
 
 describe('retirar', () => {
