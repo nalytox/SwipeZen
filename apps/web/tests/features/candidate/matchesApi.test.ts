@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { confirmMatch, getMatch } from '../../../src/api/candidate/matches'
+import { confirmMatch, getMatch, getMatches } from '../../../src/api/candidate/matches'
 import { matchDetail } from './mountExplore'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -39,6 +39,19 @@ it('pide un Match y se puede cancelar', async () => {
   expect(new URL(String(url)).pathname).toBe(`/api/v1/matches/${MATCH.id}`)
   expect(init?.method).toBe('GET')
   expect(init?.signal).toBe(signal)
+})
+
+it('pide los Matches con su contacto, y la página siguiente con el cursor', async () => {
+  const first = { items: [MATCH], nextCursor: MATCH.id }
+  fetchMock.mockImplementation(async () => Response.json(first))
+  const { signal } = new AbortController()
+
+  await expect(getMatches(undefined, signal)).resolves.toEqual(first)
+  await getMatches('a&b', signal)
+  const urls = fetchMock.mock.calls.map(([url]) => new URL(String(url)))
+  expect(urls.map(({ pathname }) => pathname)).toEqual(['/api/v1/matches', '/api/v1/matches'])
+  expect(urls.map(({ search }) => search)).toEqual(['', '?cursor=a%26b'])
+  expect(fetchMock.mock.calls.map(([, init]) => init?.signal)).toEqual([signal, signal])
 })
 
 it('un id con signos de una dirección no cambia lo que se pide', async () => {
