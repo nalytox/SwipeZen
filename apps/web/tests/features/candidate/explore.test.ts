@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { countFeed, getFeed, getOffer, swipeOffer } from '../../../src/api/candidate/feed'
 import { fileUrl, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
@@ -24,6 +24,11 @@ const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ message }) => message)
 const cards = (...numbers: number[]) => numbers.map((number) => offerCard(number))
 type FeedPage = ReturnType<typeof page>
+
+// The first download of a screen may take longer than what a test waits for it.
+beforeAll(async () => {
+  await import('../../../src/features/candidate/profile/ProfileView.vue')
+}, 60_000)
 
 beforeEach(() => {
   vi.resetAllMocks()

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
+import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { getApplications } from '../../../api/candidate/applications'
 import { getOwnProfile, getResumes } from '../../../api/candidate/profile'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -14,6 +16,7 @@ import OfferNotFound from '../deck/OfferNotFound.vue'
 import { useOffer } from '../deck/useOffer'
 import { isNotFound } from '../profile/profileItems'
 import { currentResume, describeMissing } from '../profile/requirements'
+import { useApplyDraftStore } from './applyDraft'
 import type { ApplyFailure } from './applyFailure'
 import ApplyWizard from './ApplyWizard.vue'
 
@@ -24,7 +27,8 @@ const OUTCOMES = {
     title: 'Postulación enviada',
     text: 'Tu email y tu teléfono solo se comparten si hay un Match.',
   },
-  duplicate: { title: 'Ya postulaste', text: 'Tu postulación a esta oferta ya está enviada.' },
+  // Also for one that they withdrew.
+  duplicate: { title: 'Ya postulaste', text: 'Solo se puede postular una vez a cada oferta.' },
   unavailable: {
     title: 'Ya no está disponible',
     text: 'Esta oferta ya no está abierta.',
@@ -32,21 +36,26 @@ const OUTCOMES = {
 }
 
 const toast = useToast()
+const drafts = useApplyDraftStore()
 const root = useTemplateRef<HTMLElement>('root')
 
 const { offer, notFound, error: offerError, load: loadOffer } = useOffer(() => props.id)
 
-const candidate = shallowRef<{ profile: CandidateProfile | null; resumes: Resume[] } | null>(null)
+const candidate = shallowRef<{
+  profile: CandidateProfile | null
+  resumes: Resume[]
+  applications: ApplicationForCandidate[]
+} | null>(null)
 const candidateError = ref<string | null>(null)
 const questionsChanged = ref(false)
-const outcome = ref<keyof typeof OUTCOMES | null>(null)
+const result = ref<keyof typeof OUTCOMES | null>(null)
 
-const loading = new AbortController()
+let loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
 
-async function findProfile(): Promise<CandidateProfile | null> {
+async function findProfile(signal: AbortSignal): Promise<CandidateProfile | null> {
   try {
-    return await getOwnProfile(loading.signal)
+    return await getOwnProfile(signal)
   } catch (error) {
     // D-022: the profile is born with its first save.
     if (isNotFound(error)) return null
@@ -54,14 +63,32 @@ async function findProfile(): Promise<CandidateProfile | null> {
   }
 }
 
+async function findApplications(signal: AbortSignal): Promise<ApplicationForCandidate[]> {
+  try {
+    return await getApplications(signal)
+  } catch {
+    // Without the list they can still apply: the API refuses a second one.
+    return []
+  }
+}
+
 async function loadCandidate() {
+  loading.abort()
+  loading = new AbortController()
+  const { signal } = loading
   candidate.value = null
   candidateError.value = null
   try {
-    const [profile, resumes] = await Promise.all([findProfile(), getResumes()])
-    candidate.value = { profile, resumes }
+    const [profile, resumes, applications] = await Promise.all([
+      findProfile(signal),
+      getResumes(),
+      findApplications(signal),
+    ])
+    if (signal.aborted) return
+    candidate.value = { profile, resumes, applications }
+    if (hasApplied.value) drafts.open(props.id).remove()
   } catch (error) {
-    if (!loading.signal.aborted) candidateError.value = apiErrorMessage(error)
+    if (!signal.aborted) candidateError.value = apiErrorMessage(error)
   }
 }
 
@@ -82,11 +109,16 @@ const loadError = computed(() => offerError.value ?? candidateError.value)
 const missing = computed(
   () => candidate.value && describeMissing(candidate.value.profile, candidate.value.resumes),
 )
+const hasApplied = computed(() =>
+  candidate.value?.applications.some(({ jobOffer }) => jobOffer.id === props.id),
+)
+const outcome = computed(() => result.value ?? (hasApplied.value ? 'duplicate' : null))
 const resumeName = computed(() => currentResume(candidate.value?.resumes ?? [])?.originalName ?? '')
 
-// As in the wizard, the sides are in px, and the title only as big as its longest word fits.
+// As in the wizard, the sides are in px, and the title only as big as its longest word fits. A word
+// too long even for that breaks before it gets too small to read.
 const titleStyle = computed(() => ({
-  fontSize: `min(var(--text-lg), (100cqw - 48px) / ${wordWidth(offer.value?.title ?? '')})`,
+  fontSize: `max(0.75rem, min(var(--text-lg), (100cqw - 48px) / ${wordWidth(offer.value?.title ?? '')}))`,
 }))
 
 const screen = computed(() => {
@@ -119,16 +151,19 @@ async function onFailed(failure: Exclude<ApplyFailure, 'unsent'>, message: strin
     // Completed meanwhile, in another tab: without this, nothing would say why it was not sent.
     if (screen.value === 'wizard') toast.show(message, 'error')
   } else {
-    outcome.value = failure
+    result.value = failure
   }
 }
 
 watch(
   () => props.id,
   () => {
-    outcome.value = null
+    result.value = null
     questionsChanged.value = false
+    // Again for each offer, because they may have just applied to it.
+    void loadCandidate()
   },
+  { immediate: true },
 )
 
 // The title takes the focus only if nobody has it: the person may have moved it while waiting.
@@ -142,8 +177,6 @@ watch(
   },
   { flush: 'post' },
 )
-
-void loadCandidate()
 </script>
 
 <template>
@@ -161,7 +194,7 @@ void loadCandidate()
       :offer="offer"
       :resume-name="resumeName"
       :questions-changed="questionsChanged"
-      @sent="outcome = 'sent'"
+      @sent="result = 'sent'"
       @failed="onFailed"
     />
 

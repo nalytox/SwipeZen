@@ -2,11 +2,11 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-28, al empezar A4.1.
+**Última actualización:** 2026-12-28, al cerrar A4.1.
 
 ## Etapa actual
 
-Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 está en curso contra C-04, con la API de Matches simulada: se cierra cuando B4.3 esté fusionada.
+Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 se cierra con sus E2E contra la API real de B4.3. A4.2 está en curso y depende de que `GET /matches` traiga el contacto (D-032).
 
 ## Tarjetas
 
@@ -22,8 +22,8 @@ Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 está en curso contra C-04, co
 | A3.1 | Fusionada | feat/a3.1-asistente | #24 |
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
-| A4.1 | En curso: PR en borrador, a la espera de B4.3 | feat/a4.1-hay-match | #30 |
-| A4.2 | Bloqueada por B4.3 | | |
+| A4.1 | Fusionada (#30). E2E con la API real, en revisión | feat/a4.1-api-real | #30 |
+| A4.2 | En revisión: PR en borrador, a la espera de D-032 en la API | feat/a4.2-matches | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -33,7 +33,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 ## Solicitudes al carril B
 
-- B4.3: que `GET /matches/:id` responda 404, y no 400, con un id mal formado, como el resto de la API. La web ya muestra "No encontramos este Match" con el 404.
+- `GET /matches` con el contacto de la otra parte (D-032). A4.2 no se puede fusionar antes.
 - B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
   - En escritorio, `ToastHost` tapa el menú y bloquea sus clics mientras dura el aviso.
@@ -74,7 +74,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 - `AppInput` siempre emite texto, también con `type="number"`: la pantalla convierte a número antes de validar.
 - Si el refresh falla por algo que no es un 401 (red, 429 o 500), la sesión se conserva y la llamada rechaza con ese error, para que la pantalla ofrezca reintentar.
 - Playwright levanta la web y la API. Usa la base `swipzen` con el seed; los pasos están en el README. `e2e/support/auth.ts` trae `loginAs`, `logout`, `menu` y `expectNoHorizontalOverflow`. Cada test inicia su sesión, sin `storageState` (D-024).
-- Las pantallas de E1.3 usan datos de ejemplo de `features/candidate/sample.ts` y `features/employer/sample.ts`, y lo avisan con `SampleNotice`. Cada tarjeta que conecte una pantalla quita su import y su aviso; la última borra el archivo.
+- Las pantallas del candidato ya usan datos reales: A4.2 borró `features/candidate/sample.ts`. Las del empleador que sigan con `features/employer/sample.ts` lo avisan con `SampleNotice`: cada tarjeta que conecte una quita su import y su aviso, y la última borra el archivo.
 - Si `auth.logout()` falla, rechaza y la sesión sigue. Una petición que quedó en curso al cambiar de sesión se rechaza con su 401 y no se repite con la cuenta nueva; las subidas de `useUpload` hacen lo mismo. Si otra pestaña entró con otra cuenta, el siguiente refresh cierra esta sesión y lleva a `/ingresar`.
 - Los enlaces y botones dentro de una tarjeta del mazo reciben el clic, y arrastrar desde ellos decide la tarjeta sin navegar.
 - `tests/components/ui/contrast.test.ts` mide el contraste de cada par de colores del kit.
