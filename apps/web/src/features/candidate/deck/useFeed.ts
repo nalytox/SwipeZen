@@ -1,8 +1,9 @@
 import type { FeedFilters } from '@swipzen/shared/candidate'
-import type { JobOfferCard } from '@swipzen/shared/common'
+import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
 import { computed, onScopeDispose, readonly, ref, shallowRef, watch, type Ref } from 'vue'
 import { getFeed } from '../../../api/candidate/feed'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { offersBeingSaved, saveDecision } from './decisions'
 
 const NEXT_PAGE_AT = 3
 
@@ -14,7 +15,8 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
   const error = ref<string | null>(null)
   // Kept when the filters change: the API may build the new list before saving a decision that is
   // still on its way, and if that one fails, its offer has to come back.
-  const decided = ref(new Set<string>())
+  // A copy of what is in flight: following it would put a card that fails on top of the one in view.
+  const decided = ref(new Set(offersBeingSaved()))
   let controller = new AbortController()
 
   const remaining = computed(() => offers.value.filter(({ id }) => !decided.value.has(id)))
@@ -34,6 +36,11 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     } finally {
       if (!signal.aborted) loading.value = false
     }
+  }
+
+  function decide(id: string, direction: SwipeDirection) {
+    decided.value.add(id)
+    return saveDecision(id, direction)
   }
 
   // Behind the card in view: on top of it, a tap already on its way would decide on another offer.
@@ -73,7 +80,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     error: readonly(error),
     top: computed(() => remaining.value[0]),
     retry: load,
-    markDecided: (id: string) => decided.value.add(id),
+    decide,
     restore,
   }
 }

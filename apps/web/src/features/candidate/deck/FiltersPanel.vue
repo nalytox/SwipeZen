@@ -18,6 +18,7 @@ import { MODALITY_LABELS } from '../format'
 import { CELL_BUTTON } from './cellButton'
 import DistanceField from './DistanceField.vue'
 import {
+  countActive,
   CURRENCIES,
   isOnlyRemote,
   modalityPhrase,
@@ -103,7 +104,11 @@ const count = useFeedCount(
 
 const closeLabel = computed(() => {
   if (count.value === null) return 'Ver ofertas'
-  if (count.value === 0) return 'Ninguna oferta con estos filtros'
+  if (count.value === 0) {
+    return countActive(props.filters) > 0
+      ? 'Ninguna oferta con estos filtros'
+      : 'Por ahora no hay ofertas'
+  }
   return count.value === 1 ? 'Ver 1 oferta' : `Ver ${count.value} ofertas`
 })
 

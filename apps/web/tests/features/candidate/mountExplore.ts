@@ -8,7 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { vi } from 'vitest'
 import { createRouter, createWebHistory, RouterView, type RouterHistory } from 'vue-router'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { routes } from '../../../src/router'
 import { useAuthStore } from '../../../src/stores/auth'
 import { SAMPLE_OFFERS } from './sampleOffers'
@@ -115,6 +115,7 @@ export async function mountExplore(
   history?.destroy()
   window.history.replaceState(null, '', '/')
   history = createWebHistory()
+  startNewSession()
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().user = { id: userId, email: 'rocio@example.com', role: 'CANDIDATE' }
