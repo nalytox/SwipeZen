@@ -3,6 +3,7 @@ import { CandidateProfileSchema } from '@swipzen/shared/candidate'
 import { ref, watch } from 'vue'
 import { fetchFile } from '../../../api/candidate/files'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
+import { isNative } from '../../../native/platform'
 import UploadCard from './UploadCard.vue'
 
 const fileId = defineModel<string | null>({ required: true })
@@ -45,6 +46,7 @@ function onImageError() {
 <template>
   <UploadCard
     :label="fileId ? 'Cambiar foto' : 'Subir foto'"
+    :camera-label="isNative() ? 'Tomar foto' : undefined"
     path="/candidates/me/photo"
     :schema="CandidateProfileSchema"
     :types="['image/jpeg', 'image/png', 'image/webp']"

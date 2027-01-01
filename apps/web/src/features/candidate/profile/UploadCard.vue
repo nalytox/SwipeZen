@@ -5,11 +5,14 @@ import { currentSession } from '../../../api/client'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
+import { shrinkPhoto } from '../../../native/shrinkPhoto'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 
 const props = defineProps<{
   label: string
+  // Only for photos in the app: adds the camera, and shrinks what is too big for the API.
+  cameraLabel?: string
   path: string
   schema: ZodType<T>
   types: string[]
@@ -37,10 +40,14 @@ onBeforeUnmount(() => {
   hasLeft = true
 })
 
+function isTooBig(file: File): boolean {
+  return file.size > props.maxMegabytes * 1024 * 1024
+}
+
 function check(file: File): string | null {
   // Some systems do not know the type of a file and leave it empty: the API looks inside it.
   if (file.type && !props.types.includes(file.type)) return props.typeError
-  if (file.size > props.maxMegabytes * 1024 * 1024) return props.sizeError
+  if (isTooBig(file)) return props.sizeError
   return null
 }
 
@@ -49,16 +56,20 @@ function onClick(event: MouseEvent) {
   if (uploading.value) event.preventDefault()
 }
 
-async function onChange(event: Event) {
+async function onChange(event: Event, isFromCamera = false) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const chosen = input.files?.[0]
   // Otherwise choosing the same file again, after an error, would not fire `change`.
   input.value = ''
-  if (!file || uploading.value) return
+  if (!chosen || uploading.value) return
 
+  const session = currentSession()
+  const mustShrink = isFromCamera || (props.cameraLabel !== undefined && isTooBig(chosen))
+  const file = mustShrink ? await shrinkPhoto(chosen) : chosen
+  // Meanwhile the person can leave, sign out or choose another file.
+  if (mustShrink && (hasLeft || uploading.value || session !== currentSession())) return
   error.value = check(file)
   if (error.value) return
-  const session = currentSession()
   try {
     const answer = await upload(props.path, file, { schema: props.schema })
     // Whoever signed in meanwhile did not upload anything.
@@ -90,9 +101,25 @@ async function onChange(event: Event) {
           :aria-invalid="error ? true : undefined"
           :aria-describedby="describedBy"
           @click="onClick"
-          @change="onChange"
+          @change="onChange($event)"
         />
       </label>
+      <div v-if="cameraLabel && !uploading" class="mt-5.5">
+        <label
+          class="link has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink"
+        >
+          {{ cameraLabel }}
+          <!-- Not the types of the card: only `image/*` opens the camera in the WebView. -->
+          <input
+            type="file"
+            class="sr-only"
+            accept="image/*"
+            capture="user"
+            :aria-describedby="describedBy"
+            @change="onChange($event, true)"
+          />
+        </label>
+      </div>
       <div
         v-if="uploading"
         role="progressbar"

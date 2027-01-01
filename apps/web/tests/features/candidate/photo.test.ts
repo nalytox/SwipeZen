@@ -10,12 +10,16 @@ import {
 } from '../../../src/api/candidate/profile'
 import { startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
+import { isNative } from '../../../src/native/platform'
+import { shrinkPhoto } from '../../../src/native/shrinkPhoto'
 import { deferred } from '../../deferred'
 import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
 import { chooseFile, fakeFile, FakeXhr, filePicker } from './uploads'
 
 vi.mock('../../../src/api/candidate/profile')
 vi.mock('../../../src/api/candidate/files')
+vi.mock('../../../src/native/platform')
+vi.mock('../../../src/native/shrinkPhoto')
 
 const OLD = '66666666-6666-4666-8666-666666666666'
 const NEW = '77777777-7777-4777-8777-777777777777'
@@ -346,5 +350,65 @@ describe('las URL de la foto', () => {
     await flushPromises()
 
     expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+})
+
+describe('tomar la foto en la app', () => {
+  // More than the API accepts, as a phone camera gives it.
+  const shot = fakeFile('JPEG_1.jpg', 'image/jpeg', 6)
+  const small = fakeFile('JPEG_1.jpg', 'image/jpeg')
+
+  it('en el navegador no aparece', async () => {
+    vi.mocked(isNative).mockReturnValue(false)
+    const { main } = await mountPhoto()
+    expect(main.text()).not.toContain('Tomar foto')
+    expect(main.find('input[capture]').exists()).toBe(false)
+  })
+
+  it('abre la cámara y sube la foto achicada', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { photo, picker } = await mountPhoto()
+    const camera = picker('Tomar foto')
+    expect(camera.attributes('accept')).toBe('image/*')
+    expect(camera.attributes('capture')).toBeDefined()
+
+    await chooseFile(camera, shot)
+    expect(shrinkPhoto).toHaveBeenCalledWith(shot)
+    expect(FakeXhr.last.file).toBe(small)
+
+    await FakeXhr.last.respond(200, withPhoto(NEW))
+    expect(photo().attributes('src')).toBe(`blob:${NEW}`)
+  })
+
+  it('una foto de la galería se achica solo si pesa más de lo que acepta la API', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { picker } = await mountPhoto()
+
+    await chooseFile(picker('Cambiar foto'), PNG)
+    expect(shrinkPhoto).not.toHaveBeenCalled()
+    expect(FakeXhr.last.file).toBe(PNG)
+    await FakeXhr.last.respond(200, withPhoto(NEW))
+
+    await chooseFile(picker('Cambiar foto'), shot)
+    expect(shrinkPhoto).toHaveBeenCalledWith(shot)
+    expect(FakeXhr.last.file).toBe(small)
+  })
+
+  it.each([
+    ['cerró sesión', () => startNewSession()],
+    ['salió de la pantalla', (leave: () => void) => leave()],
+  ])('no la sube si mientras la achicaba %s', async (_case, act) => {
+    vi.mocked(isNative).mockReturnValue(true)
+    const shrunk = deferred<File>()
+    vi.mocked(shrinkPhoto).mockReturnValue(shrunk.promise)
+    const { picker, leave } = await mountPhoto()
+
+    await chooseFile(picker('Tomar foto'), shot)
+    act(leave)
+    shrunk.resolve(small)
+    await flushPromises()
+    expect(FakeXhr.sent).toHaveLength(0)
   })
 })

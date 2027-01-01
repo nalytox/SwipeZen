@@ -5,7 +5,7 @@ import {
   type CandidateProfile,
 } from '@swipzen/shared/candidate'
 import { JOB_CATEGORIES } from '@swipzen/shared/common'
-import { nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { saveOwnProfile } from '../../../api/candidate/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
@@ -13,6 +13,7 @@ import AppSelect from '../../../components/ui/AppSelect.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
+import { isNative } from '../../../native/platform'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { COMUNA_OPTIONS } from '../comunas'
@@ -47,6 +48,7 @@ const form = reactive({
   skills: props.profile?.skills.join(', ') ?? '',
   bio: props.profile?.bio ?? '',
 })
+const initial = JSON.stringify(form)
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
 const submitting = ref(false)
@@ -61,6 +63,23 @@ onMounted(() => {
   // The button that opened the form is gone, so keyboard users would lose their place.
   if (props.profile) focus('input')
 })
+
+// The back button of Android arrives as Escape (native/start.ts). In the browser the form ignores it.
+function onBack(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  const isUntouched = JSON.stringify(form) === initial
+  const canClose =
+    !submitting.value && (isUntouched || window.confirm('¿Descartar lo que escribiste?'))
+  // Without a profile there is nothing behind the form: leaving it is leaving the page.
+  if (canClose && !props.profile) return
+  event.preventDefault()
+  if (canClose) emit('cancel')
+}
+
+if (isNative()) {
+  document.addEventListener('keydown', onBack)
+  onBeforeUnmount(() => document.removeEventListener('keydown', onBack))
+}
 
 async function submit() {
   if (submitting.value) return
