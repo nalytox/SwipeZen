@@ -3,7 +3,7 @@ import type { PendingOffer } from '@swipzen/shared/candidate'
 import type { JobOfferCard } from '@swipzen/shared/common'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { discardPending, getPending } from '../../../api/candidate/feed'
+import { getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -14,9 +14,10 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { offersBeingSaved } from '../deck/decisions'
+import { discardOffer, offersBeingSaved } from '../deck/decisions'
 import { fitTitle } from '../fitTitle'
 import { describePlace } from '../format'
+import { isFocusLost } from '../isFocusLost'
 import { isNotFound } from '../profile/profileItems'
 
 const toast = useToast()
@@ -26,7 +27,6 @@ const root = useTemplateRef<HTMLElement>('root')
 // null until the API answers.
 const pending = ref<PendingOffer[] | null>(null)
 const loadError = ref<string | null>(null)
-const discarding = ref(new Set<string>())
 let lastPressed: string | null = null
 
 // Every offer that was ever in the list.
@@ -35,7 +35,13 @@ const loading = shallowRef<AbortController | null>(null)
 onBeforeUnmount(() => loading.value?.abort())
 
 const savingIds = computed(() => offersBeingSaved('RIGHT'))
-const sendingIds = computed(() => offersBeingSaved('APPLY'))
+const discarding = computed(() => new Set(offersBeingSaved('DISCARD')))
+// On their way since an earlier visit, whose screen can no longer take them out of the list.
+const discardedBefore = discarding.value
+const leavingIds = computed(() => [
+  ...offersBeingSaved('APPLY'),
+  ...[...discarding.value].filter((id) => discardedBefore.has(id)),
+])
 
 // It keeps the list on screen: one that is being discarded waits for its own answer, one already
 // discarded does not come back, and only the offers that are gone, as after applying, leave.
@@ -49,9 +55,9 @@ async function load() {
     if (controller.signal.aborted) return
     const added = answer.filter(({ offer }) => !seen.has(offer.id))
     for (const { offer } of added) seen.add(offer.id)
-    const current = new Set(answer.map(({ offer }) => offer.id))
-    const kept = pending.value?.filter(
-      ({ offer }) => current.has(offer.id) || discarding.value.has(offer.id),
+    const latest = new Map(answer.map((item) => [item.offer.id, item]))
+    const kept = pending.value?.flatMap((item) =>
+      discarding.value.has(item.offer.id) ? item : (latest.get(item.offer.id) ?? []),
     )
     const focused = document.activeElement
     pending.value = [...added, ...(kept ?? [])]
@@ -69,12 +75,12 @@ async function load() {
 
 // Also after one that failed: the API may have saved it without its answer arriving. With an error
 // on screen, its own button loads the list.
-watch([savingIds, sendingIds], ([saving, sending], [wasSaving, wasSending]) => {
+watch([savingIds, leavingIds], ([saving, leaving], [wasSaving, wasLeaving]) => {
   const hasSaved = wasSaving.some((id) => !saving.includes(id))
-  // Applying only takes an offer out: an empty list stays as it is.
-  const hasSent =
-    (loading.value || pending.value?.length) && wasSending.some((id) => !sending.includes(id))
-  if (!loadError.value && (hasSaved || hasSent)) void load()
+  // These only take an offer out: an empty list stays as it is.
+  const hasLeft =
+    (loading.value || pending.value?.length) && wasLeaving.some((id) => !leaving.includes(id))
+  if (!loadError.value && (hasSaved || hasLeft)) void load()
 })
 
 // The button is about to go, so the focus waits in the title.
@@ -86,10 +92,8 @@ function retry() {
 // With several on their way, only the last one pressed takes care of a focus that nobody has: a
 // button loses it when it is disabled. If the person moved it to another place, it stays there.
 function ownsFocus(id: string, card: Element | null | undefined) {
-  const active = document.activeElement
-  if (card?.contains(active)) return true
-  const isLost = !active || active === document.body || active.matches(':disabled')
-  return isLost && lastPressed === id
+  if (card?.contains(document.activeElement)) return true
+  return isFocusLost() && lastPressed === id
 }
 
 async function discard(offer: JobOfferCard, event: MouseEvent) {
@@ -99,10 +103,10 @@ async function discard(offer: JobOfferCard, event: MouseEvent) {
   const card = button.closest('article')
   const session = currentSession()
   lastPressed = id
-  discarding.value.add(id)
+  discardedBefore.delete(id)
   let isGone = true
   try {
-    await discardPending(id)
+    await discardOffer(id)
   } catch (error) {
     isGone = isNotFound(error)
     // Another account must not read what this one had in its list.
@@ -113,7 +117,6 @@ async function discard(offer: JobOfferCard, event: MouseEvent) {
   const movesFocus = ownsFocus(id, card)
   const list = pending.value ?? []
   const index = list.findIndex(({ offer }) => offer.id === id)
-  discarding.value.delete(id)
   if (isGone) pending.value = list.filter(({ offer }) => offer.id !== id)
   if (!movesFocus) return
   await nextTick()

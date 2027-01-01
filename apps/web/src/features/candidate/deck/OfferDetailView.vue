@@ -12,6 +12,7 @@ import { useToast } from '../../../composables/useToast'
 import { useStillHere } from '../applications/useStillHere'
 import { fitTitle } from '../fitTitle'
 import { describePlace, formatSalary } from '../format'
+import { isFocusLost } from '../isFocusLost'
 import { saveDecision } from './decisions'
 import OfferNotFound from './OfferNotFound.vue'
 import OfferSections from './OfferSections.vue'
@@ -49,12 +50,6 @@ const contract = computed(() => {
 function retry() {
   root.value?.focus()
   void load()
-}
-
-// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active.matches(':disabled')
 }
 
 async function decide(direction: SwipeDirection, event: MouseEvent) {

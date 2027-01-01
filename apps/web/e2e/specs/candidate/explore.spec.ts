@@ -550,3 +550,17 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
   await page.reload()
   await expectTopCard(page, 'Tapicera')
 })
+
+test('al recargar con los filtros abiertos, su título tiene el foco sin contorno', async ({
+  page,
+  own,
+}) => {
+  await own.createOffers([{ title: 'Tapicera' }])
+  await own.signUp()
+  await page.goto(`${OWN_DECK}&filtros=1`)
+  const title = page.getByRole('heading', { name: 'Filtros' })
+  await expect(title).toBeFocused()
+  await page.reload()
+  await expect(title).toBeFocused()
+  await expect(title).toHaveCSS('outline-style', 'none')
+})

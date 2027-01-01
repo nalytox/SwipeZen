@@ -979,6 +979,20 @@ describe('enviar', () => {
     expect(draftKeys()).toEqual([OFFER.id])
   })
 
+  it('si falla y la persona ya movió el foco, no se lo quita', async () => {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const { wrapper, toLastStep, submit, main } = await open()
+    await toLastStep()
+    await submit()
+    const elsewhere = wrapper.get<HTMLElement>('nav a').element
+    elsewhere.focus()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(main.find('[role="alert"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
   it('si llegó sin que se supiera, reintentar dice que ya postuló', async () => {
     vi.mocked(apply)
       .mockRejectedValueOnce(OFFLINE)
@@ -1155,6 +1169,62 @@ describe('irse mientras se envía', () => {
 
     expect(titles()).toEqual(['Postulación enviada'])
     expect(messages()).toEqual([])
+  })
+
+  describe('al volver con el envío en camino', () => {
+    async function comeBack() {
+      const { response, ...screen } = await leaveWhileSending()
+      await screen.router.push(PATH)
+      await flushPromises()
+      expect(screen.main.get('[role="status"]').text()).toBe('Enviando tu postulación')
+      expect(screen.main.find('form').exists()).toBe(false)
+      return { ...screen, response }
+    }
+
+    it('espera, y si se envió lo dice aunque la lista no cargue', async () => {
+      const { response, titles } = await comeBack()
+      vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+      response.resolve(APPLICATION)
+      await flushPromises()
+      expect(titles()).toEqual(['Postulación enviada'])
+    })
+
+    it('si se envió pero se perdió la respuesta, dice que ya postuló', async () => {
+      const { response, titles } = await comeBack()
+      vi.mocked(getApplications).mockResolvedValueOnce([APPLICATION])
+      response.reject(OFFLINE)
+      await flushPromises()
+      expect(titles()).toEqual(['Ya postulaste'])
+    })
+
+    it.each<[string, ApiRequestError, string]>([
+      ['la oferta cerró', JOB_NOT_OPEN, 'Ya no está disponible'],
+      ['ya había postulado', failure(409, 'APPLICATION_DUPLICATE'), 'Ya postulaste'],
+    ])(
+      'si se rechaza porque %s, lo dice en vez de empezar de nuevo',
+      async (_name, error, title) => {
+        const { response, titles } = await comeBack()
+        response.reject(error)
+        await flushPromises()
+        expect(titles()).toEqual([title])
+      },
+    )
+
+    it('si no se envió, sigue donde iba', async () => {
+      const { response, titles } = await comeBack()
+      response.reject(OFFLINE)
+      await flushPromises()
+      expect(titles()).toEqual(['Confirma tu postulación'])
+    })
+
+    it('si pasa a otra oferta mientras espera, no le muestra el resultado de esta', async () => {
+      const { response, router, titles } = await comeBack()
+      await router.push(pathOf(OTHER))
+      await flushPromises()
+      response.resolve(APPLICATION)
+      await flushPromises()
+      expect(titles()).toEqual(['Tres preguntas'])
+    })
   })
 
   it('con otra cuenta adentro no le cuenta nada', async () => {

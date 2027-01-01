@@ -11,13 +11,14 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { decisionsInFlight } from '../deck/decisions'
 import OfferNotFound from '../deck/OfferNotFound.vue'
 import { useOffer } from '../deck/useOffer'
 import { fitTitle } from '../fitTitle'
 import { isNotFound } from '../profile/profileItems'
 import { currentResume, describeMissing } from '../profile/requirements'
 import { useApplyDraftStore } from './applyDraft'
-import type { ApplyFailure } from './applyFailure'
+import { applyFailure, type ApplyFailure } from './applyFailure'
 import ApplyWizard from './ApplyWizard.vue'
 
 const props = defineProps<{ id: string }>()
@@ -48,6 +49,8 @@ const candidate = shallowRef<{
 } | null>(null)
 const candidateError = ref<string | null>(null)
 const questionsChanged = ref(false)
+// Sent before coming back to this screen.
+const isSending = ref(false)
 const result = ref<keyof typeof OUTCOMES | null>(null)
 
 let loading = new AbortController()
@@ -78,7 +81,17 @@ async function loadCandidate() {
   const { signal } = loading
   candidate.value = null
   candidateError.value = null
+  const sent = decisionsInFlight().find(
+    ({ id, decision }) => id === props.id && decision === 'APPLY',
+  )
+  isSending.value = sent !== undefined
   try {
+    const answer = await sent?.request.then(() => 'sent' as const, applyFailure)
+    if (signal.aborted) return
+    isSending.value = false
+    if (answer === 'sent' || answer === 'duplicate' || answer === 'unavailable') {
+      result.value = answer
+    }
     const [profile, resumes, applications] = await Promise.all([
       findProfile(signal),
       getResumes(),
@@ -243,7 +256,7 @@ watch(
       <AppSpinner
         v-else
         size="lg"
-        label="Cargando tu postulación"
+        :label="isSending ? 'Enviando tu postulación' : 'Cargando tu postulación'"
         class="w-full justify-center py-12"
       />
     </template>

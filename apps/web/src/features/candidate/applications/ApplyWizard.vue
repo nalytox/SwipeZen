@@ -21,6 +21,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { saveDecision, sendApplication } from '../deck/decisions'
 import { swipeFailure } from '../deck/swipeFailure'
+import { isFocusLost } from '../isFocusLost'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, mayHaveArrived, type ApplyFailure } from './applyFailure'
 import { useStillHere } from './useStillHere'
@@ -258,13 +259,14 @@ async function onFailure(error: unknown) {
     return
   }
   if (failure === 'unsent') {
+    // Before the button is enabled again.
+    const movesFocus = isFocusLost()
     sending.value = false
     const notice = mayHaveArrived(error)
       ? 'No sabemos si se envió tu postulación.'
       : 'No pudimos enviar tu postulación.'
     sendError.value = `${notice} ${apiErrorMessage(error)}`
-    // The button lost the focus while it was disabled.
-    await focus('[type="submit"]')
+    if (movesFocus) await focus('[type="submit"]')
     return
   }
   if (failure === 'questions') {

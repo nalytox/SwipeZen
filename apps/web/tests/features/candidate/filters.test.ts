@@ -1,7 +1,8 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countFeed, getFeed, swipeOffer } from '../../../src/api/candidate/feed'
+import { countFeed, discardPending, getFeed, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile } from '../../../src/api/candidate/profile'
+import { discardOffer, saveDecision } from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
 import {
   ALREADY_SWIPED,
@@ -500,6 +501,38 @@ describe('el botón dice cuántas ofertas hay', () => {
     slow.resolve(9)
     await flushPromises()
     expect(button('Ver 5 ofertas')).toBeDefined()
+  })
+
+  it('cuenta de nuevo al guardarse una decisión que venía de otra pantalla', async () => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const { router, wrapper } = await mountExplore('/candidato/matches')
+    void saveDecision(offerCard(1).id, 'LEFT')
+    await router.push(OPEN)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Ver 2 ofertas')
+
+    vi.mocked(countFeed).mockResolvedValue(1)
+    answer.resolve()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Ver 1 oferta')
+  })
+
+  it.each<[string, (id: string) => Promise<void>, Error | null]>([
+    ['una decisión que falla', (id) => saveDecision(id, 'LEFT'), OFFLINE],
+    ['un descarte de Por completar', discardOffer, null],
+  ])('no cuenta de nuevo al terminar %s', async (_name, send, error) => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
+    const { router } = await mountExplore('/candidato/matches')
+    void send(offerCard(1).id).catch(() => {})
+    await router.push(OPEN)
+    await flushPromises()
+    if (error) answer.reject(error)
+    else answer.resolve()
+    await flushPromises()
+    expect(countFeed).toHaveBeenCalledOnce()
   })
 
   it('si el conteo falla sigue sirviendo', async () => {
