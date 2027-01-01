@@ -1,4 +1,4 @@
-import type { Education, Experience } from '@swipzen/shared/candidate'
+import type { CandidateProfile, Education, Experience } from '@swipzen/shared/candidate'
 import { DOMWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startNewSession } from '../../../src/api/client'
@@ -266,18 +266,13 @@ describe('experiencia', () => {
       vi.mocked(updateExperience).mockRejectedValue(NOT_FOUND)
       vi.mocked(deleteExperience).mockRejectedValue(NOT_FOUND)
       const { main, dialog, click, submit, titles } = await mountItems()
-      vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, experiences: [FIRST] })
 
-      if (action === 'editar') {
-        await click(EDIT_CURRENT)
-        await submit()
-      } else {
-        await click(DELETE_CURRENT)
-        await click('Borrar')
-      }
+      await click(action === 'editar' ? EDIT_CURRENT : DELETE_CURRENT)
+      vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, experiences: [FIRST] })
+      if (action === 'editar') await submit()
+      else await click('Borrar')
 
       expect(dialog().exists()).toBe(false)
-      expect(getOwnProfile).toHaveBeenCalledTimes(2)
       expect(titles()).toEqual(['Ayudante técnica', 'Técnica de nivel medio'])
       expect(toasts.value).toMatchObject([
         { kind: 'error', message: 'Eso ya no existe. Actualizamos tu perfil.' },
@@ -379,13 +374,132 @@ describe('formación', () => {
 
   it('si ya no existe, avisa y vuelve a cargar', async () => {
     vi.mocked(updateEducation).mockRejectedValue(NOT_FOUND)
-    const { dialog, click, submit } = await mountItems()
+    const { main, dialog, click, submit } = await mountItems()
 
     await click(EDIT_SCHOOL)
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, educations: [] })
     await submit()
 
     expect(dialog().exists()).toBe(false)
-    expect(getOwnProfile).toHaveBeenCalledTimes(2)
+    expect(main.text()).toContain('Aún no agregas formación.')
+  })
+})
+
+describe.each([
+  {
+    kind: 'experiencia',
+    edit: EDIT_CURRENT,
+    remove: DELETE_CURRENT,
+    label: 'Empresa *',
+    old: 'Frigorífico Sur',
+    update: updateExperience,
+    otherTab: { experiences: [{ ...CURRENT, company: 'Frío Total' }, FIRST] },
+    otherTabDeleted: { experiences: [FIRST] },
+    title: 'Jefa de mantención',
+  },
+  {
+    kind: 'formación',
+    edit: EDIT_SCHOOL,
+    remove: DELETE_SCHOOL,
+    label: 'Institución *',
+    old: 'Liceo Industrial',
+    update: updateEducation,
+    otherTab: { educations: [{ ...SCHOOL, institution: 'Frío Total' }] },
+    otherTabDeleted: { educations: [] },
+    title: 'Técnica de nivel medio',
+  },
+])('abrir para editar: $kind', (item) => {
+  const latest = (change: Partial<CandidateProfile>) => ({ ...structuredClone(PROFILE), ...change })
+
+  async function mountOpening() {
+    const answer = deferred<CandidateProfile>()
+    const screen = await mountItems()
+    vi.mocked(getOwnProfile).mockReturnValueOnce(answer.promise)
+    await screen.click(item.edit)
+    return { ...screen, answer }
+  }
+
+  it('espera lo último guardado y parte de ahí, aunque haya sido en otra pestaña', async () => {
+    const { main, dialog, button, click, field, answer } = await mountOpening()
+    expect(dialog().get('[role="status"]').text()).toBe('Cargando')
+    expect(dialog().find('form').exists()).toBe(false)
+    expect(dialog().element.contains(document.activeElement)).toBe(true)
+
+    answer.resolve(latest(item.otherTab))
+    await flushPromises()
+    expect(field(item.label).element.value).toBe('Frío Total')
+    expect(dialog().element.contains(document.activeElement)).toBe(true)
+
+    await click('Cancelar')
+    expect(main.text()).toContain('Frío Total')
+    expect(document.activeElement).toBe(button(item.edit.replace(item.old, 'Frío Total'))!.element)
+  })
+
+  it('si no puede traerlo, lo dice, deja reintentar y no abre con lo viejo', async () => {
+    const { dialog, click, field, answer } = await mountOpening()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(dialog().get('[role="alert"]').text()).toContain('No pudimos conectar con el servidor.')
+    expect(dialog().find('form').exists()).toBe(false)
+
+    const retry = deferred<CandidateProfile>()
+    vi.mocked(getOwnProfile).mockReturnValueOnce(retry.promise)
+    await click('Reintentar')
+    expect(dialog().find('[role="alert"]').exists()).toBe(false)
+    expect(dialog().element.contains(document.activeElement)).toBe(true)
+    retry.resolve(latest(item.otherTab))
+    await flushPromises()
+    expect(field(item.label).element.value).toBe('Frío Total')
+  })
+
+  it.each(['sale bien', 'falla'])('si se cierra antes y después %s, no pasa nada', async (how) => {
+    const { dialog, button, answer } = await mountOpening()
+    await pressEscape()
+    expect(dialog().exists()).toBe(false)
+    expect(document.activeElement).toBe(button(item.edit)!.element)
+
+    if (how === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(latest({}))
+    await flushPromises()
+    expect(dialog().exists()).toBe(false)
+    expect(toasts.value).toEqual([])
+  })
+
+  it('si otra pestaña la borró, avisa y vuelve a cargar', async () => {
+    const { main, dialog, titles, answer } = await mountOpening()
+    vi.mocked(getOwnProfile).mockResolvedValue(latest(item.otherTabDeleted))
+    answer.resolve(latest(item.otherTabDeleted))
+    await flushPromises()
+
+    expect(dialog().exists()).toBe(false)
+    expect(titles()).not.toContain(item.title)
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: 'Eso ya no existe. Actualizamos tu perfil.' },
+    ])
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it('mientras guarda no deja escribir, sin perder el foco ni lo escrito', async () => {
+    const answer = deferred<Experience & Education>()
+    vi.mocked(item.update).mockReturnValue(answer.promise)
+    const { dialog, click, field, submit } = await mountItems()
+    await click(item.edit)
+    await field(item.label).setValue('Clima Norte')
+    field(item.label).element.focus()
+    const locked = () =>
+      dialog()
+        .findAll<HTMLInputElement>('input, textarea')
+        .map(({ element }) => element.readOnly)
+    expect(locked()).not.toContain(true)
+
+    await submit()
+    expect(locked()).not.toContain(false)
+    expect(document.activeElement).toBe(field(item.label).element)
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(locked()).not.toContain(true)
+    expect(field(item.label).element.value).toBe('Clima Norte')
   })
 })
 

@@ -485,6 +485,35 @@ describe('editar el perfil', () => {
 
     expect(saveOwnProfile).toHaveBeenCalledTimes(1)
   })
+
+  it('mientras guarda no deja escribir, sin perder el foco ni lo escrito', async () => {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, click, field, submit } = await mountProfile()
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    await field('Comuna').setValue('')
+    field('Sobre ti').element.focus()
+    // A field loses the focus when it is disabled, which jsdom does not do. A select has nothing else.
+    const locked = () =>
+      main
+        .get('form')
+        .findAll<HTMLInputElement>('input, textarea, select')
+        .map(({ element }) =>
+          element.matches('select') ? element.disabled : element.readOnly && !element.disabled,
+        )
+    expect(locked()).not.toContain(true)
+
+    await submit()
+    expect(locked()).not.toContain(false)
+    expect(document.activeElement).toBe(field('Sobre ti').element)
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(locked()).not.toContain(true)
+    expect(field('Sobre ti').element.value).toBe('Otro texto')
+    expect(field('Comuna').element.value).toBe('')
+  })
 })
 
 describe('salir con el perfil a medio escribir', () => {

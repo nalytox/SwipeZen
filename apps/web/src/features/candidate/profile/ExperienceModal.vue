@@ -30,6 +30,7 @@ const form = reactive({
 })
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
+// Read-only fields and not disabled while it saves: they keep the focus and what was written.
 const submitting = ref(false)
 const canDiscard = useUnsavedChanges(form, submitting)
 
@@ -107,6 +108,7 @@ async function submit() {
           label="Cargo *"
           maxlength="120"
           required
+          :readonly="submitting"
           :error="errors.position"
         />
         <AppInput
@@ -114,6 +116,7 @@ async function submit() {
           label="Empresa *"
           maxlength="120"
           required
+          :readonly="submitting"
           :error="errors.company"
         />
         <AppInput
@@ -121,6 +124,7 @@ async function submit() {
           label="Inicio *"
           type="date"
           required
+          :readonly="submitting"
           :error="errors.startDate"
         />
         <AppInput
@@ -129,12 +133,14 @@ async function submit() {
           name="endDate"
           type="date"
           hint="Déjalo vacío si sigues ahí."
+          :readonly="submitting"
           :error="errors.endDate"
         />
         <AppTextarea
           v-model="form.description"
           label="Descripción"
           maxlength="2000"
+          :readonly="submitting"
           :error="errors.description"
         />
         <FormAlert v-if="apiError" :message="apiError" class="mt-1" />
