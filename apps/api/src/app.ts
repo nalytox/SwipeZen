@@ -81,7 +81,8 @@ export function createApp({
     }),
   )
   app.use(cookieParser())
-  app.use(express.json())
+  // La web no comprime lo que envía. Sin inflate, un body comprimido se rechaza sin abrirlo.
+  app.use(express.json({ inflate: false }))
   app.get('/api/v1/health', health)
   app.use('/api/v1', createApiRouter({ authRateLimit }))
   app.use('/api', notFoundHandler)
