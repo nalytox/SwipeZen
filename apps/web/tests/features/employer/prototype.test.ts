@@ -26,7 +26,6 @@ beforeEach(() => {
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
-  for (const toast of toasts.value) dismiss(toast.id)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
