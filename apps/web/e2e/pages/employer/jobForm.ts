@@ -140,7 +140,9 @@ export const test = offersTest.extend<{ company: Company }>({
     const created: Company['created'] = []
     let headers = {}
     page.on('response', (response) => {
-      const isCreation = response.url() === JOBS_URL && response.request().method() === 'POST'
+      // Only the path: the page may call the API on its own address, as in the Docker image.
+      const isJobs = new URL(response.url()).pathname === new URL(JOBS_URL).pathname
+      const isCreation = isJobs && response.request().method() === 'POST'
       if (isCreation && response.ok()) created.push(response.json())
     })
 

@@ -12,7 +12,10 @@ const mail = { to: 'ana@example.com', subject: 'Hola', text: 'Un enlace' }
 const host = '127.0.0.1'
 let server: Server
 
-async function startSmtp({ rcptReply = '250 OK' } = {}) {
+async function startSmtp({
+  rcptReply = '250 OK',
+  auth,
+}: { rcptReply?: string; auth?: { user: string; pass: string } } = {}) {
   const received: string[] = []
   server = createServer((socket) => {
     let readingMail = false
@@ -22,6 +25,7 @@ async function startSmtp({ rcptReply = '250 OK' } = {}) {
       if (readingMail && line !== '.') return
       readingMail = line === 'DATA'
       if (readingMail) socket.write('354 adelante\r\n')
+      else if (line === 'STARTTLS') socket.write('502 no disponible\r\n')
       else socket.write(line.startsWith('RCPT TO') ? `${rcptReply}\r\n` : '250 OK\r\n')
     })
   })
@@ -29,7 +33,7 @@ async function startSmtp({ rcptReply = '250 OK' } = {}) {
   await once(server, 'listening')
   const { port } = server.address() as AddressInfo
   const from = 'SwipeZen <no-reply@swipzen.local>'
-  return { received, mailer: createMailer({ transport: 'smtp', host, port, from }) }
+  return { received, mailer: createMailer({ transport: 'smtp', host, port, from, auth }) }
 }
 
 describe('createMailer', () => {
@@ -61,6 +65,24 @@ describe('createMailer', () => {
       ]),
     )
     expect(outbox).toEqual([])
+  })
+
+  it('con usuario y clave, no los manda si el servidor no ofrece una conexión cifrada', async () => {
+    const auth = { user: 'usuario', pass: 'clave' }
+    const { mailer, received } = await startSmtp({ auth })
+    await expect(mailer.send(mail)).rejects.toMatchObject({ code: 'ETLS' })
+    expect(received).toContain('STARTTLS')
+    expect(received.filter((line) => line.startsWith('AUTH'))).toEqual([])
+  })
+
+  it.each([
+    [465, true],
+    [587, false],
+  ])('en el puerto %i, secure es %s y van el usuario y la clave', (port, secure) => {
+    const createTransport = vi.spyOn(nodemailer, 'createTransport')
+    const auth = { user: 'usuario', pass: 'clave' }
+    createMailer({ transport: 'smtp', host, port, from: 'no-reply@swipzen.local', auth })
+    expect(createTransport).toHaveBeenCalledWith(expect.objectContaining({ port, secure, auth }))
   })
 
   it('si el servidor rechaza el correo, el error dice por qué sin mostrar el email', async () => {
