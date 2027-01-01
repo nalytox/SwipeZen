@@ -1,21 +1,40 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ApiRequestError } from '../api/client'
 import { homeRoute, safeRedirect } from '../router/guards'
 import { useAuthStore } from '../stores/auth'
 
 // Asking again, instead of waiting for the network to come back, also covers an API that is down.
-const RETRY_MS = 10_000
+// If the API replaced the token and its answer got lost, the old one works for 10 seconds more. After
+// that, using it closes the session (D-024), so every try without an answer needs another one soon.
+const RETRY_MS = 3_000
+// An API that answers with an error did not lose anything, and each request counts for its limit
+// (D-023), which the phones behind an IP share: then it tries every 30 seconds.
+const PAUSED_TURNS = 9
+const API_FAILURES = [429, 500]
 
 const auth = useAuthStore()
 const router = useRouter()
 const retrying = ref(false)
 
-async function retry() {
+let turnsToSkip = 0
+let running: Promise<void> | null = null
+
+function retry(): Promise<void> {
+  running ??= restore().finally(() => {
+    running = null
+  })
+  return running
+}
+
+async function restore() {
   try {
     await auth.restore()
-  } catch {
+  } catch (error) {
     // The notice stays, and so does the session in the phone.
+    const isApiFailure = error instanceof ApiRequestError && API_FAILURES.includes(error.status)
+    turnsToSkip = isApiFailure ? PAUSED_TURNS : 0
     return
   }
   const { meta, query } = router.currentRoute.value
@@ -31,15 +50,23 @@ async function onClick() {
 }
 
 // Without the app in sight nobody is waiting. Coming back to it asks right away.
-function retryIfVisible() {
-  if (document.visibilityState === 'visible') void retry()
+const isVisible = () => document.visibilityState === 'visible'
+
+function onTurn() {
+  if (running || !isVisible()) return
+  if (turnsToSkip > 0) turnsToSkip--
+  else void retry()
 }
 
-const timer = setInterval(retryIfVisible, RETRY_MS)
-document.addEventListener('visibilitychange', retryIfVisible)
+function onVisibilityChange() {
+  if (isVisible()) void retry()
+}
+
+const timer = setInterval(onTurn, RETRY_MS)
+document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
   clearInterval(timer)
-  document.removeEventListener('visibilitychange', retryIfVisible)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 

@@ -20,6 +20,8 @@ const { toasts, dismiss } = useToast()
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const REJECTED = new ApiRequestError(401, 'UNAUTHENTICATED', 'Debes iniciar sesión.')
 const PROXY = new ApiRequestError(401, 'INTERNAL', 'Ocurrió un error.')
+const API_ERROR = new ApiRequestError(500, 'INTERNAL', 'Ocurrió un error.')
+const LIMITED = new ApiRequestError(429, 'RATE_LIMITED', 'Demasiados intentos.')
 const SESSION: AuthResponse = {
   accessToken: 'access',
   user: { id: '7c1e1d6e-6f2b-4f53-9d3c-3f0f8f6f4a11', email: 'ana@example.com', role: 'CANDIDATE' },
@@ -98,7 +100,7 @@ describe('abrir la app sin red', () => {
   it('al volver la red entra sin tocar nada', async () => {
     const app = await openApp()
     vi.mocked(authApi.refresh).mockResolvedValue(SESSION)
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(3_000)
     expect(app.text()).toBe('Inicio')
 
     await vi.advanceTimersByTimeAsync(60_000)
@@ -149,6 +151,92 @@ describe('abrir la app sin red', () => {
   })
 })
 
+describe('si la API cambió el token y su respuesta se perdió', () => {
+  // D-024: the replaced token works for 10 seconds, and after that it closes the session.
+  function loseNextAnswer() {
+    let rotatedAt: number | null = null
+    vi.mocked(authApi.refresh).mockImplementation(() => {
+      if (rotatedAt === null) {
+        rotatedAt = Date.now()
+        return Promise.reject(OFFLINE)
+      }
+      return Date.now() - rotatedAt < 10_000 ? Promise.resolve(SESSION) : Promise.reject(REJECTED)
+    })
+  }
+
+  it('al abrir la app, el reintento llega a tiempo', async () => {
+    loseNextAnswer()
+    const app = await openApp()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(app.text()).toBe('Inicio')
+  })
+
+  it.each([20, 23, 26, 29])('también si pasa a los %i segundos sin red', async (seconds) => {
+    const app = await openApp()
+    await vi.advanceTimersByTimeAsync(seconds * 1000)
+    loseNextAnswer()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(app.text()).toBe('Inicio')
+  })
+
+  it.each(['al tocar «Reintentar»', 'al volver a la app'])(
+    'también %s durante la pausa por un error de la API',
+    async (how) => {
+      vi.mocked(authApi.refresh).mockRejectedValue(API_ERROR)
+      const app = await openApp()
+      await vi.advanceTimersByTimeAsync(5_000)
+      loseNextAnswer()
+      if (how === 'al tocar «Reintentar»') await app.retry()
+      else document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(app.text()).toBe('Inicio')
+    },
+  )
+
+  it('si tardó en fallar, el siguiente sale enseguida', async () => {
+    const app = await openApp()
+    const slow = deferred<AuthResponse>()
+    vi.mocked(authApi.refresh).mockReturnValueOnce(slow.promise)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await vi.advanceTimersByTimeAsync(20_000)
+    // Never two at once.
+    expect(authApi.refresh).toHaveBeenCalledTimes(2)
+
+    slow.reject(OFFLINE)
+    vi.mocked(authApi.refresh).mockResolvedValue(SESSION)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(app.text()).toBe('Inicio')
+  })
+
+  it('un ingreso que falla no suma otra petición a la que sigue en camino', async () => {
+    await openApp()
+    vi.mocked(authApi.refresh).mockReturnValue(deferred<AuthResponse>().promise)
+    await vi.advanceTimersByTimeAsync(3_000)
+    vi.mocked(authApi.login).mockRejectedValue(REJECTED)
+    await useAuthStore()
+      .login({ email: 'ana@example.com', password: 'otra' })
+      .catch(() => {})
+
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(authApi.refresh).toHaveBeenCalledTimes(2)
+  })
+})
+
+it.each([
+  ['un error', API_ERROR],
+  ['que son demasiadas peticiones', LIMITED],
+])('si la API responde %s, prueba cada 30 segundos y no gasta su límite', async (_case, error) => {
+  vi.mocked(authApi.refresh).mockRejectedValue(error)
+  const app = await openApp()
+  await vi.advanceTimersByTimeAsync(15 * 60_000)
+  // It takes 300 from each IP, which other phones can share (D-023).
+  expect(vi.mocked(authApi.refresh).mock.calls.length).toBeLessThan(35)
+
+  vi.mocked(authApi.refresh).mockResolvedValue(SESSION)
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(app.text()).toBe('Inicio')
+})
+
 describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior', () => {
   const BEA: AuthResponse = {
     accessToken: 'access-bea',
@@ -173,7 +261,7 @@ describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior
     // One retry has already left, and more are due while the API checks the password.
     const late = deferred<AuthResponse>()
     vi.mocked(authApi.refresh).mockReturnValueOnce(late.promise).mockResolvedValue(SESSION)
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(3_000)
     const login = signInSlowly()
     await vi.advanceTimersByTimeAsync(30_000)
     expect(authApi.refresh).toHaveBeenCalledTimes(2)
@@ -193,7 +281,7 @@ describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior
     const app = await openApp()
     const late = deferred<AuthResponse>()
     vi.mocked(authApi.refresh).mockReturnValueOnce(late.promise)
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(3_000)
     const login = signInSlowly()
     late.resolve(SESSION)
     login.reject(OFFLINE)
@@ -201,7 +289,7 @@ describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior
     expect(app.notice()).toBe(true)
 
     vi.mocked(authApi.refresh).mockResolvedValue(SESSION)
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(3_000)
     expect(app.text()).toBe('Inicio')
   })
 

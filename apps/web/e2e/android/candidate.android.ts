@@ -213,15 +213,19 @@ test('cerrar sesión sigue cerrada al abrir la app', async () => {
 })
 
 test('el teclado no tapa el campo donde se escribe', async () => {
-  await openKeyboard('La contraseña', (node) => node.includes('password="true"'))
+  const height = await openKeyboard('La contraseña', (node) => node.includes('password="true"'))
   await expect(page.getByLabel('Contraseña')).toBeFocused()
   await expect(page.getByLabel('Contraseña')).toBeInViewport({ ratio: 1 })
   await pressBack()
+  await expect.poll(windowHeight).toBe(height)
 })
 
 // The last one, because the picker of photos is not the same in every version of Android.
 test('vuelve a ingresar y elige su foto con el selector del sistema', async () => {
-  await submitLogin(page, SEED_CANDIDATE, SEED_PASSWORD)
+  await page.getByLabel('Correo').fill(SEED_CANDIDATE)
+  await page.getByLabel('Contraseña').fill(SEED_PASSWORD)
+  // Not a click: the keyboard may be opening, and it moves the button.
+  await page.getByLabel('Contraseña').press('Enter')
   await goTo('Perfil')
   await page.locator('label', { hasText: /(Subir|Cambiar) foto/ }).click()
   await tapNative(
