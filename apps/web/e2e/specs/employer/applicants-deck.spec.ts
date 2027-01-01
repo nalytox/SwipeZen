@@ -5,9 +5,10 @@ import { setTextSize } from '../../support/textSize'
 async function openDeck(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height })
   await loginAs(page, SEED_EMPLOYER)
-  await expect(page).toHaveURL('/empresa')
-  // Until B4.1 the deck only knows the sample offers; then this goes back to entering from the panel.
-  await page.goto('/empresa/ofertas/855517d1-28ab-4a1a-a3c4-48aae4044226/postulantes')
+  await page
+    .getByRole('link', { name: /revisar postulantes/i })
+    .first()
+    .click()
   await expect(page.getByRole('button', { name: 'Aceptar' })).toBeVisible()
 }
 
