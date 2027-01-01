@@ -81,9 +81,7 @@ async function loadCandidate() {
   const { signal } = loading
   candidate.value = null
   candidateError.value = null
-  const sent = decisionsInFlight().find(
-    ({ id, decision }) => id === props.id && decision === 'APPLY',
-  )
+  const sent = decisionsInFlight('APPLY').find(({ id }) => id === props.id)
   isSending.value = sent !== undefined
   try {
     const answer = await sent?.request.then(() => 'sent' as const, applyFailure)

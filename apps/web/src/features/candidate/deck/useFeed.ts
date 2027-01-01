@@ -64,9 +64,8 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     settledDecisions.value++
   }
   // Decided on another screen, which already tells the person if it fails.
-  for (const { id, decision, request } of decisionsInFlight()) {
-    // The offers of Por completar are not in this list.
-    if (decision !== 'DISCARD') void follow(id, request)
+  for (const { id, request } of decisionsInFlight('LEFT', 'RIGHT', 'APPLY')) {
+    void follow(id, request)
   }
 
   function decide(id: string, direction: SwipeDirection) {
