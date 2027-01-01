@@ -2,11 +2,11 @@
 
 Dueño: Felipe Scanda (@FelipeScanda). Solo el orquestador de A edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-30.
+**Última actualización:** 2027-01-01.
 
 ## Etapa actual
 
-Etapa 4 terminada, menos el contacto en `GET /matches` (D-032, PR #38). La Etapa 4b partió antes, con el acuerdo de los dos: M4b.1 y M4b.2 están en revisión. También están en revisión la demo, el kit, la API común, el modelo y los arreglos de una auditoría del carril.
+Etapa 4 terminada. La Etapa 4b partió antes, con el acuerdo de los dos: M4b.1 y M4b.2 están en revisión. También están en revisión la demo, el kit, la API común, el modelo y los arreglos de una auditoría del carril.
 
 Para seguir, ver "Por dónde seguir".
 
@@ -25,13 +25,13 @@ Para seguir, ver "Por dónde seguir".
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
 | A4.1 | Fusionada, también sus E2E con la API real | feat/a4.1-api-real | #30 y #35 |
-| A4.2 | Fusionada. Falta el #38 en la API: sin él, la lista de Matches falla | feat/a4.2-matches | #36 |
+| A4.2 | Fusionada | feat/a4.2-matches | #36 |
 | M4b.1 y M4b.2 | En revisión, con un flujo de prueba en el emulador | feat/m4b-emulador | #44, #45 y #46 |
 | Demo en línea | En revisión | feat/demo-imagen, docs/despliegue, chore/shared-salud | #47, #48, #68 y #71 |
 | Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62, #75 y #79 |
 | API común y archivos | En revisión | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61, #70 y #83 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
-| Arreglos de la auditoría | En revisión | fix/… | #40, #41, #53 a #58, #63, #65 a #67, #69, #72, #73, #74, #76 a #78 y #80 a #82 |
+| Arreglos de la auditoría | En revisión | fix/… | #41, #53 a #56, #63, #65 a #67, #69, #72, #73, #74, #76 a #78, #80 a #82 y #84 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -41,7 +41,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 ## Solicitudes al carril B
 
-- `GET /matches` con el contacto de la otra parte (D-032, PR #38). **Urgente:** A4.2 ya entró, y sin el #38 la lista de Matches falla para quien tenga uno.
+- El #37 chocaba con `main` en 24 archivos, casi todos por el squash del #32. La rama `apoyo/b4.2-sobre-main` lo trae resuelto: basta con juntarla en `feat/b4.2-decidir`.
 - El #42 va después del #36. Choca con él en `sample.ts`, que A4.2 borra, y con el #34 en `CONTRATOS.md` y `DECISIONES.md`: se conservan las filas de los dos.
 - B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
@@ -76,7 +76,6 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
   - La sesión de la app se cierra si se pierde la respuesta al renovarla y la red sigue caída más de 10 segundos. Evitarlo pide cambiar D-024.
   - Con la misma experiencia abierta en dos pestañas, gana la última que guarda.
   - Avisar si un Match no se pudo confirmar cuando la persona ya cambió de pantalla: hecho en el #78, falta que Felipe lo confirme.
-  - Cuando el #36 y el #78 estén en `main`, Matches debe recargarse solo al confirmarse uno: hoy sale el aviso, pero la lista queda como estaba.
   - Dos avisos que pueden salir en otra pantalla no nombran la oferta ("Ya habías decidido sobre esta oferta."), y "Más tarde" no muestra que está esperando.
   - Al salir y volver a Perfil con el CV o la foto subiendo, se ven los anteriores hasta recargar.
   - Al terminar un envío, Postulaciones suma la nueva, pero no actualiza el estado de las otras.
@@ -98,8 +97,8 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 ## Por dónde seguir
 
 1. Tras cada fusión, pasar la rama siguiente a `main` y volver a correr todo. El orden está en la primera línea de cada PR.
-2. Fusionar el #38 cuanto antes.
-3. Al entrar #53, #54, #55 y #57: pasar el #63 a `main` y marcarlo como listo. Después el #69, el #74, el #78 y el #82, igual.
+2. En Explorar, el orden es #41, #53, #63, #69, #74, #78, #82 y #84.
+3. Al entrar #53, #54 y #55: pasar el #63 a `main` y marcarlo como listo. Después los que siguen, igual.
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
 6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #37, #39 y B3.1.
