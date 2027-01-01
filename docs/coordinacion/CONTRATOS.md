@@ -88,7 +88,7 @@ Esquemas Zod en `packages/shared/src/common/views/`. Los archivos se referencian
 | `CandidateForEmployer` | `id`, `firstName`, `lastName`, `city`, `region`, `country`, `profession`, `areaOfInterest`, `skills`, `bio`, `photoFileId`, `experiences[]`, `educations[]`. Sin `email` ni `phone` | B (a partir de datos de A) | B |
 | `ApplicationForEmployer` | `id`, `status`, `submittedAt`, `decidedAt`, `coverLetter`, `resumeFileId`, `answers: { questionId, questionText, answer }[]`, `candidate: CandidateForEmployer`, `jobOffer: { id, title }` | B | B |
 | `ApplicationForCandidate` | `id`, `status`, `submittedAt`, `decidedAt`, `jobOffer: JobOfferCard` | A | A |
-| `MatchSummary` | `id`, `createdAt`, `jobOffer: { id, title }`, `counterpart: { name, avatarFileId }` | B | A, B |
+| `MatchSummary` | `id`, `createdAt`, `jobOffer: { id, title }`, `counterpart: { name, avatarFileId }`. Solo es la base de `MatchDetail`: ninguna ruta lo devuelve (D-032) | B | - |
 | `MatchDetail` | `MatchSummary` más `counterpartContact: { email, phone }`, los dos con null posible | B | A, B |
 | `Paginated<T>` | `items: T[]`, `nextCursor: string \| null` | Ambos | Ambos |
 
@@ -104,7 +104,7 @@ En `ApplicationForEmployer`, `answer` es booleano (preguntas Sí/No, como `appli
 
 `companyImageFileId` y `companyImageShape` son la imagen de la empresa (`imageFileId` e `imageShape` de `EmployerPublic`) y vienen las dos o ninguna. La forma es `WIDE`, de 3 a 1, o `SQUARE`, de 1 a 1. La tarjeta muestra esa imagen y no `JobOfferCard.imageFileId`, que es la imagen propia de la oferta y todavía no tiene pantalla.
 
-En `MatchDetail`, el contacto del empleador es `contact_email` y `phone` de su perfil de empresa; el del candidato es el email de su cuenta y el `phone` de su perfil. Si la empresa no tiene `contact_email`, `email` va en null: nunca se revela el email de la cuenta del empleador (D-020).
+En `MatchDetail`, el contacto del empleador es `contact_email` y `phone` de su perfil de empresa; el del candidato es el email de su cuenta y el `phone` de su perfil. Si la empresa no tiene `contact_email`, `email` va en null: nunca se revela el email de la cuenta del empleador (D-020). `GET /matches` devuelve cada Match con su contacto, igual que el detalle (D-032).
 
 ---
 
@@ -113,7 +113,7 @@ En `MatchDetail`, el contacto del empleador es `contact_email` y `phone` de su p
 | Endpoint | Produce | Consume | Respuesta |
 |---|---|---|---|
 | `POST /matches {applicationId}` | B (B4.3) | A (A4.1) | 201 con `MatchDetail` |
-| `GET /matches` | B (B4.3) | A (A4.2), B (B4.4) | `Paginated<MatchSummary>` |
+| `GET /matches` | B (B4.3) | A (A4.2), B (B4.4) | `Paginated<MatchDetail>` (D-032) |
 | `GET /matches/:id` | B (B4.3) | A (A4.2), B (B4.4) | `MatchDetail` |
 | `GET /files/:id` | E1.1, luego A (A3.3) | B (B2.1, B2.3, B4.1) | El archivo, según C-06 |
 | `GET /jobs/:id` | A (A2.3) con datos que escribe B | A | `JobOfferPublic` |
