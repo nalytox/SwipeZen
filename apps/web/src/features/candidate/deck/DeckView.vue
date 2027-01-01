@@ -73,7 +73,11 @@ async function decide(offer: JobOfferCard, direction: SwipeDirection) {
     await swipeOffer(offer.id, direction)
     settledDecisions.value++
   } catch (cause) {
-    const { kind, notice } = swipeFailure(cause, offer.title)
+    const { kind, notice } = swipeFailure(
+      cause,
+      offer.title,
+      'Si vuelve a aparecer, decide de nuevo.',
+    )
     if (kind === 'profile' || kind === 'unsaved') {
       restore(offer.id)
     } else {

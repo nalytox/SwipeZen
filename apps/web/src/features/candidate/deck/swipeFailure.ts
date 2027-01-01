@@ -5,7 +5,12 @@ export interface SwipeFailure {
   notice: string
 }
 
-export function swipeFailure(error: unknown, title: string): SwipeFailure {
+// What to do next depends on whether the offer is still the one in view.
+export function swipeFailure(
+  error: unknown,
+  title: string,
+  next = 'Inténtalo de nuevo.',
+): SwipeFailure {
   switch (error instanceof ApiRequestError ? error.code : undefined) {
     case 'ALREADY_SWIPED':
       return { kind: 'decided', notice: 'Ya habías decidido sobre esta oferta.' }
@@ -17,7 +22,7 @@ export function swipeFailure(error: unknown, title: string): SwipeFailure {
     default:
       return {
         kind: 'unsaved',
-        notice: `No se guardó tu decisión sobre «${title}». Inténtalo de nuevo.`,
+        notice: `No se guardó tu decisión sobre «${title}». ${next}`,
       }
   }
 }

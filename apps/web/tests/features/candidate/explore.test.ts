@@ -219,18 +219,26 @@ describe('decidir', () => {
     expect(messages()).toEqual([])
   })
 
-  it('si no se guarda, la tarjeta vuelve y un aviso dice cuál', async () => {
-    vi.mocked(swipeOffer).mockRejectedValueOnce(OFFLINE)
+  it('si no se guarda, un aviso dice cuál y la tarjeta vuelve detrás de la que está a la vista', async () => {
+    const answer = deferred<void>()
+    vi.mocked(getFeed).mockResolvedValue(page(cards(1, 2, 3)))
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
 
     const { click, topCard } = await mountExplore()
     await click('Me interesa')
+    answer.reject(OFFLINE)
+    await flushPromises()
 
-    expect(topCard().text()).toContain('Cargo 1')
-    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
-
-    await click('Me interesa')
-    expect(swipeOffer).toHaveBeenCalledTimes(2)
     expect(topCard().text()).toContain('Cargo 2')
+    expect(messages()).toEqual([
+      'No se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+    ])
+
+    await click('Descartar')
+    expect(topCard().text()).toContain('Cargo 1')
+    await click('Me interesa')
+    expect(swipeOffer).toHaveBeenLastCalledWith(offerCard(1).id, 'RIGHT')
+    expect(topCard().text()).toContain('Cargo 3')
   })
 
   it('vuelve también si falla mientras la tarjeta aún sale', async () => {
@@ -253,9 +261,11 @@ describe('decidir', () => {
     await vi.advanceTimersByTimeAsync(2000)
     vi.useRealTimers()
     expect(main.findAll('[data-swipe-card]')).toHaveLength(1)
-    expect(topCard().text()).toContain('Cargo 1')
+    expect(topCard().text()).toContain('Cargo 2')
 
     // And it can be decided again.
+    await click('Descartar')
+    await vi.waitFor(() => expect(topCard().text()).toContain('Cargo 1'))
     await click('Descartar')
     expect(swipeOffer).toHaveBeenLastCalledWith(offerCard(1).id, 'LEFT')
   })
@@ -320,9 +330,9 @@ describe('decidir', () => {
     const { click, router, topCard } = await mountExplore()
     router.beforeEach((to) => to.name !== 'candidate.profile')
     await click('Me interesa')
-    expect(topCard().text()).toContain('Cargo 1')
     await click('Me interesa')
 
+    expect(topCard().text()).toContain('Cargo 1')
     expect(messages()).toHaveLength(2)
   })
 
@@ -426,8 +436,32 @@ describe('filtros puestos', () => {
     answer.reject(OFFLINE)
     await flushPromises()
     expect(topCard().text()).toContain('Cargo 1')
-    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
+    expect(messages()).toEqual([
+      'No se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+    ])
   })
+
+  it.each([
+    ['trae', [1, 2]],
+    ['ya no trae', [2]],
+  ])(
+    'si la lista nueva %s la oferta que falló, no cambia la que está a la vista',
+    async (_case, ids) => {
+      const answer = deferred<void>()
+      vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+
+      const { click, router, topCard } = await mountExplore()
+      await click('Me interesa')
+      vi.mocked(getFeed).mockResolvedValue(page(cards(...ids)))
+      await router.replace('/candidato?area=Salud')
+      await flushPromises()
+      answer.reject(OFFLINE)
+      await flushPromises()
+
+      expect(topCard().text()).toContain('Cargo 2')
+      expect(messages()).toHaveLength(1)
+    },
+  )
 
   it('una página que trae solo lo ya decidido pasa a la siguiente', async () => {
     vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
