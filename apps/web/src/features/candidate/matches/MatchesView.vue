@@ -28,8 +28,11 @@ const { signal } = loading
 onBeforeUnmount(() => loading.abort())
 
 async function loadPage() {
-  const page = await getMatches(nextCursor.value ?? undefined, signal)
+  const cursor = nextCursor.value
+  const page = await getMatches(cursor ?? undefined, signal)
   if (signal.aborted) return
+  // A refresh brought the list first, and it is newer.
+  if (!cursor && matches.value) return
   const shown = matches.value ?? []
   const ids = new Set(shown.map(({ id }) => id))
   matches.value = [...shown, ...page.items.filter(({ id }) => !ids.has(id))]
@@ -56,6 +59,8 @@ async function refresh() {
     const focused = document.activeElement
     matches.value = [...page.items.filter(({ id }) => !ids.has(id)), ...shown]
     if (shown.length === 0) nextCursor.value = page.nextCursor
+    // The first load may have failed while this one was on its way.
+    loadError.value = null
     await nextTick()
     if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
   } catch (error) {

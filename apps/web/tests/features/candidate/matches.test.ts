@@ -296,6 +296,42 @@ describe('con un Match confirmándose desde Postulaciones', () => {
     },
   )
 
+  it('si la primera carga falla antes de que llegue la lista nueva, no queda el error', async () => {
+    const first = deferred<Page>()
+    const latest = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockReturnValueOnce(latest.promise)
+    const screen = await open()
+    const answer = confirm()
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    first.reject(OFFLINE)
+    await flushPromises()
+    screen.button('Reintentar')!.element.focus()
+
+    latest.resolve(pageOf([3, 2]))
+    await flushPromises()
+    expect(screen.main.find('[role="alert"]').exists()).toBe(false)
+    expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2'])
+    expect(focused()).toBe('Matches')
+  })
+
+  it('una primera carga que llega tarde no devuelve «Ver más»', async () => {
+    const first = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(pageOf([3, 2], 'cursor-2'))
+      .mockResolvedValueOnce(pageOf([1]))
+    const screen = await open()
+    const answer = confirm()
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    await screen.click('Ver más')
+    first.resolve(pageOf([2, 1], 'cursor-1'))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2', 'Empresa 1'])
+    expect(screen.button('Ver más')).toBeUndefined()
+  })
+
   it('si llega mientras se piden más, el foco va al primero de los que se pidieron', async () => {
     const more = deferred<Page>()
     vi.mocked(getMatches)
