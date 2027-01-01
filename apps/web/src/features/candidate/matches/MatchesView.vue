@@ -1,60 +1,195 @@
 <script setup lang="ts">
 import type { MatchDetail } from '@swipzen/shared/common'
-import CandidatePage from '../CandidatePage.vue'
-import { formatDate } from '../format'
-import { SAMPLE_MATCHES } from '../sample'
+import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { getMatches } from '../../../api/candidate/matches'
+import { wordWidth } from '../../../components/swipe/titleSize'
+import AppButton from '../../../components/ui/AppButton.vue'
+import AppSpinner from '../../../components/ui/AppSpinner.vue'
+import EmptyState from '../../../components/ui/EmptyState.vue'
+import ErrorState from '../../../components/ui/ErrorState.vue'
+import LinkButton from '../../../components/ui/LinkButton.vue'
+import PageHeader from '../../../components/ui/PageHeader.vue'
+import { useToast } from '../../../composables/useToast'
+import { apiErrorMessage } from '../../auth/formErrors'
+
+const toast = useToast()
+
+const root = useTemplateRef<HTMLElement>('root')
+// null until the API answers.
+const matches = shallowRef<MatchDetail[] | null>(null)
+const nextCursor = ref<string | null>(null)
+const loadError = ref<string | null>(null)
+const loadingMore = ref(false)
+
+const loading = new AbortController()
+const { signal } = loading
+onBeforeUnmount(() => loading.abort())
+
+async function loadPage() {
+  const page = await getMatches(nextCursor.value ?? undefined, signal)
+  if (signal.aborted) return
+  const shown = matches.value ?? []
+  const ids = new Set(shown.map(({ id }) => id))
+  matches.value = [...shown, ...page.items.filter(({ id }) => !ids.has(id))]
+  nextCursor.value = page.nextCursor
+}
+
+async function load() {
+  loadError.value = null
+  try {
+    await loadPage()
+  } catch (error) {
+    if (!signal.aborted) loadError.value = apiErrorMessage(error)
+  }
+}
+
+// The button is about to go, so the focus waits in the title.
+function retry() {
+  root.value?.querySelector('h1')?.focus()
+  void load()
+}
+
+// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
+function isFocusLost() {
+  const active = document.activeElement
+  return !active || active === document.body || active.matches(':disabled')
+}
+
+async function loadMore(event: MouseEvent) {
+  if (loadingMore.value) return
+  const button = event.currentTarget as HTMLElement
+  const shownCount = matches.value?.length ?? 0
+  loadingMore.value = true
+  try {
+    await loadPage()
+  } catch {
+    if (!signal.aborted) {
+      toast.show('No pudimos cargar más Matches. Inténtalo de nuevo.', 'error')
+    }
+  }
+  if (signal.aborted) return
+  const movesFocus = isFocusLost()
+  loadingMore.value = false
+  await nextTick()
+  if (!movesFocus) return
+  const names = root.value?.querySelectorAll<HTMLElement>('article h2')
+  const firstNew = names?.[shownCount]
+  if (firstNew) firstNew.focus()
+  else if (button.isConnected) button.focus()
+  else names?.[shownCount - 1]?.focus()
+}
 
 function contactLinks({ email, phone }: MatchDetail['counterpartContact']) {
   const links: { label: string; text: string; href: string }[] = []
-  if (email) links.push({ label: 'Email', text: email, href: `mailto:${email}` })
-  if (phone) links.push({ label: 'Teléfono', text: phone, href: `tel:${phone.replace(/\s/g, '')}` })
+  if (email) {
+    const address = encodeURIComponent(email).replace('%40', '@')
+    links.push({ label: 'Correo', text: email, href: `mailto:${address}` })
+  }
+  if (phone) {
+    // The "(0)" of an international number is only dialed inside its country.
+    const number = phone
+      .trim()
+      .replace(/^(\+.*?)\(0\)/, '$1')
+      .replace(/(?!^\+)\D/g, '')
+    links.push({ label: 'Teléfono', text: phone, href: `tel:${number}` })
+  }
   return links
 }
 
-const matches = SAMPLE_MATCHES.map((match) => ({
-  ...match,
-  links: contactLinks(match.counterpartContact),
-}))
+// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
+// for that breaks before it gets too small to read. With some room to spare, because the width is of
+// the title font and the text one is a bit wider.
+function fitWord(text: string, size: string) {
+  return { fontSize: `max(0.75rem, min(${size}, 100cqw / ${1.08 * wordWidth(text)}))` }
+}
+
+void load()
 </script>
 
 <template>
-  <CandidatePage title="Matches" description="Empresas con las que ya puedes hablar.">
-    <ul class="grid gap-10 pt-3 pl-2 lg:grid-cols-2 lg:pl-0">
-      <li v-for="match in matches" :key="match.id">
-        <article class="flex flex-wrap items-start gap-x-5 gap-y-4">
-          <!-- The two halves, aligned: it is the drawing of a Match. -->
-          <div class="flex flex-col gap-1 pt-0.5" aria-hidden="true">
-            <span class="h-8 w-16 rounded-t-full bg-lilac" />
-            <span class="h-8 w-16 rounded-b-full bg-ink" />
-          </div>
-          <div class="min-w-0 flex-1 basis-44">
-            <h2 class="text-[1.5625rem]/[1.06] font-bold tracking-[-0.02em]">
-              {{ match.counterpart.name }}
-            </h2>
-            <p class="mt-1.25 text-ink-muted">{{ match.jobOffer.title }}</p>
-            <p class="mt-0.75 text-sm text-ink-muted">
-              Match del {{ formatDate(match.createdAt) }}
-            </p>
+  <div ref="root" class="w-full max-w-3xl pb-8">
+    <PageHeader title="Matches" />
 
-            <dl v-if="match.links.length > 0" class="mt-5 flex flex-col gap-2.5">
-              <div v-for="link in match.links" :key="link.label">
-                <dt class="sr-only">{{ link.label }}</dt>
-                <dd>
-                  <!-- A long address breaks before its @ and not at any letter. -->
-                  <a :href="link.href" class="link max-w-full"
-                    ><template v-for="part in link.text.split(/(?=@)/)" :key="part"
-                      ><wbr />{{ part }}</template
-                    ></a
-                  >
-                </dd>
-              </div>
-            </dl>
-            <p v-else class="mt-3.5 text-sm text-ink-muted">
-              Esta empresa todavía no ha publicado datos de contacto.
-            </p>
-          </div>
-        </article>
-      </li>
-    </ul>
-  </CandidatePage>
+    <ErrorState
+      v-if="loadError"
+      class="*:first:px-[24px]!"
+      title="No pudimos cargar tus Matches"
+      :description="loadError"
+      @retry="retry"
+    />
+    <AppSpinner
+      v-else-if="!matches"
+      size="lg"
+      label="Buscando tus Matches"
+      class="w-full justify-center py-12"
+    />
+    <EmptyState
+      v-else-if="matches.length === 0"
+      class="*:first:px-[24px]!"
+      title="Aún no tienes Matches"
+      description="Cuando confirmes uno, verás aquí cómo contactar a la empresa."
+    >
+      <LinkButton :to="{ name: 'candidate.applications' }">Ir a Postulaciones</LinkButton>
+    </EmptyState>
+    <template v-else>
+      <ul class="grid grid-cols-1 gap-10 px-[8px] pt-3 lg:grid-cols-2 lg:px-0">
+        <li v-for="match in matches" :key="match.id">
+          <!-- With a large text, the halves go above to leave it all the width. -->
+          <article class="flex flex-wrap items-start gap-x-[20px] gap-y-4">
+            <!-- The two halves, aligned: it is the drawing of a Match. -->
+            <div class="flex flex-col gap-1 pt-0.5" aria-hidden="true">
+              <span class="h-[32px] w-[64px] rounded-t-full bg-lilac" />
+              <span class="h-[32px] w-[64px] rounded-b-full bg-ink" />
+            </div>
+            <div class="@container min-w-0 flex-1 basis-44">
+              <h2
+                tabindex="-1"
+                class="leading-[1.06] font-bold tracking-[-0.02em]"
+                :style="fitWord(match.counterpart.name, '1.5625rem')"
+              >
+                {{ match.counterpart.name }}
+              </h2>
+              <p
+                class="mt-1.25 text-pretty text-ink-muted"
+                :style="fitWord(match.jobOffer.title, '1rem')"
+              >
+                {{ match.jobOffer.title }}
+              </p>
+
+              <!-- The gap leaves room for the finger area of each link. -->
+              <dl
+                v-if="match.counterpartContact.email || match.counterpartContact.phone"
+                class="mt-4 flex flex-col gap-5.5"
+              >
+                <div v-for="link in contactLinks(match.counterpartContact)" :key="link.label">
+                  <dt class="sr-only">{{ link.label }}</dt>
+                  <dd>
+                    <!-- A long address breaks before its @ and not at any letter. -->
+                    <a :href="link.href" class="link max-w-full"
+                      ><template v-for="(part, index) in link.text.split(/(?=@)/)" :key="index"
+                        ><wbr v-if="index > 0" />{{ part }}</template
+                      ></a
+                    >
+                  </dd>
+                </div>
+              </dl>
+              <p v-else class="mt-3.5 text-sm text-ink-muted">
+                Todavía no publica sus datos de contacto.
+              </p>
+            </div>
+          </article>
+        </li>
+      </ul>
+
+      <AppButton
+        v-if="nextCursor"
+        variant="secondary"
+        class="mt-10 w-full"
+        :loading="loadingMore"
+        @click="loadMore"
+      >
+        Ver más
+      </AppButton>
+    </template>
+  </div>
 </template>

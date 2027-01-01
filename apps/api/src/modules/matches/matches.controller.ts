@@ -1,4 +1,4 @@
-import type { MatchDetail, MatchSummary, Paginated } from '@swipzen/shared/common'
+import type { MatchDetail, Paginated } from '@swipzen/shared/common'
 import type { CreateMatchInput, MatchesQuery } from '@swipzen/shared/employer'
 import type { Request, Response } from 'express'
 import { currentUser } from '../../middleware/auth'
@@ -9,7 +9,7 @@ export async function confirm(req: Request, res: Response<MatchDetail>) {
   res.status(201).json(await matchesService.confirm(currentUser(req).id, input))
 }
 
-export async function list(req: Request, res: Response<Paginated<MatchSummary>>) {
+export async function list(req: Request, res: Response<Paginated<MatchDetail>>) {
   const query: MatchesQuery = res.locals.query
   res.json(await matchesService.list(currentUser(req), query))
 }
