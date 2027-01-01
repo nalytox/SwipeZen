@@ -23,7 +23,7 @@ Etapa 4. Las Etapas 2 y 3 están fusionadas. A4.1 se cierra con sus E2E contra l
 | A3.2 | Fusionada | feat/a3.2-postulaciones | #28 |
 | A3.3 | Fusionada | feat/a3.3-archivos-empresa | #27 |
 | A4.1 | Fusionada (#30). E2E con la API real, en revisión | feat/a4.1-api-real | #30 |
-| A4.2 | En curso, a la espera de D-032 en la API | feat/a4.2-matches | |
+| A4.2 | En revisión: PR en borrador, a la espera de D-032 en la API | feat/a4.2-matches | |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -74,7 +74,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 - `AppInput` siempre emite texto, también con `type="number"`: la pantalla convierte a número antes de validar.
 - Si el refresh falla por algo que no es un 401 (red, 429 o 500), la sesión se conserva y la llamada rechaza con ese error, para que la pantalla ofrezca reintentar.
 - Playwright levanta la web y la API. Usa la base `swipzen` con el seed; los pasos están en el README. `e2e/support/auth.ts` trae `loginAs`, `logout`, `menu` y `expectNoHorizontalOverflow`. Cada test inicia su sesión, sin `storageState` (D-024).
-- Las pantallas de E1.3 usan datos de ejemplo de `features/candidate/sample.ts` y `features/employer/sample.ts`, y lo avisan con `SampleNotice`. Cada tarjeta que conecte una pantalla quita su import y su aviso; la última borra el archivo.
+- Las pantallas del candidato ya usan datos reales: A4.2 borró `features/candidate/sample.ts`. Las del empleador que sigan con `features/employer/sample.ts` lo avisan con `SampleNotice`: cada tarjeta que conecte una quita su import y su aviso, y la última borra el archivo.
 - Si `auth.logout()` falla, rechaza y la sesión sigue. Una petición que quedó en curso al cambiar de sesión se rechaza con su 401 y no se repite con la cuenta nueva; las subidas de `useUpload` hacen lo mismo. Si otra pestaña entró con otra cuenta, el siguiente refresh cierra esta sesión y lleva a `/ingresar`.
 - Los enlaces y botones dentro de una tarjeta del mazo reciben el clic, y arrastrar desde ellos decide la tarjeta sin navegar.
 - `tests/components/ui/contrast.test.ts` mide el contraste de cada par de colores del kit.
