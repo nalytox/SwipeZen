@@ -4,10 +4,10 @@ import type {
   MatchDetail,
 } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getApplications, withdrawApplication } from '../../../src/api/candidate/applications'
 import { confirmMatch, getMatch } from '../../../src/api/candidate/matches'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import {
@@ -41,6 +41,7 @@ const ALL = [
 ]
 const TRANSITION = new ApiRequestError(409, 'INVALID_TRANSITION', 'Ya no se puede.')
 const CHANGED = 'Tu postulación a «Cargo 1» ya había cambiado.'
+const UNKNOWN = 'No sabemos si se retiró tu postulación a «Cargo 1». Revísala en Postulaciones.'
 
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ message }) => message)
@@ -72,6 +73,11 @@ async function open() {
 
 const RETIRE_1 = 'Retirar postulación a Cargo 1 de Empresa 1'
 const DECLINE_2 = 'Declinar Cargo 2 de Empresa 2'
+
+// The first download of a screen may take longer than what a test waits for it.
+beforeAll(async () => {
+  await import('../../../src/features/candidate/matches/MatchCreatedView.vue')
+}, 60_000)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -309,9 +315,13 @@ describe('retirar', () => {
     expect(document.activeElement).toBe(dialogButton('Volver'))
   })
 
-  it.each(['resuelve', 'falla', 'ya cambió'])(
-    'si sale de la pantalla y después %s, no pasa nada',
-    async (end) => {
+  it.each<[string, ApiRequestError | null, string[]]>([
+    ['resuelve', null, []],
+    ['falla', OFFLINE, [UNKNOWN]],
+    ['ya cambió', TRANSITION, [CHANGED]],
+  ])(
+    'si sale de la pantalla y después %s, no la mueve, y avisa solo si no se retiró',
+    async (_name, error, notices) => {
       const answer = deferred<ApplicationForCandidate>()
       vi.mocked(withdrawApplication).mockReturnValueOnce(answer.promise)
       const { click, router, titles } = await open()
@@ -322,15 +332,50 @@ describe('retirar', () => {
       expect(dialog()).toBeNull()
       const active = document.activeElement
 
-      if (end === 'resuelve') answer.resolve({ ...ALL[0]!, status: 'WITHDRAWN' })
-      else answer.reject(end === 'falla' ? OFFLINE : TRANSITION)
+      if (error) answer.reject(error)
+      else answer.resolve({ ...ALL[0]!, status: 'WITHDRAWN' })
       await flushPromises()
       expect(titles()).toEqual(['Matches'])
       expect(document.activeElement).toBe(active)
-      expect(messages()).toEqual([])
+      expect(messages()).toEqual(notices)
       expect(getApplications).toHaveBeenCalledOnce()
     },
   )
+
+  it('si falla mientras la otra pantalla se descarga, avisa al llegar', async () => {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(withdrawApplication).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(RETIRE_1)
+    await press('Retirar')
+    const download = deferred<void>()
+    router.beforeResolve(() => download.promise)
+    const leaving = router.push('/candidato/matches')
+    await flushPromises()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(messages()).toEqual([])
+
+    download.resolve()
+    await leaving
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('candidate.matches')
+    expect(messages()).toEqual([UNKNOWN])
+  })
+
+  it('si falla con otra sesión ya abierta, no avisa', async () => {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(withdrawApplication).mockReturnValueOnce(answer.promise)
+    const { click, router } = await open()
+    await click(RETIRE_1)
+    await press('Retirar')
+    await router.push('/candidato/matches')
+    startNewSession()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(messages()).toEqual([])
+  })
 })
 
 const CONFIRM_2 = 'Confirmar Match con Empresa 2 por Cargo 2'

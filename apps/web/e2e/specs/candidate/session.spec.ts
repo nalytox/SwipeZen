@@ -112,17 +112,15 @@ test('recorre todas las pantallas del menú sin desborde horizontal', async ({ p
     await menu(page, 'Candidato').getByRole('link', { name: link }).click()
     await expect(page).toHaveURL(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    // These already come from the API; the others wait for their endpoint.
     if (link === 'Perfil') {
       await expect(page.getByRole('button', { name: /^(Editar|Guardar) perfil$/ })).toBeVisible()
     } else if (link === 'Explorar') {
       await expect(page.getByRole('region', { name: 'Ofertas', exact: true })).toBeVisible()
-      await expect(page.getByRole('note')).toHaveCount(0)
-    } else if (link === 'Por completar' || link === 'Postulaciones') {
-      await expect(page.getByRole('note')).toHaveCount(0)
-    } else {
-      await expect(page.getByRole('note')).toContainText('Datos de ejemplo')
+    } else if (link === 'Matches') {
+      const empty = page.getByRole('heading', { name: 'Aún no tienes Matches' })
+      await expect(page.getByRole('article').first().or(empty)).toBeVisible()
     }
+    await expect(page.getByRole('note')).toHaveCount(0)
     await expectNoHorizontalOverflow(page)
   }
 })
