@@ -44,3 +44,27 @@ export async function raceOn<T>(table: string, calls: PromiseLike<T>[]): Promise
   })
   return results
 }
+
+// Cuenta también a quien espera la fila de otra transacción, que en pg_locks no lleva tabla.
+export async function waitForLocks(count: number): Promise<void> {
+  await vi.waitFor(async () => {
+    // Fuera de la transacción, donde pg_stat_activity quedaría fija en su primera lectura.
+    const waiting = await testPrisma.$queryRaw`
+      SELECT 1 FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`
+    expect(waiting).toHaveLength(count)
+  }, 3000)
+}
+
+// Para pedidos que escriben en refresh_tokens: bloquearla fija cuál va primero.
+export async function runInOrder<T>(first: () => PromiseLike<T>, second: () => PromiseLike<T>) {
+  const { results } = await testPrisma.$transaction(async (tx) => {
+    await tx.$executeRaw`LOCK TABLE refresh_tokens IN SHARE MODE`
+    const one = Promise.resolve(first())
+    await waitForLocks(1)
+    const two = Promise.resolve(second())
+    await waitForLocks(2)
+    return { results: Promise.all([one, two]) }
+  })
+  return results
+}
