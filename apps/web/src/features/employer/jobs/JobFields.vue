@@ -12,10 +12,10 @@ import type { JobOfferForEmployer } from '@swipzen/shared/employer'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
+import ComunaSelect from '../../../components/ui/ComunaSelect.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import type { FieldErrors } from '../../auth/formErrors'
 import { MODALITY_LABELS } from '../../candidate/format'
-import ComunaField from './ComunaField.vue'
 import { formatAmount, NOT_ASKED, type JobForm } from './jobForm'
 
 defineProps<{ errors: FieldErrors; saved: JobOfferForEmployer | null }>()
@@ -74,9 +74,12 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
           required
           :error="errors.modality"
         />
-        <ComunaField
-          v-model="form.comuna"
+        <ComunaSelect
+          v-model="form.comunaCode"
+          :label="form.modality === 'REMOTE' ? 'Comuna' : 'Comuna *'"
           :optional="form.modality === 'REMOTE'"
+          :required="form.modality !== 'REMOTE'"
+          :hint="form.modality === 'REMOTE' ? 'Opcional en un trabajo remoto.' : undefined"
           :error="errors.comunaCode"
         />
       </div>

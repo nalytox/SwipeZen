@@ -11,18 +11,17 @@ import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
 import AppTextarea from '../../../components/ui/AppTextarea.vue'
+import ComunaSelect from '../../../components/ui/ComunaSelect.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
-import { COMUNA_OPTIONS } from '../comunas'
 
 const props = defineProps<{ profile: CandidateProfile | null }>()
 const emit = defineEmits<{ saved: [profile: CandidateProfile]; cancel: [] }>()
 
 // The placeholder of the select cannot be chosen again, and these fields are optional.
 const UNSPECIFIED = { value: '', label: 'Sin especificar' }
-const COMUNA_CHOICES = [UNSPECIFIED, ...COMUNA_OPTIONS]
 const AREA_OPTIONS = [
   UNSPECIFIED,
   ...JOB_CATEGORIES.map((category) => ({ value: category, label: category })),
@@ -150,10 +149,10 @@ async function submit() {
           :error="errors.country"
         />
       </div>
-      <AppSelect
+      <ComunaSelect
         v-model="form.comunaCode"
         label="Comuna"
-        :options="COMUNA_CHOICES"
+        optional
         hint="Para filtrar ofertas por distancia. Las empresas no la ven."
         :error="errors.comunaCode"
       />

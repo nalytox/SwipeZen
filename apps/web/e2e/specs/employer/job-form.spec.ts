@@ -121,10 +121,9 @@ async function chooseWithArrows(list: Locator, option: string) {
 
 test('se escribe y se publica solo con el teclado', async ({ page, company }) => {
   const job = completeJob()
-  // Written in a hurry: the form puts the capital letters, the region and the dots.
+  // Written in a hurry: the form puts the dots.
   const typed = {
     ...job,
-    'Comuna *': 'san fernando',
     'Sueldo desde': '1200000',
     Hasta: '1500000',
   }
@@ -159,7 +158,6 @@ test('los errores salen todos juntos, el foco va al primero y al corregirlos se 
   await page.goto(NEW_JOB)
   await writeJob(page, {
     'Empresa *': '',
-    'Comuna *': 'Narnia',
     'Sueldo desde': '900.000',
     Hasta: '800.000',
   })
@@ -185,16 +183,17 @@ test('los errores salen todos juntos, el foco va al primero y al corregirlos se 
   }
   await expectCleanLayout(page)
 
-  await writeJob(page, { ...requiredJob(), 'Comuna *': 'Narnia' })
+  const { 'Comuna *': comuna, ...rest } = requiredJob()
+  await writeJob(page, rest)
   await button(page, 'Publicar').click()
   await expect(field(page, 'Comuna *')).toBeFocused()
   await expect(page.getByText(required)).toHaveCount(0)
   await expect(page.getByText('Elige una comuna de la lista.')).toBeVisible()
   await expect(page.getByText('El sueldo máximo no puede ser menor que el mínimo.')).toBeVisible()
-  await expectJob(page, { 'Comuna *': 'Narnia', Hasta: '800.000' })
+  await expectJob(page, { Hasta: '800.000' })
   await expect(page).toHaveURL(NEW_JOB)
 
-  await writeJob(page, { 'Comuna *': 'San Fernando', Hasta: '1.000.000' })
+  await writeJob(page, { 'Comuna *': comuna!, Hasta: '1.000.000' })
   await button(page, 'Borrador').click()
   await expect(page.getByText('Guardamos el borrador.')).toBeVisible()
   await expectStatus(page, 'Borrador, sin publicar.')
@@ -231,7 +230,7 @@ test('una oferta remota se publica sin comuna', async ({ page, company }) => {
 
   await page.reload()
   await expectStatus(page, 'Activa.')
-  await expectJob(page, { ...job, Comuna: '' })
+  await expectJob(page, { ...job, Comuna: 'Sin especificar' })
 })
 
 test('si no se pudo publicar, la oferta queda guardada y reintentar no crea otra', async ({

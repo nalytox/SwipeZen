@@ -309,10 +309,10 @@ describe('retirar', () => {
     const { click } = await open()
     await click(RETIRE_1)
     await press('Retirar')
-    dialogButton('Cerrar').focus()
+    dialogButton('Volver').focus()
     answer.reject(OFFLINE)
     await flushPromises()
-    expect(document.activeElement).toBe(dialogButton('Cerrar'))
+    expect(document.activeElement).toBe(dialogButton('Volver'))
   })
 
   it.each<[string, ApiRequestError | null, string[]]>([

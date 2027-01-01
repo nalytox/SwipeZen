@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
             >
               {{ title }}
             </h2>
-            <button type="button" class="link-quiet" @click="close">Cerrar</button>
+            <button type="button" class="link-quiet" @click="close">Volver</button>
           </div>
         </header>
         <slot />

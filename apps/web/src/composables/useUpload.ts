@@ -1,6 +1,12 @@
 import { ref, type Ref } from 'vue'
 import type { ZodType } from 'zod'
-import { ApiErrorSchema, ERROR_MESSAGES } from '@swipzen/shared/common'
+import {
+  ApiErrorSchema,
+  checkFile,
+  ERROR_MESSAGES,
+  FILE_LIMITS,
+  type FileKind,
+} from '@swipzen/shared/common'
 import {
   ApiRequestError,
   apiUrl,
@@ -9,10 +15,20 @@ import {
   recoverFromUnauthorized,
 } from '../api/client'
 
-const FILE_TOO_LARGE_MESSAGE =
-  'El archivo es demasiado grande. El máximo es 5 MB para el CV y 3 MB para las imágenes.'
-const UNSUPPORTED_FILE_TYPE_MESSAGE =
-  'Ese tipo de archivo no está permitido. Sube un PDF para el CV o una imagen JPG, PNG o WebP.'
+// Each path takes one kind of file (docs/api).
+const KIND_BY_PATH: Record<string, FileKind> = {
+  '/candidates/me/resume': 'CV',
+  '/candidates/me/photo': 'PHOTO',
+  '/employers/me/logo': 'LOGO',
+  '/employers/me/image': 'COMPANY_IMAGE',
+}
+const NAMES: Record<FileKind, string> = {
+  CV: 'El CV',
+  PHOTO: 'La foto',
+  LOGO: 'El logo',
+  COMPANY_IMAGE: 'La imagen',
+  JOB_IMAGE: 'La imagen',
+}
 const NETWORK_ERROR_MESSAGE = 'No pudimos conectar con el servidor.'
 
 export interface UploadOptions<T> {
@@ -63,11 +79,14 @@ export function useUpload(): UseUpload {
 
   async function upload<T>(path: string, file: File, options: UploadOptions<T> = {}): Promise<T> {
     const field = options.field ?? 'file'
+    const kind = KIND_BY_PATH[path.split('?')[0]!]
     progress.value = 0
     uploading.value = true
     error.value = null
 
     try {
+      const problem = kind && checkFile(kind, file)
+      if (problem) throw fileError(problem, kind)
       const session = currentSession()
       let response = await send(path, file, field)
       // Same rule as apiFetch: /auth/* 401s mean bad credentials, so refreshing there would loop.
@@ -77,7 +96,7 @@ export function useUpload(): UseUpload {
           response = await send(path, file, field)
         }
       }
-      const data = parseResponse(response, options.schema)
+      const data = parseResponse(response, options.schema, kind)
       progress.value = 100
       return data
     } catch (caught) {
@@ -95,8 +114,8 @@ export function useUpload(): UseUpload {
   return { progress, uploading, error, upload }
 }
 
-function parseResponse<T>(response: RawResponse, schema?: ZodType<T>): T {
-  if (response.status < 200 || response.status >= 300) throw toApiError(response)
+function parseResponse<T>(response: RawResponse, schema?: ZodType<T>, kind?: FileKind): T {
+  if (response.status < 200 || response.status >= 300) throw toApiError(response, kind)
 
   const data = response.text ? safeJson(response.text) : undefined
   if (!schema) return data as T
@@ -113,12 +132,25 @@ function parseResponse<T>(response: RawResponse, schema?: ZodType<T>): T {
   return parsed.data
 }
 
-function toApiError({ status, text }: RawResponse): ApiRequestError {
-  // Body-size and type rejections can come from a proxy without a C-02 body, so map by status.
-  if (status === 413) return new ApiRequestError(status, 'FILE_TOO_LARGE', FILE_TOO_LARGE_MESSAGE)
-  if (status === 415) {
-    return new ApiRequestError(status, 'UNSUPPORTED_FILE_TYPE', UNSUPPORTED_FILE_TYPE_MESSAGE)
+type FileProblem = 'FILE_TOO_LARGE' | 'UNSUPPORTED_FILE_TYPE'
+
+// The same whether it is known before sending or the API is the one that says no.
+function fileError(problem: FileProblem, kind?: FileKind): ApiRequestError {
+  const status = problem === 'FILE_TOO_LARGE' ? 413 : 415
+  if (!kind) return new ApiRequestError(status, problem, ERROR_MESSAGES[problem])
+  if (problem === 'FILE_TOO_LARGE') {
+    const message = `${NAMES[kind]} puede pesar hasta ${FILE_LIMITS[kind].maxMegabytes} MB.`
+    return new ApiRequestError(status, problem, message)
   }
+  const types = kind === 'CV' ? 'un PDF' : 'JPG, PNG o WebP'
+  const message = `Ese tipo de archivo no está permitido. ${NAMES[kind]} tiene que ser ${types}.`
+  return new ApiRequestError(status, problem, message)
+}
+
+function toApiError({ status, text }: RawResponse, kind?: FileKind): ApiRequestError {
+  // Body-size and type rejections can come from a proxy without a C-02 body, so map by status.
+  if (status === 413) return fileError('FILE_TOO_LARGE', kind)
+  if (status === 415) return fileError('UNSUPPORTED_FILE_TYPE', kind)
 
   const parsed = ApiErrorSchema.safeParse(safeJson(text))
   if (!parsed.success) return new ApiRequestError(status, 'INTERNAL', ERROR_MESSAGES.INTERNAL)
