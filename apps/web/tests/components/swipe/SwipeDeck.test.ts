@@ -1,6 +1,6 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, reactive } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 import SwipeDeck from '../../../src/components/swipe/SwipeDeck.vue'
 
 type Item = { id: string; title: string }
@@ -41,10 +41,16 @@ function topCard(wrapper: ReturnType<typeof mountDeck>) {
   return wrapper.get('[data-swipe-card]')
 }
 
-beforeEach(() => stubReducedMotion(true))
+beforeEach(() => {
+  // Half a second between clicks: one that comes sooner does not count.
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
+  stubReducedMotion(true)
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.useRealTimers()
   document.body.innerHTML = ''
 })
@@ -227,6 +233,91 @@ describe('SwipeDeck', () => {
 
     expect(press(false)).toBe(false)
     expect(press(true)).toBe(true)
+  })
+
+  describe('un doble clic', () => {
+    let now = 0
+    beforeEach(() => {
+      now = 10_000
+      vi.spyOn(performance, 'now').mockImplementation(() => now)
+    })
+
+    const click = (wrapper: VueWrapper, selector: string) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+      // Like trigger(): Vue skips an event sent in the same millisecond its listener was added.
+      Object.assign(event, { _vts: Date.now() + 1 })
+      wrapper.get(selector).element.dispatchEvent(event)
+      return event
+    }
+
+    it.each([
+      ['reject', 'swipe-left'],
+      ['accept', 'swipe-right'],
+    ])('en %s no decide también sobre la siguiente', async (decision, name) => {
+      const wrapper = mountDeck()
+      const button = `[data-decision="${decision}"]`
+
+      click(wrapper, button)
+      await nextTick()
+      expect(topCard(wrapper).text()).toContain('Segunda')
+      now += 499
+      click(wrapper, button)
+      expect(wrapper.emitted(name)).toEqual([[items[0]]])
+
+      now += 1
+      click(wrapper, button)
+      expect(wrapper.emitted(name)).toEqual([[items[0]], [items[1]]])
+    })
+
+    it('sobre la última no toca lo que aparece en su lugar', async () => {
+      const onAction = vi.fn()
+      const wrapper = mount(SwipeDeck, {
+        attachTo: document.body,
+        props: { items: [items[0]!], label: 'Ofertas' },
+        slots: { card: '<p>Oferta</p>', empty: () => h('a', { href: '#x', onClick: onAction }) },
+      })
+      click(wrapper, '[data-decision="reject"]')
+      await nextTick()
+
+      expect(click(wrapper, 'a').defaultPrevented).toBe(true)
+      expect(onAction).not.toHaveBeenCalled()
+
+      now += 500
+      click(wrapper, 'a')
+      expect(onAction).toHaveBeenCalledOnce()
+    })
+
+    it('no decide sobre una tarjeta que vuelve cuando ya no quedaba ninguna', async () => {
+      const wrapper = mountDeck({ items: [items[0]!] })
+      click(wrapper, '[data-decision="reject"]')
+      await nextTick()
+      now += 5000
+      wrapper.vm.restore('a')
+      await nextTick()
+
+      click(wrapper, '[data-decision="reject"]')
+      expect(wrapper.emitted('swipe-left')).toHaveLength(1)
+
+      now += 500
+      click(wrapper, '[data-decision="reject"]')
+      expect(wrapper.emitted('swipe-left')).toHaveLength(2)
+    })
+
+    it('las flechas seguidas sí deciden, una por tarjeta', async () => {
+      const wrapper = mountDeck()
+      await topCard(wrapper).trigger('keydown', { key: 'ArrowLeft' })
+      await topCard(wrapper).trigger('keydown', { key: 'ArrowLeft' })
+
+      expect(wrapper.emitted('swipe-left')).toEqual([[items[0]], [items[1]]])
+    })
+
+    it('la primera tarjeta que carga se puede decidir de inmediato', async () => {
+      const wrapper = mountDeck({ items: [] })
+      await wrapper.setProps({ items })
+      click(wrapper, '[data-decision="reject"]')
+
+      expect(wrapper.emitted('swipe-left')).toHaveLength(1)
+    })
   })
 
   describe('cuando la pantalla cambia la lista', () => {

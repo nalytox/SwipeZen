@@ -1,4 +1,4 @@
-import type { MatchDetail, MatchSummary, Paginated, Role } from '@swipzen/shared/common'
+import type { MatchDetail, Paginated, Role } from '@swipzen/shared/common'
 import type { CreateMatchInput, MatchesQuery } from '@swipzen/shared/employer'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
@@ -6,84 +6,62 @@ import type { AuthenticatedUser } from '../../lib/jwt'
 import { prisma } from '../../lib/prisma'
 import { applyTransition } from '../applications/application-status'
 
+const PAGE_SIZE = 20
+
 const matchFields = {
   id: true,
   createdAt: true,
   jobOffer: { select: { id: true, title: true, companyName: true } },
 } satisfies Prisma.MatchSelect
 
-const PAGE_SIZE = 20
-
-// Cada select trae solo lo de la otra parte; el contacto va aparte para que la lista no lo lea.
+// El contacto de la empresa es el de su perfil, nunca el email de la cuenta (D-020).
 const employerFields = {
   ...matchFields,
-  employer: { select: { logoFileId: true } },
+  employer: { select: { logoFileId: true, contactEmail: true, phone: true } },
 } satisfies Prisma.MatchSelect
 
 const candidateFields = {
   ...matchFields,
-  candidate: { select: { firstName: true, lastName: true, photoFileId: true } },
-} satisfies Prisma.MatchSelect
-
-// El contacto de la empresa es el de su perfil, nunca el email de la cuenta (D-020).
-const employerDetailFields = {
-  ...matchFields,
-  employer: { select: { ...employerFields.employer.select, contactEmail: true, phone: true } },
-} satisfies Prisma.MatchSelect
-
-const candidateDetailFields = {
-  ...matchFields,
   candidate: {
     select: {
-      ...candidateFields.candidate.select,
+      firstName: true,
+      lastName: true,
+      photoFileId: true,
       phone: true,
       user: { select: { email: true } },
     },
   },
 } satisfies Prisma.MatchSelect
 
-type MatchRow = Prisma.MatchGetPayload<{ select: typeof matchFields }>
-
-function toSummary(
-  { id, createdAt, jobOffer }: MatchRow,
-  name: string,
-  avatarFileId: string | null,
-): MatchSummary {
+function toDetail(
+  { id, createdAt, jobOffer }: Prisma.MatchGetPayload<{ select: typeof matchFields }>,
+  counterpart: MatchDetail['counterpart'],
+  counterpartContact: MatchDetail['counterpartContact'],
+): MatchDetail {
   return {
     id,
     createdAt: createdAt.toISOString(),
     jobOffer: { id: jobOffer.id, title: jobOffer.title },
-    counterpart: { name, avatarFileId },
+    counterpart,
+    counterpartContact,
   }
 }
 
 function fromEmployer({
-  employer,
+  employer: { logoFileId, contactEmail, phone },
   ...match
-}: Prisma.MatchGetPayload<{ select: typeof employerFields }>): MatchSummary {
+}: Prisma.MatchGetPayload<{ select: typeof employerFields }>): MatchDetail {
   // El nombre que vio en la tarjeta: el de la oferta puede no ser el del perfil.
-  return toSummary(match, match.jobOffer.companyName, employer.logoFileId)
+  const name = match.jobOffer.companyName
+  return toDetail(match, { name, avatarFileId: logoFileId }, { email: contactEmail, phone })
 }
 
 function fromCandidate({
-  candidate,
+  candidate: { firstName, lastName, photoFileId, phone, user },
   ...match
-}: Prisma.MatchGetPayload<{ select: typeof candidateFields }>): MatchSummary {
-  return toSummary(match, `${candidate.firstName} ${candidate.lastName}`, candidate.photoFileId)
-}
-
-function employerDetail(
-  match: Prisma.MatchGetPayload<{ select: typeof employerDetailFields }>,
-): MatchDetail {
-  const { contactEmail, phone } = match.employer
-  return { ...fromEmployer(match), counterpartContact: { email: contactEmail, phone } }
-}
-
-function candidateDetail(
-  match: Prisma.MatchGetPayload<{ select: typeof candidateDetailFields }>,
-): MatchDetail {
-  const { user, phone } = match.candidate
-  return { ...fromCandidate(match), counterpartContact: { email: user.email, phone } }
+}: Prisma.MatchGetPayload<{ select: typeof candidateFields }>): MatchDetail {
+  const name = `${firstName} ${lastName}`
+  return toDetail(match, { name, avatarFileId: photoFileId }, { email: user.email, phone })
 }
 
 function participant(userId: string, role: Role): Prisma.MatchWhereInput {
@@ -104,16 +82,16 @@ export async function confirm(
     const { candidateId, jobOfferId } = await applyTransition(tx, applicationId, 'CONFIRM_MATCH')
     const match = await tx.match.create({
       data: { applicationId, candidateId, jobOfferId, employerId: own.jobOffer.employerId },
-      select: employerDetailFields,
+      select: employerFields,
     })
-    return employerDetail(match)
+    return fromEmployer(match)
   })
 }
 
 export async function list(
   { id: userId, role }: AuthenticatedUser,
   { cursor }: MatchesQuery,
-): Promise<Paginated<MatchSummary>> {
+): Promise<Paginated<MatchDetail>> {
   const page = {
     where: participant(userId, role),
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -137,11 +115,11 @@ export async function get(
 ): Promise<MatchDetail> {
   const where = { id, ...participant(userId, role) }
   if (role === 'CANDIDATE') {
-    const match = await prisma.match.findFirst({ where, select: employerDetailFields })
-    if (match) return employerDetail(match)
+    const match = await prisma.match.findFirst({ where, select: employerFields })
+    if (match) return fromEmployer(match)
   } else {
-    const match = await prisma.match.findFirst({ where, select: candidateDetailFields })
-    if (match) return candidateDetail(match)
+    const match = await prisma.match.findFirst({ where, select: candidateFields })
+    if (match) return fromCandidate(match)
   }
   throw new AppError('NOT_FOUND')
 }
