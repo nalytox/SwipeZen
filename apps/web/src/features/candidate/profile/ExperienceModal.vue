@@ -2,6 +2,7 @@
 import { ExperienceInputSchema, type Experience } from '@swipzen/shared/candidate'
 import { nextTick, reactive, ref, useTemplateRef } from 'vue'
 import { createExperience, updateExperience } from '../../../api/candidate/profile'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
@@ -10,12 +11,15 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
+import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ experience: Experience | null }>()
 const emit = defineEmits<{ saved: [experience: Experience]; gone: []; close: [] }>()
 
 const toast = useToast()
+const isStillHere = useStillHere()
 
 const form = reactive({
   position: props.experience?.position ?? '',
@@ -24,10 +28,10 @@ const form = reactive({
   endDate: props.experience?.endDate ?? '',
   description: props.experience?.description ?? '',
 })
-const initial = JSON.stringify(form)
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
 const submitting = ref(false)
+const canDiscard = useUnsavedChanges(form, submitting)
 
 const root = useTemplateRef<HTMLFormElement>('root')
 
@@ -38,8 +42,7 @@ function close() {
 
 // Escape, the backdrop or the X can be an accident, unlike the cancel button.
 function dismiss() {
-  const isUntouched = JSON.stringify(form) === initial
-  if (submitting.value || isUntouched || window.confirm('¿Descartar lo que escribiste?')) close()
+  if (submitting.value || canDiscard()) close()
 }
 
 async function submit() {
@@ -57,16 +60,28 @@ async function submit() {
     return
   }
 
+  const session = currentSession()
   submitting.value = true
   try {
     const saved = props.experience
       ? await updateExperience(props.experience.id, parsed.data)
       : await createExperience(parsed.data)
-    toast.show(props.experience ? 'Guardamos los cambios.' : 'Agregamos tu experiencia.', 'success')
+    // Whoever signed in meanwhile did not save anything.
+    if (session === currentSession()) {
+      toast.show(
+        props.experience ? 'Guardamos los cambios.' : 'Agregamos tu experiencia.',
+        'success',
+      )
+    }
     emit('saved', saved)
   } catch (error) {
-    if (props.experience && isNotFound(error)) emit('gone')
-    else apiError.value = apiErrorMessage(error)
+    const message = apiErrorMessage(error)
+    if (!(await isStillHere())) {
+      if (session === currentSession()) {
+        toast.show(`No guardamos tu experiencia. ${message}`, 'error')
+      }
+    } else if (props.experience && isNotFound(error)) emit('gone')
+    else apiError.value = message
   } finally {
     submitting.value = false
   }

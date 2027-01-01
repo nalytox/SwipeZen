@@ -145,6 +145,9 @@ describe('versiones del CV', () => {
     await click('Reintentar')
     expect(main.find('[role="alert"]').exists()).toBe(false)
     expect(main.text()).toContain('cv-rocio-2026.pdf')
+    // On the CV and not on the title of the page, which on a phone is far away.
+    expect(document.activeElement?.textContent).toContain('cv-rocio-2026.pdf')
+    expect(document.activeElement?.textContent).not.toContain('Rocío Paredes')
   })
 
   it('una cuenta sin perfil no pide las versiones', async () => {

@@ -45,10 +45,11 @@ const photoFileId = computed({
 
 const fullName = computed(() => `${profile.value?.firstName} ${profile.value?.lastName}`)
 
-// As in EmptyState, only as big as the longest word fits: 6.2 em for 11 letters.
+// As in EmptyState, only as big as the longest word fits: 6.2 em for 11 letters. A word too long even
+// for that breaks before it gets too small to read.
 const nameSize = computed(() => {
   const longest = Math.max(...fullName.value.split(/[\s-]+/).map((word) => word.length))
-  return `min(var(--text-3xl), (100cqw - 3rem) / ${Math.max(6.2, longest * 0.6)})`
+  return `max(0.75rem, min(var(--text-3xl), (100cqw - 3rem) / ${Math.max(6.2, longest * 0.6)}))`
 })
 
 const toComplete = computed(() => describeMissing(profile.value, resumes.value))
@@ -91,6 +92,23 @@ async function load() {
   }
 }
 
+// The button is about to go, so the focus waits in the title.
+async function reload() {
+  root.value?.querySelector('h1')?.focus()
+  await load()
+}
+
+// Saving replaces the whole profile: starting from old data would undo what another tab saved.
+async function edit() {
+  editing.value = true
+  await reload()
+  // Nobody is waiting for the form if they left or the session ended.
+  if (!loadError.value || !root.value || !auth.user) return
+  toast.show(`No pudimos abrir tu perfil. ${loadError.value}`, 'error')
+  loadError.value = null
+  await closeForm()
+}
+
 async function closeForm() {
   editing.value = false
   await nextTick()
@@ -130,7 +148,7 @@ void load()
       class="max-w-3xl"
       title="No pudimos cargar tu perfil"
       :description="loadError"
-      @retry="load"
+      @retry="reload"
     />
     <ProfileForm
       v-else-if="!profile || editing"
@@ -141,11 +159,16 @@ void load()
     />
     <!-- Hidden and not removed while editing or loading again: an upload still running in the photo or
          the CV has to end up here. On a phone the facts go before them: they have nothing to focus, so
-         the keyboard keeps the order of the screen. -->
+         the keyboard keeps the order of the screen. With the button that is fixed below, room for it,
+         or it covers the control that Tab reaches. -->
     <div
       v-if="profile"
       v-show="isSheetShown"
       class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[28.5rem_minmax(0,1fr)] lg:items-start lg:gap-20"
+      :class="
+        canContinue &&
+        'max-lg:tall:[&_:is(button,input)]:scroll-mb-[calc(var(--spacing-menu)+8rem)]'
+      "
     >
       <div class="contents flex-col gap-3.5 lg:flex">
         <template v-if="isSheetShown">
@@ -161,7 +184,7 @@ void load()
             </p>
             <template #actions>
               <!-- The focus comes here after saving, and the margin brings the title into view. -->
-              <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="editing = true">
+              <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="edit">
                 <span>Editar<span class="sr-only"> perfil</span></span>
               </AppButton>
             </template>
