@@ -172,15 +172,18 @@ test('de publicar una oferta a ver el contacto del Match, con los dos roles', as
     await expect(onCard(employer)).toHaveText(PERSON.name)
     await expectNoPersonContact()
 
-    await employer.getByRole('link', { name: `Ver detalle de ${PERSON.name}` }).click()
-    await expect(heading(employer)).toHaveText(PERSON.name)
+    // On a desktop it is next to the card.
+    if (isMobile) {
+      await employer.getByRole('link', { name: `Ver detalle de ${PERSON.name}` }).click()
+      await expect(heading(employer)).toHaveText(PERSON.name)
+    }
     const main = employer.getByRole('main')
     await expect(main.getByRole('term')).toHaveText([REQUIRED_QUESTION, OPTIONAL_QUESTION])
     await expect(main.getByRole('definition')).toHaveText(['Sí', 'No'])
     await expect(main).toContainText(LETTER)
     await expectNoPersonContact()
 
-    await employer.getByRole('link', { name: 'Volver a postulantes' }).click()
+    if (isMobile) await employer.getByRole('link', { name: 'Volver a postulantes' }).click()
     await expect(onCard(employer)).toHaveText(PERSON.name)
     await letCardSettle(employer)
     const reviewed = employer.waitForResponse('**/api/v1/employer/applications/*/review')

@@ -26,6 +26,19 @@ export async function openDeck(page: Page, title: string) {
   await pauseBetweenClicks(page)
 }
 
+// The screen of one person. Only the phone links to it from the card: on a desktop the detail is
+// already next to it.
+export async function openDetail(page: Page, name: string, applicationId: string) {
+  if (page.viewportSize()!.width < 1024) {
+    await page.getByRole('link', { name: `Ver detalle de ${name}` }).click()
+  } else {
+    await page.goto(`/empresa/postulaciones/${applicationId}`)
+  }
+  await expect(heading(page)).toHaveText(name)
+  // Like the deck, the detail ignores clicks for a moment when the person shows up.
+  await pauseBetweenClicks(page)
+}
+
 // As the company of the page. Gives the id of the offer.
 export async function publishJob(page: Page, job: JobText) {
   await page.goto(NEW_JOB)

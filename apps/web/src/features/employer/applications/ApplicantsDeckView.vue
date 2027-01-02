@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ApplicationForEmployer, ReviewDecision } from '@swipzen/shared/common'
-import { nextTick, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { getApplication, reviewApplication } from '../../../api/employer/applications'
 import { ApiRequestError, currentSession } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
@@ -10,8 +10,10 @@ import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
+import { useIsDesktop } from '../../candidate/deck/useIsDesktop'
 import { formatName } from '../format'
 import ApplicantCard from './ApplicantCard.vue'
+import ApplicantPanel from './ApplicantPanel.vue'
 import { reviewFailure } from './reviewFailure'
 import { useApplicants } from './useApplicants'
 
@@ -21,6 +23,18 @@ const toast = useToast()
 const { remaining, jobTitle, hasLoaded, hasMore, notFound, error, retry, markDecided, restore } =
   useApplicants(() => props.id)
 const root = useTemplateRef<HTMLElement>('root')
+// On a phone the detail is another screen.
+const isDesktop = useIsDesktop()
+const top = computed(() => remaining.value[0])
+
+// The buttons stay in view while reading on, and the next person would show up half read: without a
+// name in sight to decide on.
+watch(
+  () => top.value?.id,
+  (_id, previous) => {
+    if (previous) window.scrollTo(0, 0)
+  },
+)
 
 const CLICK_PAUSE_MS = 500
 let cardChangedAt = -Infinity
@@ -88,51 +102,64 @@ async function retryLoad() {
 <template>
   <div
     ref="root"
-    class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col"
+    class="mx-auto flex w-full max-w-[28.5rem] flex-1 flex-col lg:grid lg:max-w-none lg:grid-cols-[minmax(0,min(28.5rem,50%))_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-20"
     @click.capture="ignoreQuickClick"
   >
-    <PageHeader compact title="Postulantes" />
-    <!-- Keyed by job, so the card that was leaving does not stay on the next one. -->
-    <SwipeDeck
-      :key="id"
-      :items="remaining"
-      :label="jobTitle ? `Postulantes de ${jobTitle}` : 'Postulantes'"
-      accept-label="Aceptar"
-      reject-label="Rechazar"
-      @swipe-left="decide($event, 'REJECT')"
-      @swipe-right="decide($event, 'ACCEPT')"
-    >
-      <template #card="{ item }">
-        <ApplicantCard :application="item" />
-      </template>
-      <!-- Also while it loads: here every state takes the height of the card. -->
-      <template #empty>
-        <EmptyState
-          v-if="notFound"
-          title="No encontramos esta oferta"
-          description="Puede que ya no exista o que el enlace esté mal."
-        >
-          <LinkButton :to="{ name: 'employer.home' }">Volver a mis ofertas</LinkButton>
-        </EmptyState>
-        <ErrorState
-          v-else-if="error && (!hasLoaded || hasMore)"
-          :title="
-            hasLoaded ? 'No pudimos cargar más postulantes' : 'No pudimos cargar a tus postulantes'
-          "
-          :description="error"
-          @retry="retryLoad"
-        />
-        <div v-else-if="!hasLoaded || hasMore" class="flex items-center justify-center py-12">
-          <AppSpinner size="lg" label="Buscando postulantes" />
-        </div>
-        <EmptyState
-          v-else
-          title="No quedan postulantes por revisar"
-          description="Cuando alguien más postule a esta oferta, aparecerá aquí."
-        >
-          <LinkButton :to="{ name: 'employer.home' }">Volver a mis ofertas</LinkButton>
-        </EmptyState>
-      </template>
-    </SwipeDeck>
+    <div class="flex min-w-0 flex-1 flex-col lg:row-span-2 lg:grid lg:grid-rows-subgrid">
+      <PageHeader compact title="Postulantes" />
+      <!-- Keyed by job, so the card that was leaving does not stay on the next one. -->
+      <SwipeDeck
+        :key="id"
+        :items="remaining"
+        :label="jobTitle ? `Postulantes de ${jobTitle}` : 'Postulantes'"
+        accept-label="Aceptar"
+        reject-label="Rechazar"
+        @swipe-left="decide($event, 'REJECT')"
+        @swipe-right="decide($event, 'ACCEPT')"
+      >
+        <template #card="{ item }">
+          <ApplicantCard
+            :application="item"
+            :to="isDesktop ? undefined : { name: 'employer.application', params: { id: item.id } }"
+          />
+        </template>
+        <!-- Also while it loads: here every state takes the height of the card. -->
+        <template #empty>
+          <EmptyState
+            v-if="notFound"
+            title="No encontramos esta oferta"
+            description="Puede que ya no exista o que el enlace esté mal."
+          >
+            <LinkButton :to="{ name: 'employer.home' }">Volver a mis ofertas</LinkButton>
+          </EmptyState>
+          <ErrorState
+            v-else-if="error && (!hasLoaded || hasMore)"
+            :title="
+              hasLoaded
+                ? 'No pudimos cargar más postulantes'
+                : 'No pudimos cargar a tus postulantes'
+            "
+            :description="error"
+            @retry="retryLoad"
+          />
+          <div v-else-if="!hasLoaded || hasMore" class="flex items-center justify-center py-12">
+            <AppSpinner size="lg" label="Buscando postulantes" />
+          </div>
+          <EmptyState
+            v-else
+            title="No quedan postulantes por revisar"
+            description="Cuando alguien más postule a esta oferta, aparecerá aquí."
+          >
+            <LinkButton :to="{ name: 'employer.home' }">Volver a mis ofertas</LinkButton>
+          </EmptyState>
+        </template>
+      </SwipeDeck>
+    </div>
+
+    <!-- Without a height, so the card takes the one of the screen: a long detail would stretch it and
+         push its buttons out of sight. -->
+    <div v-if="isDesktop && top" class="col-start-2 row-start-2 h-0 min-w-0">
+      <ApplicantPanel :application="top" class="pb-8" />
+    </div>
   </div>
 </template>

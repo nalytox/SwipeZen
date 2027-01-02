@@ -2,7 +2,7 @@ import { enableAutoUnmount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getApplicants, getApplication } from '../../../src/api/employer/applications'
 import { getJobs } from '../../../src/api/employer/jobs'
-import { mountEmployer } from './mountEmployer'
+import { mountEmployer, stubScreen } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
 
 vi.mock('../../../src/api/employer/applications')
@@ -11,8 +11,7 @@ vi.mock('../../../src/api/employer/jobs')
 const application = SAMPLE_APPLICANTS[0]!
 
 beforeEach(() => {
-  // Reduced motion: the deck changes card at once.
-  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  stubScreen()
   // Half a second between clicks: one that comes sooner does not count.
   let now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
