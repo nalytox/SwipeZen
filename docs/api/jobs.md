@@ -85,7 +85,8 @@ HTTP/1.1 200 OK
 - Rol: EMPLOYER
 - Body: `JobOfferInput`
 - 201: `JobOfferForEmployer`, siempre en `DRAFT`
-- Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (la empresa aún no llena su perfil, y el mensaje lo dice)
+- Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (la empresa aún no llena su perfil, y el mensaje lo dice) · 429 RATE_LIMITED
+- A lo más 30 ofertas nuevas por cuenta cada 15 minutos. Un body que no pasa la validación no cuenta.
 - Ejemplo:
 
 ```http
