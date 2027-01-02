@@ -83,7 +83,15 @@ async function edit() {
   await backToSheet('edit-profile')
 }
 
+let returnedAt = -Infinity
+
+// «Cerrar sesión» shows up where «Cancelar» was, right under a second tap.
+function ignoreQuickClick(event: MouseEvent) {
+  if (performance.now() - returnedAt < 500) event.stopPropagation()
+}
+
 async function backToSheet(link: 'edit-profile' | 'image-link') {
+  returnedAt = performance.now()
   editing.value = null
   await nextTick()
   sheet.value?.querySelector<HTMLElement>(`[data-${link}]`)?.focus()
@@ -130,7 +138,7 @@ void load()
 <template>
   <div ref="root" class="pb-8">
     <PageHeader v-if="editing !== 'image'" title="Tu empresa">
-      <LogoutButton class="lg:hidden" />
+      <LogoutButton class="lg:hidden" @click.capture="ignoreQuickClick" />
     </PageHeader>
 
     <AppSpinner

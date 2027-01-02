@@ -2,6 +2,7 @@ import { EmployerProfileSchema, type EmployerProfile } from '@swipzen/shared/emp
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
+import { logout } from '../../../src/api/auth'
 import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import {
   getOwnProfile,
@@ -15,6 +16,7 @@ import { deferred } from '../../deferred'
 import { filePicker } from './filePicker'
 import { mountEmployer } from './mountEmployer'
 
+vi.mock('../../../src/api/auth')
 vi.mock('../../../src/api/employer/profile')
 vi.mock('../../../src/composables/useUpload')
 
@@ -801,4 +803,19 @@ describe('que el fallo se vea', () => {
 
     expect(document.activeElement).toBe(main.get('h1').element)
   })
+})
+
+it('el segundo toque en «Cancelar» de la imagen no cierra la sesión', async () => {
+  vi.mocked(getOwnProfile).mockResolvedValue(WITH_IMAGE)
+  const { main, button } = await mountProfile()
+  await button('Cambiar imagen').trigger('click')
+  const atTheRightOfTheTitle = () => main.get('header button')
+  expect(atTheRightOfTheTitle().text()).toBe('Cancelar')
+
+  await atTheRightOfTheTitle().trigger('click')
+  await flushPromises()
+  await atTheRightOfTheTitle().trigger('click')
+
+  expect(atTheRightOfTheTitle().text()).toBe('Cerrar sesión')
+  expect(logout).not.toHaveBeenCalled()
 })
