@@ -72,9 +72,12 @@ function isFocusLost() {
   return !active || active === document.body || active.matches(':disabled')
 }
 
+let shownAt = -Infinity
+
 // The name comes in place of the loading title, which takes the focus away with it. This runs before
 // the screen changes, and without it a screen reader would not say who it is.
 watch(application, async () => {
+  shownAt = performance.now()
   const movesFocus = document.activeElement === root.value?.querySelector('h1')
   if (!movesFocus) return
   await nextTick()
@@ -87,7 +90,8 @@ async function review(
   event: MouseEvent,
 ) {
   const { id } = current
-  if (saving.value.has(id)) return
+  // The second click of the double click that brought the person here can land on these buttons.
+  if (saving.value.has(id) || performance.now() - shownAt < 500) return
   const button = event.currentTarget as HTMLElement
   saving.value.set(id, decision)
   // A notice about this person must not show up for whoever signs in meanwhile.

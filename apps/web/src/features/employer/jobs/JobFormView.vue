@@ -34,6 +34,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
+import { showSaveError } from '../../candidate/profile/showSaveError'
 import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { describeStatus } from '../format'
 import JobActions from './JobActions.vue'
@@ -47,6 +48,7 @@ import {
   updateJobForm,
   type JobForm,
 } from './jobForm'
+import { trackJobSave, waitForJobSave } from './jobSaves'
 import JobQuestionsEditor from './JobQuestionsEditor.vue'
 import { checkQuestions, haveChanged, toDrafts, type DraftQuestion } from './jobQuestions'
 
@@ -90,6 +92,8 @@ const HALF_SAVED = {
 
 const LOST_QUESTIONS =
   'Lo que escribiste en las preguntas de tu oferta no se guardó: ya recibiste una postulación.'
+
+const STILL_SAVING = 'Tus últimos cambios aún se están guardando. Espera un momento y reintenta.'
 
 type Page = {
   // Null until the first save.
@@ -146,7 +150,15 @@ const heading = computed(() => {
 async function load() {
   const { id } = props
   const current = (page.value = emptyPage())
+  const session = currentSession()
   try {
+    // With what was there before, saving again would undo the save that is on its way.
+    const isSaved = !id || (await waitForJobSave(id))
+    if (session !== currentSession()) return
+    if (!isSaved) {
+      current.loadError = STILL_SAVING
+      return
+    }
     const job = id ? await getJob(id) : null
     if (job) {
       current.form = toJobForm(job)
@@ -200,7 +212,12 @@ async function run(action: Action) {
   const written = input && questions.input && { offer: input, questions: questions.input }
   if (isPause || written) {
     current.running = action
-    await send(current, action, isPause ? undefined : written)
+    // A new offer has no id until its first answer, and its questions are still to be saved.
+    const sent: Promise<void> = send(current, action, isPause ? undefined : written, (id) =>
+      trackJobSave(id, sent),
+    )
+    if (current.job) trackJobSave(current.job.id, sent)
+    await sent
     current.running = null
   }
   if (current !== page.value) return
@@ -208,14 +225,21 @@ async function run(action: Action) {
   await nextTick()
   if (focus('[aria-invalid="true"]')) return
   // Disabled and inert lose the focus. If it is elsewhere, the person took it there.
-  if (document.activeElement && document.activeElement !== document.body) return
-  // A new status is told under the title.
-  const isNews = !current.apiError && current.job?.status !== statusBefore
-  if (!isNews && (refocus(focused) || focus(`[data-action="${action}"]`))) return
-  focus('h1')
+  if (!document.activeElement || document.activeElement === document.body) {
+    // A new status is told under the title.
+    const isNews = !current.apiError && current.job?.status !== statusBefore
+    if (isNews || !(refocus(focused) || focus(`[data-action="${action}"]`))) focus('h1')
+  }
+  // Last, because focusing scrolls too, and after Enter in a field the reason is off screen.
+  if (current.apiError) void showSaveError(root.value)
 }
 
-async function send(current: Page, action: Action, written?: Written) {
+async function send(
+  current: Page,
+  action: Action,
+  written: Written | undefined,
+  onCreated: (id: string) => void,
+) {
   const statusBefore = current.job?.status
   let saved = current.job
   let step: keyof typeof HALF_SAVED | null = null
@@ -223,8 +247,10 @@ async function send(current: Page, action: Action, written?: Written) {
   const session = currentSession()
   try {
     if (written) {
+      const isNew = !saved
       saved = await (saved ? updateJob(saved.id, written.offer) : createJob(written.offer))
       if (session !== currentSession()) return
+      if (isNew) onCreated(saved.id)
       // All that is written is in it, as the API keeps it.
       current.form = toJobForm(saved)
       if (await show(current, saved)) return tellKept(action)
@@ -348,6 +374,12 @@ async function focusTitle() {
   focus('h1')
 }
 
+// The button is about to go, so the focus waits in the title.
+function retry() {
+  focus('h1')
+  void load()
+}
+
 async function onClosed(job: JobOfferForEmployer) {
   receive(page.value, job)
   await focusTitle()
@@ -402,7 +434,7 @@ onBeforeUnmount(() => {
       v-else-if="page.loadError"
       :title="id ? 'No pudimos cargar la oferta' : 'No pudimos abrir el formulario'"
       :description="page.loadError"
-      @retry="load"
+      @retry="retry"
     />
     <AppSpinner v-else-if="!page.form" size="lg" class="w-full justify-center py-16" />
 

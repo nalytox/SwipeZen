@@ -145,7 +145,7 @@ HTTP/1.1 200 OK
 - 200: `ApplicationForEmployer` actualizada, con `status` `ACCEPTED` o `REJECTED` y `decidedAt`
 - Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (no existe, es de una oferta de otra empresa o el id está mal formado) · 409 ALREADY_REVIEWED (ya se había evaluado, aunque la persona se haya retirado después) · 409 INVALID_TRANSITION (la persona retiró la postulación antes de la evaluación)
 - La decisión es definitiva. De dos que llegan a la vez se guarda una y la otra recibe ALREADY_REVIEWED.
-- Se puede evaluar aunque la oferta se haya borrado.
+- Al borrar una oferta, sus postulaciones en `PENDING` quedan rechazadas, así que evaluarlas después da ALREADY_REVIEWED. Si el borrado y la evaluación llegan a la vez, vale el que toma primero la oferta.
 - Ejemplo:
 
 ```http

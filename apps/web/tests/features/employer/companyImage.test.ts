@@ -3,7 +3,7 @@ import { EmployerProfileSchema, type EmployerProfile } from '@swipzen/shared/emp
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { getJobs } from '../../../src/api/employer/jobs'
 import { getMatches } from '../../../src/api/employer/matches'
 import { getOwnProfile, removeCompanyImage } from '../../../src/api/employer/profile'
@@ -125,6 +125,8 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const toast of toasts.value) dismiss(toast.id)
+  // What a test leaves on its way does not belong to the next one.
+  startNewSession()
 })
 
 describe('agregar la imagen', () => {
@@ -426,7 +428,7 @@ describe('guardar la imagen', () => {
     expect(toasts.value).toMatchObject([
       {
         kind: 'error',
-        message: 'No pudimos guardar tu imagen. No pudimos conectar con el servidor.',
+        message: 'No sabemos si se guardó tu imagen. No pudimos conectar con el servidor.',
       },
     ])
   })

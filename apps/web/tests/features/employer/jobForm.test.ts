@@ -122,6 +122,8 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const { id } of [...toasts.value]) dismiss(id)
+  // What a test leaves on its way does not belong to the next one.
+  startNewSession()
 })
 
 function openJob(changes: Partial<JobOfferForEmployer> = {}) {
@@ -991,7 +993,7 @@ describe('cerrar y eliminar', () => {
 
       await click('Eliminar oferta')
       expect(dialog().text()).toContain(
-        'Desaparece de tus ofertas y de Explorar. No se puede deshacer.',
+        'Desaparece de tus ofertas y de Explorar, y no se puede deshacer.',
       )
       expect(deleteJob).not.toHaveBeenCalled()
       expect(button('Eliminar oferta')!.classes()).toContain('bg-danger')
@@ -1007,6 +1009,17 @@ describe('cerrar y eliminar', () => {
       expect(path()).toBe('/empresa')
     },
   )
+
+  // Even when nobody had applied yet: someone may have since it was opened.
+  it('Eliminar dice qué pasa con quienes esperan', async () => {
+    const { dialog, click } = await openJob({ areQuestionsLocked: false })
+
+    await click('Eliminar oferta')
+
+    expect(dialog().text()).toContain(
+      'Si alguien espera tu respuesta, quedará como no seleccionado.',
+    )
+  })
 
   it('si falla lo dice ahí mismo y se puede reintentar', async () => {
     vi.mocked(deleteJob).mockRejectedValueOnce(OFFLINE)
@@ -1481,9 +1494,11 @@ describe('si entretanto entra otra cuenta', () => {
   })
 
   it.each([
-    ['Cerrar oferta', 'se cierra'],
-    ['Eliminar oferta', 'se elimina'],
-  ])('%s: si %s después, no avisa', async (text) => {
+    ['Cerrar oferta', 'se logra'],
+    ['Cerrar oferta', 'falla'],
+    ['Eliminar oferta', 'se logra'],
+    ['Eliminar oferta', 'falla'],
+  ])('%s: si %s después, no avisa', async (text, end) => {
     const closing = deferred<JobOfferForEmployer>()
     const deleting = deferred<void>()
     vi.mocked(changeJobStatus).mockReturnValueOnce(closing.promise)
@@ -1495,10 +1510,193 @@ describe('si entretanto entra otra cuenta', () => {
 
     await router.push('/empresa')
     startNewSession()
-    closing.resolve({ ...JOB, status: 'CLOSED' })
-    deleting.resolve()
+    if (end === 'falla') {
+      const unused = text === 'Cerrar oferta' ? deleting : closing
+      unused.promise.catch(() => {})
+      closing.reject(OFFLINE)
+      deleting.reject(OFFLINE)
+    } else {
+      closing.resolve({ ...JOB, status: 'CLOSED' })
+      deleting.resolve()
+    }
     await flushPromises()
 
     expect(notices()).toEqual([])
+  })
+})
+
+describe('un doble clic en las preguntas', () => {
+  const QUESTIONS = [
+    '¿Tienes licencia clase B?',
+    '¿Puedes trabajar los sábados?',
+    '¿Usas SAP?',
+  ].map((text, index) => ({
+    id: `8a1b2c3d-4e5f-4a6b-8c7d-00000000000${index}`,
+    text,
+    position: index + 1,
+    isRequired: true,
+  }))
+
+  async function openQuestions() {
+    const { main } = await openJob({ questions: QUESTIONS })
+    const written = () =>
+      main
+        .findAll<HTMLTextAreaElement>('[data-question] textarea')
+        .map(({ element }) => element.value)
+    const press = (label: string, detail: number) =>
+      main.get(`[aria-label="${label}"]`).trigger('click', { detail })
+    return { written, press }
+  }
+
+  it('en «Quitar» quita una sola', async () => {
+    const { written, press } = await openQuestions()
+
+    // The next question takes the place of the one that goes, with its button under the pointer.
+    for (const detail of [1, 2]) await press('Quitar pregunta 1', detail)
+
+    expect(written()).toEqual(['¿Puedes trabajar los sábados?', '¿Usas SAP?'])
+  })
+
+  it('en «Bajar» el segundo no deshace el primero', async () => {
+    const { written, press } = await openQuestions()
+
+    await press('Bajar pregunta 1', 1)
+    await press('Bajar pregunta 1', 2)
+
+    expect(written()[1]).toBe('¿Tienes licencia clase B?')
+  })
+
+  it('con el teclado, repetir sí cuenta', async () => {
+    const { written, press } = await openQuestions()
+
+    for (const detail of [0, 0]) await press('Quitar pregunta 1', detail)
+
+    expect(written()).toEqual(['¿Usas SAP?'])
+  })
+})
+
+describe('volver a una oferta que se está guardando', () => {
+  async function leaveAndReturn() {
+    const answer = deferred<void>()
+    stored = { ...JOB, status: 'ACTIVE' }
+    vi.mocked(updateJob).mockImplementationOnce(async (id, input) => {
+      await answer.promise
+      return save(id, input, 'ACTIVE')
+    })
+    const screen = await mountJobForm(EDIT_PATH)
+    await screen.field('Título *').setValue('Analista de reservas')
+    await screen.click('Guardar cambios')
+    await screen.router.push('/empresa')
+    await screen.router.push(EDIT_PATH)
+    await flushPromises()
+    return { ...screen, answer }
+  }
+
+  it('muestra lo que quedó guardado', async () => {
+    const { field, answer } = await leaveAndReturn()
+
+    answer.resolve()
+    await flushPromises()
+
+    expect(notices()).toEqual(['Guardamos los cambios.'])
+    // With the old one here, the next save would bring it back.
+    expect(field('Título *').element.value).toBe('Analista de reservas')
+  })
+
+  it('también si es nueva y aún faltan sus preguntas', async () => {
+    const answer = deferred<void>()
+    const withQuestions = vi.mocked(replaceQuestions).getMockImplementation()!
+    vi.mocked(replaceQuestions).mockImplementationOnce(async (id, questions) => {
+      await answer.promise
+      return withQuestions(id, questions)
+    })
+    const { click, field, router, main } = await writeJob()
+    await click('Agregar pregunta')
+    await field('Pregunta 1 *').setValue('¿Sabes SQL?')
+    await click('Publicar')
+    await router.push('/empresa')
+    await router.push(EDIT_PATH)
+    await flushPromises()
+    expect(main.find('form').exists()).toBe(false)
+
+    answer.resolve()
+    await flushPromises()
+
+    expect(field('Pregunta 1 *').element.value).toBe('¿Sabes SQL?')
+    expect(main.text()).toContain('Activa.')
+  })
+
+  it('si tarda demasiado lo dice, en vez de mostrar lo viejo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const pending = leaveAndReturn()
+      await vi.advanceTimersByTimeAsync(0)
+      const { main } = await pending
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(main.text()).toContain('Tus últimos cambios aún se están guardando.')
+      expect(main.find('form').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('un fallo que no se puede dejar de ver', () => {
+  it('al guardar con Enter, lleva el motivo a la vista', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    vi.mocked(updateJob).mockRejectedValue(OFFLINE)
+    const { main, field } = await openJob({ status: 'ACTIVE' })
+    await field('Título *').setValue('Analista de reservas')
+    field('Título *').element.focus()
+
+    await main.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(scrollIntoView.mock.contexts).toContain(main.get('[role="alert"]').element)
+    scrollIntoView.mockRestore()
+  })
+
+  it.each([
+    ['Cerrar oferta', changeJobStatus, 'No sabemos si se cerró tu oferta.'],
+    ['Eliminar oferta', deleteJob, 'No sabemos si se eliminó tu oferta.'],
+  ] as const)(
+    'en «%s», si la persona ya volvió a Ofertas, avisa ahí',
+    async (text, request, lead) => {
+      const answer = deferred<never>()
+      vi.mocked(request).mockReturnValue(answer.promise)
+      const { router, click } = await openJob({ status: 'ACTIVE' })
+      await click(text)
+      await click(text)
+      await router.push('/empresa')
+      await flushPromises()
+
+      answer.reject(OFFLINE)
+      await flushPromises()
+
+      expect(toasts.value).toMatchObject([{ kind: 'error' }])
+      expect(notices()[0]).toContain(lead)
+    },
+  )
+
+  it('en una oferta recién creada, si eliminarla falla lo dice en el diálogo', async () => {
+    vi.mocked(deleteJob).mockRejectedValue(OFFLINE)
+    const { click, alert } = await writeJob()
+    await click('Borrador')
+
+    await click('Eliminar oferta')
+    await click('Eliminar oferta')
+
+    expect(alert()).toBe('No pudimos conectar con el servidor.')
+  })
+
+  it('al reintentar la carga, el foco espera en el título', async () => {
+    vi.mocked(getJob).mockRejectedValueOnce(OFFLINE)
+    stored = { ...JOB }
+    const { click } = await mountJobForm(EDIT_PATH)
+
+    await click('Reintentar')
+
+    expect(document.activeElement?.tagName).toBe('H1')
   })
 })

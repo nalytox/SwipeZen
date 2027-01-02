@@ -2,14 +2,20 @@ import { EmployerProfileSchema, type EmployerProfile } from '@swipzen/shared/emp
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
-import { ApiRequestError } from '../../../src/api/client'
-import { getOwnProfile, saveOwnProfile } from '../../../src/api/employer/profile'
+import { logout } from '../../../src/api/auth'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
+import {
+  getOwnProfile,
+  removeCompanyImage,
+  saveOwnProfile,
+} from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { useUpload } from '../../../src/composables/useUpload'
 import { deferred } from '../../deferred'
 import { filePicker } from './filePicker'
 import { mountEmployer } from './mountEmployer'
 
+vi.mock('../../../src/api/auth')
 vi.mock('../../../src/api/employer/profile')
 vi.mock('../../../src/composables/useUpload')
 
@@ -33,7 +39,7 @@ const NO_PROFILE = new ApiRequestError(404, 'NOT_FOUND', 'Completa el perfil de 
 const { toasts, dismiss } = useToast()
 
 async function mountProfile() {
-  const { wrapper } = await mountEmployer('/empresa/perfil')
+  const { wrapper, router } = await mountEmployer('/empresa/perfil')
   const main = wrapper.get('main')
   const button = (text: string) => main.findAll('button').find((b) => b.text() === text)!
   const field = (label: string) => {
@@ -46,6 +52,7 @@ async function mountProfile() {
   }
   return {
     main,
+    router,
     button,
     field,
     // What a screen reader reads after the name of the field: first its error, then its hint.
@@ -62,7 +69,11 @@ async function mountProfile() {
         .find((dt) => dt.text() === label)
         ?.element.parentElement?.querySelector('dd')
         ?.textContent?.trim(),
-    edit: () => button('Editar perfil').trigger('click'),
+    // The form comes with the profile, which is asked for again.
+    edit: async () => {
+      await button('Editar perfil').trigger('click')
+      await flushPromises()
+    },
     submit: async () => {
       await main.get('form').trigger('submit')
       await flushPromises()
@@ -88,6 +99,8 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const toast of toasts.value) dismiss(toast.id)
+  // What a test leaves on its way does not belong to the next one.
+  startNewSession()
 })
 
 describe('ficha de la empresa', () => {
@@ -606,4 +619,251 @@ describe('logo', () => {
     await flushPromises()
     expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
   })
+})
+
+const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
+
+// Each thing this screen saves, up to the request that is on its way.
+const SAVES = {
+  'el perfil': async (screen: Screen, answer: Promise<EmployerProfile>) => {
+    vi.mocked(saveOwnProfile).mockReturnValue(answer)
+    await screen.edit()
+    await screen.field('Teléfono').setValue('+56 9 1111 1111')
+    await screen.submit()
+  },
+  'el logo': async ({ main }: Screen, answer: Promise<EmployerProfile>) => {
+    upload.mockReturnValue(answer)
+    uploadError.value = 'No pudimos conectar con el servidor.'
+    await filePicker(main, /logo/).choose(new File(['png'], 'logo.png', { type: 'image/png' }))
+  },
+  'la imagen': async ({ button }: Screen, answer: Promise<EmployerProfile>) => {
+    vi.mocked(removeCompanyImage).mockReturnValue(answer)
+    await button('Cambiar imagen').trigger('click')
+    await button('Quitar').trigger('click')
+    await flushPromises()
+  },
+}
+type Screen = Awaited<ReturnType<typeof mountProfile>>
+
+const WITH_IMAGE: EmployerProfile = {
+  ...PROFILE,
+  imageFileId: '3e9d5c80-2b1f-4a6d-9c37-8f4e1b0a7d52',
+  imageShape: 'WIDE',
+}
+
+async function leaveWhileSaving(what: keyof typeof SAVES) {
+  const answer = deferred<EmployerProfile>()
+  vi.mocked(getOwnProfile).mockResolvedValue(WITH_IMAGE)
+  const screen = await mountProfile()
+  await SAVES[what](screen, answer.promise)
+  await screen.router.push('/empresa/matches')
+  await flushPromises()
+  return answer
+}
+
+describe('lo que se estaba guardando al cambiar de pantalla', () => {
+  it.each([
+    ['el perfil', 'No sabemos si se guardó el perfil de tu empresa.'],
+    ['el logo', 'No sabemos si se guardó el logo.'],
+    ['la imagen', 'No sabemos si se quitó la imagen.'],
+  ] as const)('si %s se queda sin respuesta, avisa en la otra', async (what, lead) => {
+    const answer = await leaveWhileSaving(what)
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: `${lead} No pudimos conectar con el servidor.` },
+    ])
+  })
+
+  it.each([
+    ['el perfil', 'guardado'],
+    ['el perfil', 'fallido'],
+    ['el logo', 'guardado'],
+    ['el logo', 'fallido'],
+    ['la imagen', 'guardado'],
+    ['la imagen', 'fallido'],
+  ] as const)('si entretanto entra otra cuenta, %s %s no avisa ahí', async (what, end) => {
+    const answer = await leaveWhileSaving(what)
+
+    startNewSession()
+    if (end === 'guardado') answer.resolve(PROFILE)
+    else answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toEqual([])
+  })
+})
+
+describe('editar sin deshacer lo guardado', () => {
+  it('parte de lo último guardado, aunque haya sido en otra pestaña', async () => {
+    const { edit, field } = await mountProfile()
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, phone: '+56 9 2222 2222' })
+
+    await edit()
+
+    expect(field('Teléfono').element.value).toBe('+56 9 2222 2222')
+  })
+
+  it('mientras se pide, la ficha sigue a la vista y el formulario toma el foco al llegar', async () => {
+    const answer = deferred<EmployerProfile>()
+    const { main, edit, field } = await mountProfile()
+    vi.mocked(getOwnProfile).mockReturnValue(answer.promise)
+
+    await edit()
+
+    expect(main.find('form').exists()).toBe(false)
+    const pressed = main.get('[data-edit-profile]')
+    expect(pressed.isVisible()).toBe(true)
+    expect(pressed.attributes('aria-busy')).toBe('true')
+
+    answer.resolve(PROFILE)
+    await flushPromises()
+    expect(document.activeElement).toBe(field('Nombre de la empresa *').element)
+  })
+
+  it.each(['llega', 'falla'])(
+    'si mientras se pide pasa a la imagen, el perfil que %s no la saca de ahí',
+    async (end) => {
+      const answer = deferred<EmployerProfile>()
+      vi.mocked(getOwnProfile).mockResolvedValueOnce(WITH_IMAGE).mockReturnValueOnce(answer.promise)
+      const { main, edit, button } = await mountProfile()
+      await edit()
+      await button('Cambiar imagen').trigger('click')
+
+      if (end === 'llega') answer.resolve(WITH_IMAGE)
+      else answer.reject(OFFLINE)
+      await flushPromises()
+
+      expect(main.get('h1').text()).toBe('Tu imagen')
+      expect(toasts.value).toEqual([])
+    },
+  )
+
+  it('si la sesión termina mientras se pide, no abre un formulario vacío ni avisa', async () => {
+    const answer = deferred<EmployerProfile>()
+    const { main, edit } = await mountProfile()
+    vi.mocked(getOwnProfile).mockReturnValue(answer.promise)
+    await edit()
+
+    startNewSession()
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(main.find('form').exists()).toBe(false)
+    expect(toasts.value).toEqual([])
+  })
+
+  it('si no se puede pedir, avisa y se queda en la ficha', async () => {
+    const { main, edit, button } = await mountProfile()
+    vi.mocked(getOwnProfile).mockRejectedValue(OFFLINE)
+
+    await edit()
+
+    expect(main.find('form').exists()).toBe(false)
+    expect(document.activeElement).toBe(button('Editar perfil').element)
+    expect(toasts.value).toMatchObject([
+      {
+        kind: 'error',
+        message: 'No pudimos abrir el perfil. No pudimos conectar con el servidor.',
+      },
+    ])
+  })
+
+  it('un logo que termina de subir mientras se pide el perfil no se pierde', async () => {
+    const LOGO_ID = '7b0e1d52-3c8a-4f7e-8d14-5a9c2e6f0b31'
+    const logo = deferred<EmployerProfile>()
+    const answer = deferred<EmployerProfile>()
+    upload.mockReturnValue(logo.promise)
+    const { main, button } = await mountProfile()
+    await filePicker(main, /logo/).choose(new File(['png'], 'logo.png', { type: 'image/png' }))
+    vi.mocked(getOwnProfile).mockReturnValue(answer.promise)
+    await button('Editar perfil').trigger('click')
+    await flushPromises()
+
+    logo.resolve({ ...PROFILE, logoFileId: LOGO_ID })
+    await flushPromises()
+    answer.resolve(PROFILE)
+    await flushPromises()
+    await button('Cancelar').trigger('click')
+    await flushPromises()
+
+    expect(main.get('img[alt^="Logo de"]').attributes('src')).toContain(LOGO_ID)
+  })
+
+  it('si se vuelve a Perfil mientras se guarda, muestra lo que quedó guardado', async () => {
+    const answer = deferred<EmployerProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, router, edit, field, submit } = await mountProfile()
+    await edit()
+    await field('Teléfono').setValue('+56 9 2222 2222')
+    await submit()
+    await router.push('/empresa/matches')
+    await flushPromises()
+    await router.push('/empresa/perfil')
+    await flushPromises()
+
+    const saved = { ...PROFILE, phone: '+56 9 2222 2222' }
+    vi.mocked(getOwnProfile).mockResolvedValue(saved)
+    answer.resolve(saved)
+    await flushPromises()
+
+    expect(main.text()).toContain('+56 9 2222 2222')
+  })
+
+  it('mientras guarda no deja escribir, porque eso no quedaría guardado', async () => {
+    vi.mocked(saveOwnProfile).mockReturnValue(deferred<EmployerProfile>().promise)
+    const { main, edit, submit } = await mountProfile()
+    await edit()
+    const writable = () =>
+      main
+        .findAll<HTMLInputElement>('form input, form textarea')
+        .filter(({ element }) => !element.readOnly)
+    expect(writable()).toHaveLength(7)
+
+    await submit()
+
+    expect(writable()).toHaveLength(0)
+  })
+})
+
+describe('que el fallo se vea', () => {
+  it('al guardar con Enter, lleva el motivo a la vista', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    vi.mocked(saveOwnProfile).mockRejectedValue(OFFLINE)
+    const { main, edit, field, submit } = await mountProfile()
+    await edit()
+    field('Nombre de la empresa *').element.focus()
+
+    await submit()
+
+    expect(scrollIntoView.mock.contexts).toContain(main.get('[role="alert"]').element)
+    scrollIntoView.mockRestore()
+  })
+
+  it('al reintentar la carga, el foco espera en el título', async () => {
+    vi.mocked(getOwnProfile).mockRejectedValueOnce(OFFLINE)
+    const { main, button } = await mountProfile()
+
+    await button('Reintentar').trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+})
+
+it('el segundo toque en «Cancelar» de la imagen no cierra la sesión', async () => {
+  vi.mocked(getOwnProfile).mockResolvedValue(WITH_IMAGE)
+  const { main, button } = await mountProfile()
+  await button('Cambiar imagen').trigger('click')
+  const atTheRightOfTheTitle = () => main.get('header button')
+  expect(atTheRightOfTheTitle().text()).toBe('Cancelar')
+
+  await atTheRightOfTheTitle().trigger('click')
+  await flushPromises()
+  await atTheRightOfTheTitle().trigger('click')
+
+  expect(atTheRightOfTheTitle().text()).toBe('Cerrar sesión')
+  expect(logout).not.toHaveBeenCalled()
 })

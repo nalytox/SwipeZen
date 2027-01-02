@@ -3,6 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { employerRoutes } from '../../../src/router/routes.employer'
 
+// jsdom does not scroll.
+Element.prototype.scrollIntoView ??= () => {}
+
 // Mounts the whole employer area, so route params and the layout work as in the app.
 export async function mountEmployer(path: string) {
   const pinia = createPinia()

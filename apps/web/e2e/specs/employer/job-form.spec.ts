@@ -100,7 +100,7 @@ test('una oferta va de borrador a eliminada, y el candidato la ve solo mientras 
   await expectOnTop('Tapicera')
 
   await button(page, 'Eliminar oferta').click()
-  await expect(dialog).toContainText('No se puede deshacer.')
+  await expect(dialog).toContainText('no se puede deshacer.')
   await expectCleanLayout(page)
   await button(dialog, 'Eliminar oferta').click()
   await expect(page.getByText('Eliminamos la oferta.')).toBeVisible()

@@ -2,7 +2,12 @@ import request from 'supertest'
 import { describe, expect, it } from 'vitest'
 import { testApp } from '../helpers/app'
 import { testPrisma } from '../helpers/db'
-import { createApplication, createCandidate, createResume } from '../helpers/factories'
+import {
+  createApplication,
+  createCandidate,
+  createJobOffer,
+  createResume,
+} from '../helpers/factories'
 import { createOwnJob, raceWhile, storedJob } from './helpers'
 
 const app = testApp()
@@ -15,6 +20,10 @@ async function createApplicant() {
   const candidate = await createCandidate()
   const resume = await createResume(candidate.id, { isCurrent: true })
   return { candidateId: candidate.id, resumeId: resume.id }
+}
+
+function storedApplication(id: string) {
+  return testPrisma.application.findUniqueOrThrow({ where: { id }, include: { review: true } })
 }
 
 describe('DELETE /employer/jobs/:id', () => {
@@ -36,7 +45,7 @@ describe('DELETE /employer/jobs/:id', () => {
   })
 
   it.each([
-    ['pendiente', 'PENDING'],
+    ['aceptada', 'ACCEPTED'],
     ['rechazada', 'REJECTED'],
     ['retirada', 'WITHDRAWN'],
   ] as const)(
@@ -67,7 +76,33 @@ describe('DELETE /employer/jobs/:id', () => {
     },
   )
 
-  it('si alguien postula mientras se borra, la postulación se conserva', async () => {
+  it('quien esperaba respuesta queda rechazado y la empresa deja de ver su CV', async () => {
+    const { headers, job } = await createOwnJob()
+    const applicant = await createApplicant()
+    const { id } = await createApplication({ ...applicant, jobOfferId: job.id, status: 'PENDING' })
+    const { fileId } = await testPrisma.resume.findUniqueOrThrow({
+      where: { id: applicant.resumeId },
+    })
+    const other = await createJobOffer(job.employerId)
+    const elsewhere = await createApplication({
+      ...(await createApplicant()),
+      jobOfferId: other.id,
+      status: 'PENDING',
+    })
+    const before = Date.now()
+
+    await remove(job.id).set(headers).expect(204)
+
+    const rejected = await storedApplication(id)
+    expect(rejected).toMatchObject({ status: 'REJECTED', review: { decision: 'REJECT' } })
+    expect(rejected.review!.employerId).toBe(job.employerId)
+    expect(rejected.decidedAt!.getTime()).toBeGreaterThanOrEqual(before)
+    const res = await request(app).get(`/api/v1/files/${fileId}`).set(headers)
+    expect(res.status).toBe(403)
+    expect(await storedApplication(elsewhere.id)).toMatchObject({ status: 'PENDING' })
+  })
+
+  it('si alguien postula mientras se borra, la postulación se conserva y recibe respuesta', async () => {
     const { headers, job } = await createOwnJob()
     const applicant = await createApplicant()
     const [res] = await raceWhile(
@@ -76,6 +111,53 @@ describe('DELETE /employer/jobs/:id', () => {
     )
     expect(res!.status).toBe(204)
     expect(await storedJob(job.id)).toMatchObject({ status: 'CLOSED', deletedAt: expect.any(Date) })
-    expect(await testPrisma.application.count({ where: { jobOfferId: job.id } })).toBe(1)
+    const applications = await testPrisma.application.findMany({ where: { jobOfferId: job.id } })
+    expect(applications).toMatchObject([{ status: 'REJECTED' }])
+  })
+
+  it.each([
+    ['retira su postulación', 'WITHDRAWN'],
+    ['es aceptado', 'ACCEPTED'],
+  ] as const)('si alguien %s mientras se borra, eso se respeta', async (_case, status) => {
+    const { headers, job } = await createOwnJob()
+    const { id } = await createApplication({
+      ...(await createApplicant()),
+      jobOfferId: job.id,
+      status: 'PENDING',
+    })
+    const [res] = await raceWhile(
+      (tx) => tx.application.update({ where: { id }, data: { status } }),
+      [remove(job.id).set(headers)],
+    )
+    expect(res!.status).toBe(204)
+    expect(await storedApplication(id)).toMatchObject({ status, review: null })
+  })
+
+  it('una evaluación y el borrado a la vez terminan los dos, con una sola respuesta', async () => {
+    const { headers, job } = await createOwnJob()
+    const { id } = await createApplication({
+      ...(await createApplicant()),
+      jobOfferId: job.id,
+      status: 'PENDING',
+    })
+    const [removed, reviewed] = await raceWhile(
+      (tx) => tx.$queryRaw`SELECT 1 FROM job_offers WHERE id = ${job.id}::uuid FOR UPDATE`,
+      [
+        remove(job.id).set(headers),
+        request(app)
+          .post(`/api/v1/employer/applications/${id}/review`)
+          .set(headers)
+          .send({ decision: 'ACCEPT' }),
+      ],
+    )
+    expect(removed!.status).toBe(204)
+    const stored = await storedApplication(id)
+    // El orden en que toman la oferta no está fijado: valen las dos salidas, ninguna mezclada.
+    if (reviewed!.status === 200) {
+      expect(stored).toMatchObject({ status: 'ACCEPTED', review: { decision: 'ACCEPT' } })
+    } else {
+      expect(reviewed!.body.error.code).toBe('ALREADY_REVIEWED')
+      expect(stored).toMatchObject({ status: 'REJECTED', review: { decision: 'REJECT' } })
+    }
   })
 })

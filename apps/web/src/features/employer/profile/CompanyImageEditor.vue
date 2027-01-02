@@ -10,7 +10,7 @@ import {
   shallowRef,
   useTemplateRef,
 } from 'vue'
-import { fileUrl } from '../../../api/client'
+import { currentSession, fileUrl } from '../../../api/client'
 import { removeCompanyImage } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -21,7 +21,9 @@ import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { useStillHere } from '../../candidate/applications/useStillHere'
 import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
+import { isNoAnswer } from '../jobs/jobErrors'
 import { cropPhoto, freeAxis, openPhoto, shapeFor } from './imageCrop'
 import ImagePicker from './ImagePicker.vue'
 import PhotoSlider from './PhotoSlider.vue'
@@ -37,6 +39,7 @@ const SHAPES: { value: ImageShape; label: string }[] = [
 
 const toast = useToast()
 const { upload, progress } = useUpload()
+const isStillHere = useStillHere()
 
 const pickedName = ref('')
 const opening = ref(false)
@@ -92,7 +95,6 @@ const spokenProgress = computed(() =>
 )
 
 let lastPick = 0
-let hasLeft = false
 
 function releasePhoto() {
   photo.value?.bitmap.close()
@@ -126,15 +128,22 @@ async function send(kind: 'save' | 'remove', request: () => Promise<EmployerProf
   const trigger = document.activeElement
   sending.value = kind
   error.value = null
+  // Whoever signs in meanwhile must not get the notices.
+  const session = currentSession()
   try {
     const updated = await request()
+    if (session !== currentSession()) return
     toast.show(kind === 'save' ? 'Guardamos tu imagen.' : 'Quitaste la imagen.', 'success')
     emit('updated', updated)
   } catch (caught) {
     const reason = apiErrorMessage(caught)
-    if (hasLeft) {
-      const failure = kind === 'save' ? 'guardar tu imagen' : 'quitar la imagen'
-      toast.show(`No pudimos ${failure}. ${reason}`, 'error')
+    if (!(await isStillHere())) {
+      if (session !== currentSession()) return
+      const unanswered =
+        kind === 'save' ? 'No sabemos si se guardó tu imagen.' : 'No sabemos si se quitó la imagen.'
+      const failed =
+        kind === 'save' ? 'No pudimos guardar tu imagen.' : 'No pudimos quitar la imagen.'
+      toast.show(`${isNoAnswer(caught) ? unanswered : failed} ${reason}`, 'error')
       return
     }
     error.value = reason
@@ -163,7 +172,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  hasLeft = true
   lastPick++
   releasePhoto()
 })

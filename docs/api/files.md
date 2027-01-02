@@ -6,7 +6,7 @@ Límites y visibilidad: C-06 y D-008 (`docs/coordinacion/`).
 - Rol: ninguno para `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`. `CV` y `PHOTO`, con `Authorization: Bearer`, su dueño o un `EMPLOYER` con una postulación de ese candidato a una oferta suya en `PENDING`, `ACCEPTED` o `MATCH` (D-008):
   - `CV`: solo la versión con que se hizo esa postulación, aunque ya no sea la vigente.
   - `PHOTO`: la vigente del candidato.
-  - Tras `REJECTED` o `WITHDRAWN` deja de verlos, salvo que otra postulación activa se los permita. Pausar, cerrar o borrar la oferta no quita el acceso.
+  - Tras `REJECTED` o `WITHDRAWN` deja de verlos, salvo que otra postulación activa se los permita. Pausar o cerrar la oferta no quita el acceso. Borrarla rechaza a quienes estaban en `PENDING`, y con ellos se pierde; `ACCEPTED` y `MATCH` lo conservan.
 - 200: el contenido del archivo, con su `Content-Type` y `Content-Length`, y además:
 
 | Tipo | Cabeceras |

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { EmployerProfileInputSchema, type EmployerProfile } from '@swipzen/shared/employer'
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { currentSession } from '../../../api/client'
 import { saveOwnProfile } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -10,6 +10,9 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { useStillHere } from '../../candidate/applications/useStillHere'
+import { trackSave } from '../../candidate/profile/runningSaves'
+import { showSaveError } from '../../candidate/profile/showSaveError'
 import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { isNoAnswer } from '../jobs/jobErrors'
 import { useCloseOnBack } from './useCloseOnBack'
@@ -18,6 +21,7 @@ const props = defineProps<{ profile: EmployerProfile | null }>()
 const emit = defineEmits<{ saved: [profile: EmployerProfile]; cancel: [] }>()
 
 const toast = useToast()
+const isStillHere = useStillHere()
 
 const form = reactive({
   companyName: props.profile?.companyName ?? '',
@@ -37,11 +41,6 @@ useCloseOnBack({
   canDiscard,
   close: () => emit('cancel'),
   hasSheet: props.profile !== null,
-})
-
-let hasLeft = false
-onBeforeUnmount(() => {
-  hasLeft = true
 })
 
 const root = useTemplateRef<HTMLFormElement>('root')
@@ -71,12 +70,14 @@ async function submit() {
   const session = currentSession()
   submitting.value = true
   try {
-    const saved = await saveOwnProfile(parsed.data)
-    toast.show('Guardamos el perfil de tu empresa.', 'success')
+    const saved = await trackSave(saveOwnProfile(parsed.data))
+    // Whoever signed in meanwhile did not save anything.
+    if (session === currentSession()) toast.show('Guardamos el perfil de tu empresa.', 'success')
     emit('saved', saved)
   } catch (error) {
-    if (!hasLeft) {
+    if (await isStillHere()) {
       apiError.value = apiErrorMessage(error)
+      void showSaveError(root.value)
     } else if (session === currentSession()) {
       const failure = isNoAnswer(error) ? 'No sabemos si se guardó' : 'No guardamos'
       toast.show(`${failure} el perfil de tu empresa. ${apiErrorMessage(error)}`, 'error')
@@ -103,6 +104,7 @@ async function submit() {
         autocomplete="organization"
         maxlength="120"
         required
+        :readonly="submitting"
         :error="errors.companyName"
       />
       <AppTextarea
@@ -111,11 +113,24 @@ async function submit() {
         hint="Qué hacen y cómo es trabajar con ustedes."
         maxlength="2000"
         :rows="5"
+        :readonly="submitting"
         :error="errors.description"
       />
       <div class="grid gap-x-1 @min-[20rem]:grid-cols-2">
-        <AppInput v-model="form.city" label="Ciudad" maxlength="100" :error="errors.city" />
-        <AppInput v-model="form.country" label="País" maxlength="100" :error="errors.country" />
+        <AppInput
+          v-model="form.city"
+          label="Ciudad"
+          maxlength="100"
+          :readonly="submitting"
+          :error="errors.city"
+        />
+        <AppInput
+          v-model="form.country"
+          label="País"
+          maxlength="100"
+          :readonly="submitting"
+          :error="errors.country"
+        />
       </div>
       <AppInput
         v-model="form.website"
@@ -123,6 +138,7 @@ async function submit() {
         type="url"
         :hint="errors.website ? undefined : 'La dirección completa, con https://'"
         maxlength="300"
+        :readonly="submitting"
         :error="errors.website"
       />
     </SplitCard>
@@ -139,6 +155,7 @@ async function submit() {
           label="Correo de contacto"
           type="email"
           maxlength="254"
+          :readonly="submitting"
           :error="errors.contactEmail"
         />
         <AppInput
@@ -146,6 +163,7 @@ async function submit() {
           label="Teléfono"
           type="tel"
           maxlength="20"
+          :readonly="submitting"
           :error="errors.phone"
         />
         <!-- Next to the button and not on top, which on a phone is off screen when saving. -->

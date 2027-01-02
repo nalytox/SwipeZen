@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { simulateReview } from '../../pages/employer/applications'
+import { simulateReview, pauseBetweenClicks } from '../../pages/employer/applications'
 import { loginAs, menu, SEED_EMPLOYER } from '../../support/auth'
 import { setTextSize } from '../../support/textSize'
 
@@ -11,6 +11,8 @@ async function openDeck(page: Page, width: number, height: number) {
     .first()
     .click()
   await expect(page.getByRole('button', { name: 'Aceptar' })).toBeVisible()
+  // The deck ignores clicks for a moment when its first card shows up.
+  await pauseBetweenClicks(page)
 }
 
 test('en un celular chico los botones del mazo quedan sobre el menú, sin bajar la página', async ({
