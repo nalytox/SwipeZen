@@ -75,15 +75,15 @@ La app solo declara el de internet. El CV y las fotos se eligen con el selector 
 
 Cuando el candidato descarga su CV, se abre el menú de compartir de Android, para guardarlo, abrirlo o enviarlo. Falta lo mismo para la empresa: en la app todavía no puede abrir el CV de un postulante.
 
-La carta y las respuestas de una postulación a medias quedan en el teléfono, para que no se pierdan si Android cierra la app. Se borran al enviarla y al cerrar sesión.
+La carta y las respuestas de una postulación a medias quedan en el teléfono, para que no se pierdan si Android cierra la app. Se borran al enviarla, al cerrar sesión y al entrar otra cuenta. Si la sesión vence, esperan a que su dueño vuelva a entrar.
 
 Las fotos que deja la cámara y los CV compartidos se borran del teléfono al abrir la app y al cerrar sesión. Un CV compartido hace menos de 10 minutos se queda hasta la próxima vez, porque la app que lo recibió puede estar leyéndolo.
+
+Límite conocido: si al teléfono le falta memoria mientras la cámara está abierta, Android puede cerrar la app y la foto se pierde sin aviso. Hay que tomarla de nuevo o elegirla de la galería. Evitarlo pide el plugin `@capacitor/camera`. Se puede ver con "No conservar actividades", en las opciones de desarrollador.
 
 ## Prueba en el emulador
 
 El workflow `Android` instala el APK en un emulador con Android 15, levanta la API con los datos de demostración y corre `apps/web/e2e/android/candidate.android.ts`. El flujo ingresa, decide, sube un CV y una foto, postula, cierra y abre la app, y prueba el botón Atrás y el teclado. No prueba la cámara.
-
-Límite conocido: si al teléfono le falta memoria mientras la cámara está abierta, Android puede cerrar la app y la foto se pierde sin aviso. Hay que tomarla de nuevo o elegirla de la galería. Evitarlo pide el plugin `@capacitor/camera`. Se puede ver con "No conservar actividades", en las opciones de desarrollador.
 
 Si falla, el log del trabajo muestra la página, las peticiones, los errores y el logcat de la app, sin contraseñas ni tokens. La captura de pantalla y el logcat completo quedan en Artifacts.
 

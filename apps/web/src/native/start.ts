@@ -21,7 +21,13 @@ export function startNativeApp(router: Router): void {
       if (!isAuthenticated) void clearFiles()
     },
   )
-  // Only when they ask for it: with a session that expired, the letter waits for them to sign in.
+  // With a session that expired, the letter waits for its owner to sign in.
+  watch(
+    () => auth.user?.id,
+    (userId) => {
+      if (userId) useApplyDraftStore().forgetOthers(userId)
+    },
+  )
   auth.$onAction(({ name, after }) => {
     if (name === 'logout') after(() => useApplyDraftStore().clear())
   })

@@ -75,5 +75,9 @@ export const useApplyDraftStore = defineStore('applyDraft', () => {
     }
   }
 
-  return { open, clear }
+  function forgetOthers(userId: string) {
+    if (saved && saved.userId !== userId) clear()
+  }
+
+  return { open, clear, forgetOthers }
 })

@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import * as authApi from '../../src/api/auth'
 import { useApplyDraftStore } from '../../src/features/candidate/applications/applyDraft'
@@ -19,13 +20,13 @@ const router = createRouter({
   routes: [{ path: '/', component: { template: '<p />' } }],
 })
 
-function openApp() {
+function openApp(id = '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13') {
   setActivePinia(createPinia())
   startNativeApp(router)
   const auth = useAuthStore()
   auth.accessToken = 'token'
   auth.user = {
-    id: '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13',
+    id,
     email: 'rocio@example.com',
     role: 'CANDIDATE',
   }
@@ -60,6 +61,18 @@ describe('el borrador de una postulación en la app', () => {
     await auth.logout()
     expect(localStorage.length).toBe(0)
     expect(openApp().draft().initial).toBeUndefined()
+  })
+
+  it('con la sesión vencida espera a su dueño, y se borra si entra otra cuenta', async () => {
+    openApp().draft().save(DRAFT)
+    closeApp()
+    openApp()
+    await nextTick()
+    expect(openApp().draft().initial).toEqual(DRAFT)
+
+    openApp('1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f')
+    await nextTick()
+    expect(localStorage.length).toBe(0)
   })
 
   it('se queda si la sesión no se pudo cerrar', async () => {
