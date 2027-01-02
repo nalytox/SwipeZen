@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { EmployerProfileSchema, type EmployerProfile } from '@swipzen/shared/employer'
 import { computed } from 'vue'
-import { fileUrl } from '../../../api/client'
+import { currentSession, fileUrl } from '../../../api/client'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
 import FormAlert from '../../auth/FormAlert.vue'
+import { useStillHere } from '../../candidate/applications/useStillHere'
 import { formatPlace } from '../format'
+import { isNoAnswer } from '../jobs/jobErrors'
 import ImagePicker from './ImagePicker.vue'
 
 const props = defineProps<{ profile: EmployerProfile }>()
@@ -18,6 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const toast = useToast()
+const isStillHere = useStillHere()
 const { upload, uploading, progress, error } = useUpload()
 
 const isSquare = computed(() => props.profile.imageShape === 'SQUARE')
@@ -36,13 +39,23 @@ const logoLabel = computed(() => {
 })
 
 async function uploadLogo(file: File) {
+  const session = currentSession()
   try {
     const updated = await upload('/employers/me/logo', file, { schema: EmployerProfileSchema })
+    // Whoever signed in meanwhile did not upload anything.
+    if (session !== currentSession()) return
     toast.show('Actualizaste el logo.', 'success')
     emit('logoUpdated', updated)
-  } catch {
+  } catch (caught) {
     // useUpload already left the reason in `error`.
-    emit('logoFailed')
+    if (await isStillHere()) {
+      emit('logoFailed')
+    } else if (session === currentSession()) {
+      const failure = isNoAnswer(caught)
+        ? 'No sabemos si se guardó el logo.'
+        : 'No pudimos actualizar el logo.'
+      toast.show(`${failure} ${error.value ?? ''}`.trim(), 'error')
+    }
   }
 }
 </script>

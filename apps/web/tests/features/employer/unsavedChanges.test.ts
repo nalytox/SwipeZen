@@ -174,6 +174,8 @@ afterEach(() => {
   for (const { id } of [...toasts.value]) dismiss(id)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  // What a test leaves on its way does not belong to the next one.
+  startNewSession()
 })
 
 describe('salir de una oferta a medio escribir', () => {

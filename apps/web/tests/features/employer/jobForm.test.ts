@@ -1554,3 +1554,38 @@ describe('un doble clic en las preguntas', () => {
     expect(written()).toEqual(['¿Usas SAP?'])
   })
 })
+
+describe('un fallo que no se puede dejar de ver', () => {
+  it.each([
+    ['Cerrar oferta', changeJobStatus, 'No sabemos si se cerró tu oferta.'],
+    ['Eliminar oferta', deleteJob, 'No sabemos si se eliminó tu oferta.'],
+  ] as const)(
+    'en «%s», si la persona ya volvió a Ofertas, avisa ahí',
+    async (text, request, lead) => {
+      const answer = deferred<never>()
+      vi.mocked(request).mockReturnValue(answer.promise)
+      const { router, click } = await openJob({ status: 'ACTIVE' })
+      await click(text)
+      await click(text)
+      await router.push('/empresa')
+      await flushPromises()
+
+      answer.reject(OFFLINE)
+      await flushPromises()
+
+      expect(toasts.value).toMatchObject([{ kind: 'error' }])
+      expect(notices()[0]).toContain(lead)
+    },
+  )
+
+  it('en una oferta recién creada, si eliminarla falla lo dice en el diálogo', async () => {
+    vi.mocked(deleteJob).mockRejectedValue(OFFLINE)
+    const { click, alert } = await writeJob()
+    await click('Borrador')
+
+    await click('Eliminar oferta')
+    await click('Eliminar oferta')
+
+    expect(alert()).toBe('No pudimos conectar con el servidor.')
+  })
+})

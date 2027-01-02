@@ -2,8 +2,12 @@ import { EmployerProfileSchema, type EmployerProfile } from '@swipzen/shared/emp
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
-import { ApiRequestError } from '../../../src/api/client'
-import { getOwnProfile, saveOwnProfile } from '../../../src/api/employer/profile'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
+import {
+  getOwnProfile,
+  removeCompanyImage,
+  saveOwnProfile,
+} from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { useUpload } from '../../../src/composables/useUpload'
 import { deferred } from '../../deferred'
@@ -33,7 +37,7 @@ const NO_PROFILE = new ApiRequestError(404, 'NOT_FOUND', 'Completa el perfil de 
 const { toasts, dismiss } = useToast()
 
 async function mountProfile() {
-  const { wrapper } = await mountEmployer('/empresa/perfil')
+  const { wrapper, router } = await mountEmployer('/empresa/perfil')
   const main = wrapper.get('main')
   const button = (text: string) => main.findAll('button').find((b) => b.text() === text)!
   const field = (label: string) => {
@@ -46,6 +50,7 @@ async function mountProfile() {
   }
   return {
     main,
+    router,
     button,
     field,
     // What a screen reader reads after the name of the field: first its error, then its hint.
@@ -62,7 +67,11 @@ async function mountProfile() {
         .find((dt) => dt.text() === label)
         ?.element.parentElement?.querySelector('dd')
         ?.textContent?.trim(),
-    edit: () => button('Editar perfil').trigger('click'),
+    // The form comes with the profile, which is asked for again.
+    edit: async () => {
+      await button('Editar perfil').trigger('click')
+      await flushPromises()
+    },
     submit: async () => {
       await main.get('form').trigger('submit')
       await flushPromises()
@@ -88,6 +97,8 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const toast of toasts.value) dismiss(toast.id)
+  // What a test leaves on its way does not belong to the next one.
+  startNewSession()
 })
 
 describe('ficha de la empresa', () => {
@@ -606,4 +617,74 @@ describe('logo', () => {
     await flushPromises()
     expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
   })
+})
+
+const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
+
+// Each thing this screen saves, up to the request that is on its way.
+const SAVES = {
+  'el perfil': async (screen: Screen, answer: Promise<EmployerProfile>) => {
+    vi.mocked(saveOwnProfile).mockReturnValue(answer)
+    await screen.edit()
+    await screen.field('Teléfono').setValue('+56 9 1111 1111')
+    await screen.submit()
+  },
+  'el logo': async ({ main }: Screen, answer: Promise<EmployerProfile>) => {
+    upload.mockReturnValue(answer)
+    uploadError.value = 'No pudimos conectar con el servidor.'
+    await filePicker(main, /logo/).choose(new File(['png'], 'logo.png', { type: 'image/png' }))
+  },
+  'la imagen': async ({ button }: Screen, answer: Promise<EmployerProfile>) => {
+    vi.mocked(removeCompanyImage).mockReturnValue(answer)
+    await button('Cambiar imagen').trigger('click')
+    await button('Quitar').trigger('click')
+    await flushPromises()
+  },
+}
+type Screen = Awaited<ReturnType<typeof mountProfile>>
+
+const WITH_IMAGE: EmployerProfile = {
+  ...PROFILE,
+  imageFileId: '3e9d5c80-2b1f-4a6d-9c37-8f4e1b0a7d52',
+  imageShape: 'WIDE',
+}
+
+async function leaveWhileSaving(what: keyof typeof SAVES) {
+  const answer = deferred<EmployerProfile>()
+  vi.mocked(getOwnProfile).mockResolvedValue(WITH_IMAGE)
+  const screen = await mountProfile()
+  await SAVES[what](screen, answer.promise)
+  await screen.router.push('/empresa/matches')
+  await flushPromises()
+  return answer
+}
+
+describe('lo que se estaba guardando al cambiar de pantalla', () => {
+  it.each([
+    ['el perfil', 'No sabemos si se guardó el perfil de tu empresa.'],
+    ['el logo', 'No sabemos si se guardó el logo.'],
+    ['la imagen', 'No sabemos si se quitó la imagen.'],
+  ] as const)('si %s se queda sin respuesta, avisa en la otra', async (what, lead) => {
+    const answer = await leaveWhileSaving(what)
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: `${lead} No pudimos conectar con el servidor.` },
+    ])
+  })
+
+  it.each(['el perfil', 'el logo', 'la imagen'] as const)(
+    'si entretanto entra otra cuenta, %s no avisa ahí',
+    async (what) => {
+      const answer = await leaveWhileSaving(what)
+
+      startNewSession()
+      answer.resolve(PROFILE)
+      await flushPromises()
+
+      expect(toasts.value).toEqual([])
+    },
+  )
 })

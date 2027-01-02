@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { JobOfferForEmployer } from '@swipzen/shared/employer'
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
 import { currentSession } from '../../../api/client'
 import { changeJobStatus, deleteJob } from '../../../api/employer/jobs'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -9,7 +10,8 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
-import { isOutdated } from './jobErrors'
+import { useStillHere } from '../../candidate/applications/useStillHere'
+import { isNoAnswer, isOutdated } from './jobErrors'
 
 const props = defineProps<{ job: JobOfferForEmployer; disabled: boolean }>()
 const emit = defineEmits<{ closed: [job: JobOfferForEmployer]; deleted: []; outdated: [] }>()
@@ -19,16 +21,23 @@ const QUESTIONS = {
     action: 'Cerrar oferta',
     text: 'Dejará de aparecer en Explorar y no se puede volver a abrir.',
     variant: 'primary',
+    failed: 'No pudimos cerrar tu oferta.',
+    unanswered: 'No sabemos si se cerró tu oferta.',
   },
   delete: {
     action: 'Eliminar oferta',
     text: 'Desaparece de tus ofertas y de Explorar. No se puede deshacer.',
     variant: 'danger',
+    failed: 'No pudimos eliminar tu oferta.',
+    unanswered: 'No sabemos si se eliminó tu oferta.',
   },
 } as const
 
 const toast = useToast()
 const textId = useId()
+const isStillHere = useStillHere()
+const route = useRoute()
+const root = useTemplateRef<HTMLElement>('root')
 
 const asking = ref<keyof typeof QUESTIONS | null>(null)
 const running = ref(false)
@@ -45,14 +54,20 @@ function dismiss() {
   if (!running.value) asking.value = null
 }
 
+// The first save of a new offer changes the name of the route, and useStillHere takes it for leaving.
+async function isOnScreen() {
+  return (await isStillHere()) || (root.value !== null && route.params.id === props.job.id)
+}
+
 async function confirm() {
-  if (running.value) return
+  const question = asking.value
+  if (running.value || !question) return
   apiError.value = null
   running.value = true
   // The person may leave, sign out and in again while it is on its way.
   const session = currentSession()
   try {
-    if (asking.value === 'close') {
+    if (question === 'close') {
       const closed = await changeJobStatus(props.job.id, 'CLOSED')
       if (session !== currentSession()) return
       toast.show('Cerramos la oferta.', 'success')
@@ -65,7 +80,12 @@ async function confirm() {
     }
     asking.value = null
   } catch (error) {
-    if (isOutdated(error)) {
+    if (!(await isOnScreen())) {
+      // The dialog is gone with the screen.
+      if (session !== currentSession()) return
+      const { failed, unanswered } = QUESTIONS[question]
+      toast.show(`${isNoAnswer(error) ? unanswered : failed} ${apiErrorMessage(error)}`, 'error')
+    } else if (isOutdated(error)) {
       asking.value = null
       emit('outdated')
     } else {
@@ -78,7 +98,7 @@ async function confirm() {
 </script>
 
 <template>
-  <div class="flex flex-wrap gap-x-6 gap-y-3.5">
+  <div ref="root" class="flex flex-wrap gap-x-6 gap-y-3.5">
     <AppButton v-if="canClose" variant="ghost" :disabled="disabled" @click="ask('close')">
       Cerrar oferta
     </AppButton>
