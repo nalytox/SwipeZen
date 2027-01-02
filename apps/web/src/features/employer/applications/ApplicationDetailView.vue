@@ -118,7 +118,16 @@ function formatPeriod(start: string, end: string | null) {
   <div ref="root" tabindex="-1" class="pb-8 focus:outline-none">
     <template v-if="application">
       <p class="px-2 pt-6.5 pb-4.5 lg:px-0 lg:pb-7.5">
+        <!-- The deck only has who is still to be reviewed. -->
         <RouterLink
+          v-if="application.status === 'MATCH'"
+          :to="{ name: 'employer.matches' }"
+          class="link"
+        >
+          Volver a Matches
+        </RouterLink>
+        <RouterLink
+          v-else
           :to="{ name: 'employer.applicants', params: { id: application.jobOffer.id } }"
           class="link"
         >

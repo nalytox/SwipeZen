@@ -105,6 +105,13 @@ describe('detalle de postulación', () => {
     expect(main.get('a').attributes('href')).toBe(`/empresa/ofertas/${jobOffer.id}/postulantes`)
   })
 
+  it('de alguien con quien hizo Match, el enlace vuelve a Matches', async () => {
+    const { main } = await open({ ...MAIRA, status: 'MATCH' })
+
+    expect(main.get('a').text()).toBe('Volver a Matches')
+    expect(main.get('a').attributes('href')).toBe('/empresa/matches')
+  })
+
   it('sin preguntas no muestra "Lo que respondió"', async () => {
     const { headings } = await open({ ...MAIRA, answers: [] })
 

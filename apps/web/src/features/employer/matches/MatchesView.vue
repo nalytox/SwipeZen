@@ -90,7 +90,7 @@ async function showMore(event: MouseEvent) {
   loadingMore.value = false
   await nextTick()
   if (!movesFocus) return
-  const names = root.value?.querySelectorAll<HTMLElement>('article h2')
+  const names = root.value?.querySelectorAll<HTMLElement>('article h2 a')
   const firstNew = names?.[shownCount]
   if (firstNew) firstNew.focus()
   else if (button.isConnected) button.focus()
@@ -164,12 +164,18 @@ void loadJobs()
               <span class="h-[32px] w-[64px] rounded-b-full bg-ink" />
             </div>
             <div class="@container min-w-0 flex-1 basis-44">
+              <!-- Room between two lines for the underline. The margin takes it back from the ends, so
+                   a name of one line stays where the design has it. The title draws the focus: around
+                   the finger area of the link, it would cross out the text below. -->
               <h2
-                tabindex="-1"
-                class="leading-[1.06] font-bold tracking-[-0.02em]"
+                class="-my-[0.095em] w-fit max-w-full leading-[1.25] font-bold tracking-[-0.02em] has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink"
                 :style="fitWord(match.counterpart.name, '1.5625rem')"
               >
-                {{ match.counterpart.name }}
+                <RouterLink
+                  :to="{ name: 'employer.application', params: { id: match.applicationId } }"
+                  class="link max-w-full font-bold underline-offset-[0.2em] outline-none"
+                  >{{ match.counterpart.name }}</RouterLink
+                >
               </h2>
               <p
                 class="mt-1.25 text-pretty text-ink-muted"

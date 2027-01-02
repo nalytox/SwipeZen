@@ -2,11 +2,11 @@
 
 Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-28, con todo hasta el #30 en `main`.
+**Última actualización:** 2026-12-29, con el #31 y el #33 en `main`.
 
 ## Etapa actual
 
-Etapa 4, con sus cuatro tarjetas en revisión. El panel (B2.3), los postulantes (B4.1) y decidir (B4.2) van uno encima del otro. La API de Matches (B4.3) sale directo de `main`, y encima va el contacto en la lista. Los Matches de la empresa (B4.4) usan todo lo anterior y se fusionan al final. Después quedan las preguntas (B3.1) y el E2E del flujo completo (X4.1).
+Etapa 4. El panel (B2.3) y la API de Matches (B4.3) ya están en `main`. Siguen, uno encima del otro, los postulantes (B4.1), decidir (B4.2), los Matches de la empresa (B4.4), el cambio de contrato D-033 y el enlace de un Match a su postulación. El contacto en la lista de Matches (D-032) sale directo de `main`. Las preguntas (B3.1) van aparte, y después queda el E2E del flujo completo (X4.1).
 
 ## Tarjetas
 
@@ -16,12 +16,12 @@ Etapa 4, con sus cuatro tarjetas en revisión. El panel (B2.3), los postulantes 
 | E1.1 | Fusionada | feat/e1.1-api-base | [#4](https://github.com/nalytox/SwipZen/pull/4) |
 | B2.1 | Fusionada | feat/b2.1-api-perfil-empresa, feat/b2.1-pantalla-perfil, feat/b2.1-imagen-empresa | [#8](https://github.com/nalytox/SwipZen/pull/8), [#17](https://github.com/nalytox/SwipeZen/pull/17), [#25](https://github.com/nalytox/SwipeZen/pull/25) |
 | B2.2 | Fusionada | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
-| B2.3 | En revisión (PR abierto) | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
-| B4.1 | En revisión (PR abierto), encima de B2.3 | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
+| B2.3 | Fusionada | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
+| B4.1 | En revisión (PR abierto) | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
 | B4.2 | En revisión (PR abierto), encima de B4.1 | feat/b4.2-decidir | [#37](https://github.com/nalytox/SwipeZen/pull/37) |
-| B4.3 | En revisión (PR abierto): la API, directo desde `main`, y el contacto en la lista (D-032), encima | feat/b4.3-matches, feat/b4.3-contacto-lista | [#33](https://github.com/nalytox/SwipeZen/pull/33), [#38](https://github.com/nalytox/SwipeZen/pull/38) |
-| B4.4 | En revisión (PR abierto), encima de B4.2 y B4.3 | feat/b4.4-matches-empresa | [#39](https://github.com/nalytox/SwipeZen/pull/39) |
-| B3.1 | Lista | | |
+| B4.3 | Fusionada la API. En revisión el contacto en la lista (D-032) | feat/b4.3-matches, feat/b4.3-contacto-lista | [#33](https://github.com/nalytox/SwipeZen/pull/33), [#38](https://github.com/nalytox/SwipeZen/pull/38) |
+| B4.4 | En revisión (PR abierto), encima de B4.2 y del contacto en la lista. El enlace a la postulación, encima de D-033 | feat/b4.4-matches-empresa, feat/b4.4-enlace-postulacion | [#39](https://github.com/nalytox/SwipeZen/pull/39), [#43](https://github.com/nalytox/SwipeZen/pull/43) |
+| B3.1 | En curso | feat/b3.1-preguntas | |
 | X4.1 | Bloqueada: espera B3.1 y las fusiones de la Etapa 4 | | |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
@@ -36,6 +36,7 @@ Fuera de tarjeta, cada uno en su `chore(shared)`:
 | Datos para filtros e imagen de la empresa (D-028) | Fusionado | [#18](https://github.com/nalytox/SwipeZen/pull/18) |
 | Niveles de afinidad (D-029) y contacto de la empresa (D-030) | Fusionado. Solo documentos | [#21](https://github.com/nalytox/SwipeZen/pull/21) |
 | Reglas de los niveles (D-031) | Fusionado. Solo documentos | [#29](https://github.com/nalytox/SwipeZen/pull/29) |
+| El Match trae el id de su postulación (D-033) | En revisión, encima del #39 | [#42](https://github.com/nalytox/SwipeZen/pull/42) |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -67,11 +68,12 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Notas
 
-- **Desde un Match, la empresa no puede volver al CV ni a la carta de esa persona.** El Match no trae el id de su postulación, y después de aceptar tampoco hay otra entrada a ese detalle. Propuesta: que `MatchSummary` traiga `applicationId` (`chore(shared)`) y que el nombre lleve a la postulación. La lámina `empresa/05` no dibuja ese enlace, así que lo decide Arnaldo.
-- Matches de la empresa (B4.4) y del candidato (A4.2) son la misma pantalla con otros textos. Con las dos en `main`, conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas y `isFocusLost`, que también usa el detalle de postulación. Mientras tanto, A puede sacarle a la suya el margen derecho en el teléfono: a 375 px parte en dos un correo de 26 letras, que en la lámina va en una línea. En el mismo `chore(shared)` se puede borrar `SampleNotice`, que ya no usa nadie.
+- **De alguien aceptado que todavía no confirma, la empresa no puede volver al CV ni a la carta.** Sale de postulantes al decidir y aparece en Matches recién cuando confirma. Con D-033 ya se puede volver desde un Match; falta una entrada para los aceptados, que la lámina tampoco dibuja, así que lo decide Arnaldo.
+- Límites conocidos del enlace desde un Match (B4.4): al volver, la lista parte de cero y se pierde la oferta elegida en el filtro, igual que en el panel; se arregla para los dos guardando el filtro en la dirección, como en Explorar. Y en ese detalle el menú sigue marcando Ofertas, porque depende de la ruta: cambiarlo pide tocar `RoleLayout`, que es común.
+- Matches de la empresa (B4.4) y del candidato (A4.2) son la misma pantalla con otros textos, salvo que en la de la empresa el nombre es un enlace. Con las dos en `main`, conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas y `isFocusLost`, que también usa el detalle de postulación. Mientras tanto, A puede sacarle a la suya el margen derecho en el teléfono: a 375 px parte en dos un correo de 26 letras, que en la lámina va en una línea. En el mismo `chore(shared)` se puede borrar `SampleNotice`, que ya no usa nadie.
 - B2.3 es solo el panel. `POST /employer/jobs/:id/image` no se hizo: la tarjeta muestra la imagen de la empresa (D-028).
 - Límites conocidos de la imagen y el logo: si la persona sale mientras sube y vuelve antes de que termine, no se ve hasta recargar (igual que el CV en A2.2). Si la base falla justo después de guardar el archivo nuevo, ese archivo queda huérfano; A2.2 lo resolvió con `discardUpload`, que se puede llevar a `storage/`.
-- Propuesta de `chore(shared)`, de lo que apareció en B2.1: un nombre de archivo con un carácter nulo da 500 en cualquier subida; un email inválido responde "Inválido dirección de correo electrónico" (texto de Zod); las subidas no tienen límite por cuenta; y las imágenes públicas conservan sus metadatos (una foto de celular puede traer la ubicación) y no tienen tope de píxeles.
+- Propuesta de `chore(shared)`, de lo que apareció en B2.1: un email inválido responde "Inválido dirección de correo electrónico" (texto de Zod); las subidas no tienen límite por cuenta; y las imágenes públicas conservan sus metadatos (una foto de celular puede traer la ubicación) y no tienen tope de píxeles.
 - Propuesta de `chore(shared)`: al rechazar un archivo, `useUpload` dice lo mismo para el CV y para el logo, y el aviso por tamaño llega recién cuando terminó de subir. Con los límites de cada tipo en `common`, la web puede avisar antes y con el texto que corresponde.
 - Propuesta de `chore(shared)`: índice único en `token_hash` de `password_reset_tokens` y borrar las filas vencidas de las dos tablas de tokens. Con pocos usuarios no se nota. El refresh ya busca por clave primaria (D-024).
 - Propuesta de `chore(shared)`, de lo que apareció en B4.1: llevar a `lib/` el cursor por fecha e id, que hoy está en `feed.service.ts` y en los postulantes, que son casi iguales; llevar `fetchFile` a una zona común, porque la empresa ya la usa; y un mínimo de 16 px para el título de `CardFace`, que con un apellido largo y la letra al 200 % queda en 12.
