@@ -61,7 +61,7 @@ def test_counts_the_right_marks_in_total_and_by_kind(folder, capsys):
     assert "Marcas bien: 3 de 4 (75%)" in printed
     assert "cumple: 2 de 2 (100%)" in printed and "no: 1 de 2 (50%)" in printed
     assert "parecido: sin datos" in printed
-    assert "comun.examen unir" in printed
+    assert "comun.examen comparar" in printed
 
 
 def test_says_row_by_row_what_is_missing_or_wrong(folder, capsys):

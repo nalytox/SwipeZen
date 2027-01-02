@@ -106,7 +106,7 @@ def main(arguments=None):
         print(f"  {mark}: {_share(own_right, own_total)}")
     print(
         "Sirven si coinciden con Qwen tanto como entre ustedes (docs/AFINIDAD.md): compara con el "
-        "porcentaje de marcas que muestra python -m comun.examen unir."
+        "porcentaje de marcas que muestra python -m comun.examen comparar."
     )
     return 1 if problems else 0
 

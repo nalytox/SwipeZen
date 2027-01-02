@@ -94,15 +94,15 @@ Los títulos chilenos ("Ingeniero de ejecución") no están en ESCO. Por ahora e
 python -m comun.revisar
 ```
 
-Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por fila lo que falta o no corresponde. Sirven si coinciden con Qwen tanto como entre ustedes: ese porcentaje lo muestra `python -m comun.examen unir`. La planilla que ya existe no se vuelve a escribir. Si cambian las etiquetas y quieren revisar de nuevo, borren `revision.csv` y `revision.jsonl`.
+Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por fila lo que falta o no corresponde. Sirven si coinciden con Qwen tanto como entre ustedes: ese porcentaje lo muestra `python -m comun.examen comparar`. La planilla que ya existe no se vuelve a escribir. Si cambian las etiquetas y quieren revisar de nuevo, borren `revision.csv` y `revision.jsonl`.
 
 ## El examen
 
-Son 400 parejas de oferta y persona que etiquetan Arnaldo y Felipe a mano. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
+Son 400 parejas de oferta y persona que Arnaldo y Felipe etiquetan a mano. Hay 100 que marcan los dos, cada uno por su lado, para ver cuánto coinciden. Las otras 300 se reparten, 150 para cada uno. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
 
 Se hace después de correr `1_inventar.ipynb` completo. El paso 1 avisa si en `datos/examen/` hay menos de 80 ofertas o de 240 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
 
-Los tres comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
+Los cuatro comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
 
 ```python
 from google.colab import drive
@@ -115,7 +115,7 @@ Después, cada comando va en su propia celda con un `!` adelante, como `!python 
 
 Las planillas (`.csv`) se abren con Excel o Google Sheets. Guárdalas con el mismo nombre y como CSV, en `datos/examen/`. Con Google Sheets: *Archivo > Descargar > Valores separados por comas*, y al subirla a Drive elige actualizar la que ya está.
 
-En la carpeta tiene que quedar una sola planilla de cada una, con su nombre. Sheets las baja como `parejas_felipe - parejas_felipe.csv`: cámbiale el nombre antes de subirla. Si queda otro `.csv` cuyo nombre contiene el de la planilla, los comandos se detienen y dicen cuál sobra. En Excel elige *CSV UTF-8*: con *CSV* a secas, signos como "≥" quedan como "?".
+En la carpeta tiene que quedar una sola planilla de cada una, con su nombre. Sheets las baja como `comunes_felipe - comunes_felipe.csv`: cámbiale el nombre antes de subirla. Si queda otro `.csv` cuyo nombre contiene el de la planilla, los comandos se detienen y dicen cuál sobra. En Excel elige *CSV UTF-8*: con *CSV* a secas, signos como "≥" quedan como "?".
 
 ### Paso 1: los requisitos (juntos)
 
@@ -127,13 +127,13 @@ Crea `datos/examen/requisitos.csv`, con una fila por oferta. En `obligatorio_1`,
 
 Son 80 avisos, y cada requisito que agreguen se marca después en unas 5 parejas.
 
-### Paso 2: las marcas (cada uno por su lado)
+### Paso 2: las 100 en común (cada uno por su lado)
 
 ```bash
 python -m comun.examen parejas
 ```
 
-Crea `parejas_arnaldo.csv` y `parejas_felipe.csv`, iguales. Cada uno abre solo la suya. Hay una fila por requisito de cada pareja, y se llena así:
+Crea dos planillas por persona, y cada uno abre solo las suyas. Primero va `comunes_arnaldo.csv` o `comunes_felipe.csv`, que traen lo mismo. Hay una fila por requisito de cada pareja, y se llena así:
 
 | Columna | Qué va |
 |---|---|
@@ -143,15 +143,29 @@ Crea `parejas_arnaldo.csv` y `parejas_felipe.csv`, iguales. Cada uno abre solo l
 
 Al lado de cada experiencia aparece cuánto duró. Si dos se cruzan en el tiempo, ese tramo se cuenta una vez.
 
-Es el paso largo: 400 parejas por persona, con 400 respuestas de `mismo_rubro`, 400 de `años` y una marca por requisito (con 4 por aviso serían 1.600). No está medido cuánto demora. A 3 minutos por pareja serían unas 20 horas cada uno, así que conviene repartirlo en varios días.
+### Paso 3: comparar (juntos)
 
-### Paso 3: juntar (juntos)
+```bash
+python -m comun.examen comparar
+```
+
+Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez.
+
+Háganlo antes de seguir, porque las que faltan las mira una sola persona y los dos tienen que marcar con el mismo criterio. Como guía, un kappa de 0,6 o más suele contarse como un buen acuerdo. Con menos, conviene aclarar primero en qué leen distinto.
+
+### Paso 4: las 150 de cada uno (por su lado)
+
+Cada uno llena `propias_arnaldo.csv` o `propias_felipe.csv`, igual que las comunes. No hay que correr nada.
+
+### Paso 5: juntar (juntos)
 
 ```bash
 python -m comun.examen unir
 ```
 
-Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez: ahí queda `examen.jsonl`. El trabajo depende de cuánto no coincidan.
+Revisa también las planillas propias y deja `examen.jsonl`. Una en blanco o con errores detiene todo y dice qué falta.
+
+Entre las dos planillas son 250 parejas por persona. No está medido cuánto demora: a 3 minutos por pareja serían unas 12 horas y media cada uno, 5 en las comunes y 7 y media en las propias. Conviene repartirlo en varios días.
 
 En `sin_nivel.csv` quedan las parejas que caen en algo de "Por decidir": no entran al examen. Cuando lo decidan y el código cambie, basta con correr `unir` de nuevo, sin volver a marcar.
 

@@ -2,6 +2,7 @@
 
     python -m comun.examen requisitos
     python -m comun.examen parejas
+    python -m comun.examen comparar
     python -m comun.examen unir
 
 Ninguna IA propone requisitos ni marcas: los ponen Arnaldo y Felipe.
@@ -30,6 +31,8 @@ from comun.niveles import (
 
 SEED = 20261226
 PAIRS = 400
+# De esas, las que marcan los dos por separado, para ver cuánto coinciden. El resto se reparte.
+COMMON = 100
 # Las del examen en comun/1_inventar.ipynb.
 OFFERS = 80
 # Mitad de la misma ocupación, un cuarto de cercanas y un cuarto de otras.
@@ -46,6 +49,8 @@ PAIR_COLUMNS = ["pareja", "oferta", "perfil", "requisito", "tipo", "marca", FIEL
 DIFFERENCE_COLUMNS = ["pareja", "tipo", "requisito", "oferta", "perfil", *LABELERS, "acuerdo"]
 # Excel y Sheets toman como fórmula una celda que empieza así.
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# Una planilla en blanco tiene cientos.
+SHOWN_PROBLEMS = 30
 
 
 def write_sheet(path, columns, rows):
@@ -261,8 +266,32 @@ def choose_pairs(offers, profiles, seed, total=PAIRS):
     return sorted(chosen, key=lambda p: (hashlib.sha256(p[1]["id"].encode()).digest(), turn(p)))
 
 
+def share_out(chosen):
+    """{oferta: quiénes marcan sus parejas}. Por ofertas enteras, para que cada uno lea menos avisos."""
+    sizes = Counter(offer["id"] for _, offer in chosen)
+    turns, common, own = {}, 0, Counter()
+    # Vienen en un orden al azar, así que las primeras se parecen al resto.
+    for offer, size in sizes.items():
+        if common < len(chosen) * COMMON / PAIRS:
+            turns[offer] = list(LABELERS)
+            common += size
+        else:
+            name = min(LABELERS, key=lambda name: own[name])
+            turns[offer] = [name]
+            own[name] += size
+    return turns
+
+
+def common_sheet(folder, name):
+    return folder / f"comunes_{name}.csv"
+
+
+def own_sheet(folder, name):
+    return folder / f"propias_{name}.csv"
+
+
 def make_pair_sheets(folder):
-    paths = [folder / f"parejas_{name}.csv" for name in LABELERS]
+    paths = [sheet(folder, name) for sheet in (common_sheet, own_sheet) for name in LABELERS]
     existing = [path.name for path in [*paths, folder / "parejas.jsonl"] if path.exists()]
     if existing:
         print(f"Ya existe {', '.join(existing)} y no se toca nada.")
@@ -276,14 +305,16 @@ def make_pair_sheets(folder):
         [offers[offer] for offer in requirements], _records(folder, "perfiles.jsonl"), SEED
     )
 
-    pairs, rows = [], []
+    turns = share_out(chosen)
+    pairs, common, own = [], [], {name: [] for name in LABELERS}
     for number, (person, offer) in enumerate(chosen, 1):
         pair_id = f"p{number:03}"
-        wanted = requirements[offer["id"]]
+        wanted, labelers = requirements[offer["id"]], turns[offer["id"]]
         pairs.append({
             "pairId": pair_id,
             "offerId": offer["id"],
             "profileId": person["id"],
+            "labelers": labelers,
             "requirements": [{"kind": kind, "text": text} for kind, text in wanted],
         })
         shared = {
@@ -291,17 +322,22 @@ def make_pair_sheets(folder):
             "oferta": f"{offer['offer']['title']}\n{offer_text(offer['offer'])}",
             "perfil": profile_text(person["profile"]),
         }
+        rows = common if len(labelers) > 1 else own[labelers[0]]
         rows += [{**shared, "requisito": text, "tipo": kind} for kind, text in wanted]
 
-    for path in paths:
-        write_sheet(path, PAIR_COLUMNS, rows)
+    for name in LABELERS:
+        write_sheet(common_sheet(folder, name), PAIR_COLUMNS, common)
+        write_sheet(own_sheet(folder, name), PAIR_COLUMNS, own[name])
     # Es la lista oficial: así se nota si alguien borra una fila, aunque sea en las dos planillas.
     write_lines(folder / "parejas.jsonl", pairs)
     kinds = Counter(closeness(person, offer) for person, offer in chosen)
     print(
-        f"{len(pairs)} parejas ({kinds['misma']} de la misma ocupación, {kinds['cercana']} "
-        f"cercanas y {kinds['otra']} de otras), {len(rows)} marcas para cada uno."
+        f"{len(pairs)} parejas: {kinds['misma']} de la misma ocupación, {kinds['cercana']} "
+        f"cercanas y {kinds['otra']} de otras."
     )
+    counts = Counter(tuple(pair["labelers"]) for pair in pairs)
+    alone = " y ".join(f"{counts[name,]} solo {name.capitalize()}" for name in LABELERS)
+    print(f"{counts[LABELERS]} las marcan los dos, {alone}.")
     return 0
 
 
@@ -461,18 +497,31 @@ def _agreements(folder, sheet, differences):
     return agreed, problems
 
 
-def join(folder):
-    pairs = guardado.read(_existing(folder / "parejas.jsonl", "Corre antes el paso de parejas."))
+def _stop(problems):
+    shown = problems[:SHOWN_PROBLEMS]
+    rest = [f"Y {len(problems) - len(shown)} más."] if len(problems) > len(shown) else []
+    raise ValueError("\n".join([*shown, *rest, "No se escribió nada."]))
+
+
+def _pairs(folder):
+    return guardado.read(_existing(folder / "parejas.jsonl", "Corre antes el paso de parejas."))
+
+
+def _marked_by(pairs, *labelers):
+    return [pair for pair in pairs if pair["labelers"] == [*labelers]]
+
+
+def _common_answers(folder, pairs):
+    """Las respuestas de las parejas en común, o None si falta acordar alguna."""
+    pairs = _marked_by(pairs, *LABELERS)
     (first, problems), (second, more) = (
-        _read_answers(folder / f"parejas_{name}.csv", pairs) for name in LABELERS
+        _read_answers(common_sheet(folder, name), pairs) for name in LABELERS
     )
     if problems + more:
-        print("\n".join([*problems, *more, "No se escribió nada."]))
-        return 1
-    offers = {r["id"]: r["offer"] for r in _records(folder, "ofertas.jsonl")}
+        _stop(problems + more)
     sheet = {
         row["pareja"].strip(): {"oferta": row["oferta"], "perfil": row["perfil"]}
-        for row in read_sheet(folder / f"parejas_{LABELERS[0]}.csv", PAIR_COLUMNS)
+        for row in read_sheet(common_sheet(folder, LABELERS[0]), PAIR_COLUMNS)
     }
     keys = [
         (pair["pairId"], kind, text)
@@ -489,8 +538,33 @@ def join(folder):
     if len(agreed) < len(differences):
         print("\n".join(problems))
         print("Completa la columna acuerdo de desacuerdos.csv y vuelve a correr este paso.")
+        return None
+    return {**first, **agreed}
+
+
+def compare(folder):
+    if _common_answers(folder, _pairs(folder)) is not None:
+        print(
+            "Listas las que marcan los dos. Ahora cada uno llena su propias_<nombre>.csv, y al "
+            "final va el paso unir."
+        )
+    return 0
+
+
+def join(folder):
+    pairs = _pairs(folder)
+    offers = {r["id"]: r["offer"] for r in _records(folder, "ofertas.jsonl")}
+    answers = _common_answers(folder, pairs)
+    if answers is None:
         return 0
-    _write_exam(folder, pairs, offers, {**first, **agreed})
+    problems = []
+    for name in LABELERS:
+        own, more = _read_answers(own_sheet(folder, name), _marked_by(pairs, name))
+        answers.update(own)
+        problems += more
+    if problems:
+        _stop(problems)
+    _write_exam(folder, pairs, offers, answers)
     return 0
 
 
@@ -539,7 +613,12 @@ def _write_exam(folder, pairs, offers, answers):
         )
 
 
-STEPS = {"requisitos": make_requirements_sheet, "parejas": make_pair_sheets, "unir": join}
+STEPS = {
+    "requisitos": make_requirements_sheet,
+    "parejas": make_pair_sheets,
+    "comparar": compare,
+    "unir": join,
+}
 
 
 def main(arguments=None):
