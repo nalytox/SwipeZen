@@ -71,7 +71,7 @@ describe('useAuthStore', () => {
 
   it('login propaga el error de la API y no deja sesión', async () => {
     vi.mocked(authApi.login).mockRejectedValueOnce(
-      new ApiRequestError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.'),
+      new ApiRequestError(401, 'INVALID_CREDENTIALS', 'Correo o contraseña incorrectos.'),
     )
     const store = useAuthStore()
 

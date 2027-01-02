@@ -56,10 +56,10 @@ Formato único de respuesta:
 | `VALIDATION_ERROR` | 400 | La entrada no cumple el esquema o falta una respuesta obligatoria |
 | `TOKEN_INVALID` | 400 | Token de restablecimiento usado o vencido |
 | `UNAUTHENTICATED` | 401 | Sin sesión, token vencido o refresh inválido |
-| `INVALID_CREDENTIALS` | 401 | Email o contraseña incorrectos |
+| `INVALID_CREDENTIALS` | 401 | Correo o contraseña incorrectos |
 | `FORBIDDEN` | 403 | Rol incorrecto o archivo sin permiso |
 | `NOT_FOUND` | 404 | No existe o no es del usuario |
-| `EMAIL_TAKEN` | 409 | Registro con un email que ya existe |
+| `EMAIL_TAKEN` | 409 | Registro con un correo que ya existe |
 | `ALREADY_SWIPED` | 409 | Segundo swipe sobre la misma oferta |
 | `JOB_NOT_OPEN` | 409 | La oferta no está `ACTIVE` |
 | `INVALID_JOB_STATUS` | 409 | Cambio de estado de oferta no permitido (D-010) |

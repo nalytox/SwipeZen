@@ -405,7 +405,7 @@ function notifyFailure(failure: ApplyFailure, isUncertain: boolean) {
       </AppCard>
 
       <AppCard v-else as="p" class="px-[24px]!">
-        Al confirmar, {{ offer.companyName }} podrá ver {{ shared }}. El email y el teléfono de tu
+        Al confirmar, {{ offer.companyName }} podrá ver {{ shared }}. El correo y el teléfono de tu
         perfil solo se comparten si hay un Match, pero tu CV se ve completo.
       </AppCard>
 

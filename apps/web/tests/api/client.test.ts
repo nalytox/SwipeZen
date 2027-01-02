@@ -170,7 +170,7 @@ describe('apiFetch', () => {
     configureAuth({ getToken: () => null, refresh, onAuthFailure })
     fetchMock.mockResolvedValueOnce(
       json(401, {
-        error: { code: 'INVALID_CREDENTIALS', message: 'Email o contraseña incorrectos.' },
+        error: { code: 'INVALID_CREDENTIALS', message: 'Correo o contraseña incorrectos.' },
       }),
     )
 

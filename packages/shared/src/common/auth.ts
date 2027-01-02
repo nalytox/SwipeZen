@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { RoleSchema } from './enums'
 
-export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254))
+export const EmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ error: 'Ingresa un correo válido.' }).max(254))
 
 export const PasswordSchema = z
   .string()

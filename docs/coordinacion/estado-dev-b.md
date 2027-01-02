@@ -90,7 +90,6 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 - Matches de la empresa y del candidato son la misma pantalla con otros textos, salvo el enlace del nombre. Conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas, `isFocusLost`, `fetchFile` y `formatPeriod`. En ese mismo cambio se borra `SampleNotice`, que ya no usa nadie.
 - Si una empresa escribe dos teléfonos en el mismo campo, el enlace para llamar los junta.
 - Si la persona sale mientras sube el logo o la imagen y vuelve antes de que termine, no se ve hasta recargar, igual que el CV en A2.2.
-- Un email inválido responde "Inválido dirección de correo electrónico", que es el texto de Zod.
 - B2.3 es solo el panel. `POST /employer/jobs/:id/image` no se hizo: la tarjeta muestra la imagen de la empresa (D-028).
 - Tras un rechazo o un retiro, la empresa sigue viendo el perfil y la carta: D-008 solo corta el CV y la foto.
 - Cada worktree puede tener su base de test con `DATABASE_URL_TEST` en su `.env`: si no existe, se crea sola. Los tests de la API se corren desde `apps/api` o con `npm test`.

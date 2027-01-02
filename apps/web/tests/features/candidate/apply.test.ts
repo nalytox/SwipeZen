@@ -698,7 +698,7 @@ describe('los cinco pasos', () => {
     )
     // The phone and the email are usually written in the CV.
     expect(main.text()).toContain(
-      'El email y el teléfono de tu perfil solo se comparten si hay un Match, pero tu CV se ve completo.',
+      'El correo y el teléfono de tu perfil solo se comparten si hay un Match, pero tu CV se ve completo.',
     )
     expect(apply).not.toHaveBeenCalled()
 
