@@ -134,6 +134,7 @@ test('quien postula aparece en el mazo y en el detalle, con su carta y su CV, si
     .click()
   await expect(onCard(page)).toHaveText('Rocío Paredes')
   await expect(card(page)).toContainText('Tapicera')
+  await pauseBetweenClicks(page)
   await expectNoContact()
   await expectCleanLayout(page)
 
@@ -402,6 +403,7 @@ for (const percent of [100, 200]) {
     await page.goto(deckOf(seedId(101)))
     await expect(onCard(page)).toHaveText(LONG_NAME)
     await expect(button(page, 'Aceptar')).toBeVisible()
+    await pauseBetweenClicks(page)
     await check()
     // The card clamps its title at four lines, which would cut a name downwards. Counted on the
     // text, since the height of the heading is off by the tails of its letters.

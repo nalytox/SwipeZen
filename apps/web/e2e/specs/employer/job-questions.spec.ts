@@ -41,6 +41,9 @@ const editorButtons = (page: Page) =>
   page.getByRole('button', { name: /^(Agregar pregunta|(Subir|Bajar|Quitar) pregunta \d+)$/ })
 const titleOf = (page: Page) => page.getByRole('heading', { level: 1 })
 
+// The editor ignores a second pointer click for a moment, so a double click does not act twice.
+const pauseBetweenClicks = (page: Page) => page.waitForTimeout(600)
+
 async function writeQuestions(page: Page, questions: Question[]) {
   for (const [index, { text, isRequired }] of questions.entries()) {
     await addButton(page).click()
@@ -153,8 +156,10 @@ test('la empresa arma sus preguntas en la pantalla y quien postula las ve en ese
   await writeQuestions(page, [required(a), required(b), optional, required(d)])
   await button(page, 'Subir pregunta 3').click()
   await expectQuestions(page, [required(a), optional, required(b), required(d)])
+  await pauseBetweenClicks(page)
   await button(page, 'Bajar pregunta 1').click()
   await expectQuestions(page, [optional, required(a), required(b), required(d)])
+  await pauseBetweenClicks(page)
   await button(page, 'Quitar pregunta 3').click()
   const kept = [optional, required(a), required(d)]
   await expectQuestions(page, kept)

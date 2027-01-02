@@ -21,6 +21,9 @@ export async function openDeck(page: Page, title: string) {
   await offerCard(page, title)
     .getByRole('link', { name: `Revisar postulantes de ${title}` })
     .click()
+  // The deck also ignores clicks for a moment when its first card shows up.
+  await expect(page.getByRole('button', { name: 'Aceptar', exact: true })).toBeVisible()
+  await pauseBetweenClicks(page)
 }
 
 // As the company of the page. Gives the id of the offer.
