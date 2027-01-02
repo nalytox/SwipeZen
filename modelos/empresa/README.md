@@ -10,7 +10,7 @@ Revisa cada requisito del aviso contra el perfil y marca `cumple`, `parecido` o 
 | `resultado.py` | El nivel, con `employer_level` de `comun/niveles.py`, y la frase |
 | `datos.py` | Lee las etiquetas y reparte las ofertas |
 | `entrenar.py` | Arma los ejemplos y reentrena |
-| `medir_requisitos.py` | Confusión, "cumple" falsos, niveles 2 y 3 y la lista de errores |
+| `medir_requisitos.py` | F1 macro, confusión, "cumple" falsos, niveles 2 y 3, la comparación y la lista de errores |
 | `examen.py` | Lee el examen de `comun/examen.py` y lo mide con `comun/medir.py` |
 | `1_partida.ipynb` | La nota del modelo sin entrenar |
 | `2_entrenar.ipynb` | Entrena y compara con esa nota |
@@ -27,7 +27,7 @@ En `datos/entrenamiento/` de tu Drive tienen que estar `ofertas.jsonl`, `perfile
 2. Abre `empresa/1_partida.ipynb` con Colab, elige *GPU T4* y usa *Ejecutar todas*.
 3. Copia la nota en `RESULTADOS.md` y lee los 20 errores.
 4. Deja unos 12 GB libres en Drive y corre `empresa/2_entrenar.ipynb` igual. Si Colab se corta, ejecuta todo de nuevo.
-5. Copia las dos notas en `RESULTADOS.md` y lee los 30 errores. El modelo nuevo se acepta solo si le gana al de partida.
+5. Copia las dos notas y la comparación en `RESULTADOS.md` y lee los 30 errores. El modelo nuevo se acepta solo si le gana al de partida: la última celda lo dice.
 6. Armen el examen con `comun/examen.py` (ver el [README de `modelos/`](../README.md#el-examen)).
 7. Cuando no quede nada por ajustar, abre `empresa/3_examen.ipynb` con Colab, cambia `MEASURE_EXAM = False` por `True`, elige *GPU T4* y usa *Ejecutar todas*. Se hace una sola vez. Si todavía no hay modelo entrenado, lo dice y mide solo el de partida.
 
@@ -44,6 +44,7 @@ No arrastres la carpeta `modelos/` entera ni toques `datos/`. Drive puede dejar 
 
 ## Qué mide la nota y qué no
 
+- Decide el F1 macro por requisito, siempre que los "cumple" falsos (de los que el modelo marcó `cumple`, cuántos no lo eran) no suban. La diferencia entre los dos modelos lleva un intervalo del 95 %, sacando ofertas completas con reemplazo 1.000 veces. Si el intervalo pasa por cero, puede ser azar.
 - Compara contra las etiquetas de Qwen, no contra personas. Solo el examen dice si acierta.
 - El nivel "real" se calcula de esas marcas con `employer_level`, la regla de la empresa. El `level` de las etiquetas es el del candidato.
 - El 10 % de las ofertas se aparta para medir y otro 10 % para validar. Ninguna de las que se miden sirvió para entrenar.

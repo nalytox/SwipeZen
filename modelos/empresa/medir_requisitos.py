@@ -2,12 +2,15 @@
 
 import random
 
+import numpy as np
+
 from comun.niveles import MARKS, MEETS
 from empresa.datos import real_level
 
 # Los años se consideran iguales si difieren en medio año o menos.
 YEARS_TOLERANCE = 0.5
 FALSE_MEETS = "dijo cumple y era"
+SAMPLES = 1000
 
 
 def compare(items, predictions):
@@ -49,6 +52,78 @@ def _share(part, whole):
     return {"part": part, "whole": whole, "value": part / whole if whole else None}
 
 
+def _confusion(real, predicted):
+    table = np.zeros((len(MARKS), len(MARKS)))
+    for was, said in zip(real, predicted, strict=True):
+        table[MARKS.index(was), MARKS.index(said)] += 1
+    return table
+
+
+def _f1_macro(tables):
+    """De una o varias matrices de confusión. Una marca que no está ni se dice cuenta 0."""
+    hits = np.diagonal(tables, axis1=-2, axis2=-1)
+    size = tables.sum(axis=-1) + tables.sum(axis=-2)
+    return (2 * hits / np.maximum(size, 1)).mean(axis=-1)
+
+
+def _false_meets(table):
+    said = table[:, MARKS.index(MEETS)]
+    wrong = said.sum() - said[MARKS.index(MEETS)]
+    return float(wrong / said.sum()) if said.sum() else 0.0
+
+
+def versus(items, before, after, seed, samples=SAMPLES):
+    """Dos modelos sobre las mismas parejas: diferencia de F1 macro, con un intervalo del 95 %.
+
+    Se sacan ofertas completas con reemplazo, porque las parejas de una oferta se parecen.
+    """
+    offers = sorted({item["offer_id"] for item in items})
+    tables = np.zeros((2, len(offers), len(MARKS), len(MARKS)))
+    for model, predictions in enumerate((before, after)):
+        for item, found in zip(items, predictions, strict=True):
+            tables[model, offers.index(item["offer_id"])] += _confusion(item["marks"], found.marks)
+    old, new = tables.sum(axis=1)
+    drawn = np.random.default_rng(seed).integers(len(offers), size=(samples, len(offers)))
+    resampled = tables[:, drawn].sum(axis=2)
+    low, high = np.percentile(_f1_macro(resampled[1]) - _f1_macro(resampled[0]), [2.5, 97.5])
+    return {
+        "offers": len(offers),
+        "f1_before": float(_f1_macro(old)),
+        "f1_after": float(_f1_macro(new)),
+        "difference": float(_f1_macro(new) - _f1_macro(old)),
+        "low": float(low),
+        "high": float(high),
+        "false_meets_before": _false_meets(old),
+        "false_meets_after": _false_meets(new),
+    }
+
+
+def _decimal(value, sign=""):
+    return f"{value:{sign}.3f}".replace(".", ",")
+
+
+def verdict(result):
+    """La diferencia y, en la última línea, si el nuevo le gana."""
+    before, after = result["false_meets_before"], result["false_meets_after"]
+    if after > before:
+        last = 'No le gana: los "cumple" falsos suben.'
+    elif result["offers"] > 1 and result["low"] > 0:
+        last = 'Le gana: sube el F1 macro y los "cumple" falsos no suben.'
+    elif result["offers"] > 1 and result["high"] < 0:
+        last = "No le gana: el F1 macro baja."
+    else:
+        last = "La diferencia es tan chica que puede ser azar."
+    return "\n".join([
+        f"F1 macro por requisito: {_decimal(result['f1_before'])} sin entrenar y "
+        f"{_decimal(result['f1_after'])} entrenado",
+        f"Diferencia: {_decimal(result['difference'], '+')}, con un intervalo del 95 % de "
+        f"{_decimal(result['low'], '+')} a {_decimal(result['high'], '+')} "
+        f"({result['offers']} ofertas)",
+        f'"Cumple" falsos: {before:.0%} sin entrenar y {after:.0%} entrenado',
+        last,
+    ])
+
+
 def measure(rows, levels):
     confusion = {real: dict.fromkeys(MARKS, 0) for real in MARKS}
     for row in rows:
@@ -62,7 +137,10 @@ def measure(rows, levels):
         # Como en comun/medir.py, los niveles van uno dentro del otro: el filtro 2 muestra el 3.
         shown = [real for real, found in known if found >= threshold]
         level_precision[threshold] = _share(sum(real >= threshold for real in shown), len(shown))
+    real_marks = [row["real"] for row in rows]
+    table = _confusion(real_marks, [row["predicted"] for row in rows])
     return {
+        "f1_macro": float(_f1_macro(table)),
         "confusion": confusion,
         "precision": precision,
         "recall": recall,
@@ -80,6 +158,7 @@ def _text(share):
 
 def report(result):
     lines = [
+        f"F1 macro por requisito: {_decimal(result['f1_macro'])}",
         f"Cumple falsos: {_text(result['false_meets'])}",
         "",
         "Confusión (filas: lo que era; columnas: lo que dijo el modelo)",

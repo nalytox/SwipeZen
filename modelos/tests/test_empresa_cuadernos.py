@@ -64,6 +64,10 @@ def test_both_notebooks_run(colab, capsys):
     printed = capsys.readouterr().out
     assert "Cumple falsos: 0% (0 de 2)" in printed and "SIN ENTRENAR" in printed
     assert "repetir persona y requisito: 0" in printed
+    assert "F1 macro por requisito" in printed
+    # El modelo de mentira responde igual antes y después: la última línea dice que puede ser azar.
+    assert "azar" in printed.strip().split("\n")[-1]
+    assert (output / "comparacion.txt").exists()
 
 
 def test_the_rows_that_are_measured_are_taken_out_of_training(colab, capsys, offer, profile):

@@ -21,6 +21,7 @@ Se anota el porcentaje con sus cantidades, como "80% (40 de 50)". Lo primero que
 
 | Medida | Sin entrenar | Entrenado |
 |---|---|---|
+| F1 macro por requisito | | |
 | Cumple falsos | | |
 | Precisión de cumple | | |
 | Cobertura de cumple | | |
@@ -74,4 +75,10 @@ Contra `employerLevel`, con lo que imprime `3_examen.ipynb`. Las parejas sin niv
 
 ## Decisión
 
-¿El entrenado le gana al de partida? ¿Se acepta? Fecha y por qué.
+Decide el F1 macro por requisito, siempre que los "cumple" falsos no suban. Los números los imprime la última celda de `2_entrenar.ipynb`.
+
+| Fecha | Diferencia de F1 macro | Intervalo del 95 % | Ofertas medidas | Lo que dice el cuaderno |
+|---|---|---|---|---|
+| | | | | |
+
+¿Se acepta el entrenado? Fecha y por qué.
