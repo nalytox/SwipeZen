@@ -48,5 +48,6 @@ function formatMonth(date: string): string {
 }
 
 export function formatPeriod(startDate: string, endDate: string | null): string {
+  if (!endDate && new Date(startDate) > new Date()) return `desde ${formatMonth(startDate)}`
   return `${formatMonth(startDate)} – ${endDate ? formatMonth(endDate) : 'actualidad'}`
 }
