@@ -8,6 +8,8 @@ Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archiv
 
 Etapa 4 terminada. Todo lo que estaba abierto en los dos carriles entró junto, con el [#93](https://github.com/nalytox/SwipeZen/pull/93): cada PR se revisó por separado, y el conjunto pasó lint, tipos, tests, los E2E de los dos tamaños y el emulador de Android. Abajo, cada tarjeta nombra el PR donde está su detalle.
 
+Encima del #93 hay cuatro PR en revisión: #107 y #109, que van en ese orden, #108 y #110.
+
 ## Tarjetas
 
 | ID | Estado | Rama | PR |
@@ -24,7 +26,9 @@ Etapa 4 terminada. Todo lo que estaba abierto en los dos carriles entró junto, 
 | B3.1 | Fusionada | feat/b3.1-preguntas | [#97](https://github.com/nalytox/SwipeZen/pull/97) |
 | X4.1 | Fusionada: la prueba y los E2E en CI | feat/x4.1-flujo-completo, chore/shared-e2e-en-ci | [#98](https://github.com/nalytox/SwipeZen/pull/98), [#92](https://github.com/nalytox/SwipeZen/pull/92) |
 | Arreglos del carril | Fusionados | fix/empresa-filtros-y-avisos | [#103](https://github.com/nalytox/SwipeZen/pull/103) |
-| Modelo de la empresa | Fusionado el código. Sin datos todavía, así que sin ninguna nota | feat/modelos-empresa | [#102](https://github.com/nalytox/SwipeZen/pull/102) |
+| La empresa en la app de Android | En revisión. Abre el CV y pregunta antes de botar lo escrito | feat/empresa-android | [#107](https://github.com/nalytox/SwipeZen/pull/107) |
+| Auditoría de la empresa | En revisión. Encima del #107 | fix/auditoria-empresa-completa | [#109](https://github.com/nalytox/SwipeZen/pull/109) |
+| Modelo de la empresa | Fusionado el código, y en revisión los arreglos del #110. Sin datos todavía, así que sin ninguna nota | feat/modelos-empresa, fix/modelos-antes-de-correr | [#102](https://github.com/nalytox/SwipeZen/pull/102), [#110](https://github.com/nalytox/SwipeZen/pull/110) |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
 
@@ -44,6 +48,7 @@ Fuera de tarjeta, cada uno en su `chore(shared)`:
 | Tope por lado en las imágenes (C-06) | Fusionado | [#99](https://github.com/nalytox/SwipeZen/pull/99) |
 | Límites de la demo en la guía y descargas canceladas | Fusionado | [#100](https://github.com/nalytox/SwipeZen/pull/100) |
 | La planilla del examen y arreglos antes de generar | Fusionado | [#101](https://github.com/nalytox/SwipeZen/pull/101) |
+| Lo que la auditoría encontró en zonas comunes: doble clic en los diálogos, menú con filtro y topes que protegen la memoria | En revisión | [#108](https://github.com/nalytox/SwipeZen/pull/108) |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -68,21 +73,22 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 ## Respuesta a los pedidos recientes de A
 
 - **Avisos que cruzan de cuenta, la experiencia que aún no empieza y el teléfono con marcas invisibles:** en el #103.
-- **El CV en la app de Android:** sigue pendiente. `useResume.ts` tiene que llamar a `shareFile` de `native/`.
+- **El CV en la app de Android:** en el #107.
 - **B3.1:** cambiar las preguntas bloquea la oferta con `FOR UPDATE`.
 
 ## Por dónde seguir
 
 1. En cada copia del repo: traer `main`, `npm ci` y `npm run db:migrate`. Hay dependencias nuevas y una migración (#52).
 2. Llevar a una zona común lo que quedó repetido entre los carriles (ver Notas).
-3. La empresa en la app de Android (ver Notas).
-4. Los modelos: correr los cuadernos de `modelos/comun`, una sola persona, y compartir `datos/`.
-5. La demo en línea, con `docs/DESPLIEGUE.md`.
+3. Los modelos, **cuando haya entrado el #110**: correr los cuadernos de `modelos/comun`, una sola persona, y compartir la carpeta como dice `modelos/README.md`.
+4. La demo en línea, con `docs/DESPLIEGUE.md`.
 
 ## Notas
 
 - **De alguien aceptado que todavía no confirma, la empresa no puede volver al CV ni a la carta.** Sale de postulantes al decidir y aparece en Matches recién cuando confirma. Falta una entrada para los aceptados, que la lámina tampoco dibuja: lo decide Arnaldo.
-- **La empresa en la app de Android** necesita su tarjeta: abrir un CV, y que el botón Atrás pregunte antes de botar lo escrito en una oferta o en el perfil.
+- **La empresa en la app de Android** no se ha probado en un teléfono ni en el emulador: el recorrido de CI es el del candidato.
+- **El mazo de postulantes en escritorio** va centrado y sin el detalle al lado, como sí lo tiene el del candidato. Lo decide Arnaldo.
+- Con la letra al 200 %, un aviso largo tapa buena parte de la pantalla.
 - **La comuna en el formulario de ofertas** pasó de escribir con sugerencias a una lista de 346 opciones (#50). En el teléfono, la lista no trae buscador. Arnaldo puede pedir que vuelva.
 - Si la red se corta justo al crear una oferta y sí llegó a guardarse, reintentar crea otra (B2.2).
 - En la postulación abierta desde un Match, el menú sigue marcando Ofertas, porque depende de la ruta. Cambiarlo pide tocar `RoleLayout`, que es común.
