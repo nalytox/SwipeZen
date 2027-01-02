@@ -52,7 +52,7 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 
 - Body: `multipart/form-data` con un solo campo, `file`. Un segundo archivo o un campo de texto da 400.
 - Límites: `CV`, PDF de hasta 5 MB; `PHOTO`, `LOGO`, `COMPANY_IMAGE` y `JOB_IMAGE`, JPG, PNG o WebP de hasta 3 MB. El tipo se decide por los primeros bytes, no por la extensión.
-- Una imagen puede tener hasta 25 megapíxeles. Las que ocupan más memoria tienen un tope menor, y el mensaje de error dice cuál:
+- Una imagen puede tener hasta 25 megapíxeles. Ningún lado puede pasar de 16.383 píxeles. Las que ocupan más memoria tienen un tope menor, y el mensaje de error dice cuál:
 
 | Imagen | Megapíxeles |
 |---|---|

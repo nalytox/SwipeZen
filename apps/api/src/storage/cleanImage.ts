@@ -13,6 +13,8 @@ const MAX_OPEN_MEGABYTES = MAX_MEGAPIXELS * 3
 // Caben una foto de 4032x3024 y un logo de 2048x2048.
 const MAX_WEBP_MEGAPIXELS = 12.5
 const MAX_TRANSPARENT_WEBP_MEGAPIXELS = 4.2
+// El máximo por lado de un WebP. Los megapíxeles no bastan: una fila de 25 millones ocupa más de 1 GB.
+const MAX_SIDE = 16_383
 const MAX_WAITING = 10
 
 // sharp guarda lo que abrió por si se repite: con cada foto quedaban unos 150 MB sin soltar.
@@ -55,7 +57,8 @@ async function open(buffer: Buffer): Promise<Buffer> {
     const image = sharp(withoutPngText(buffer), { limitInputPixels: false, failOn: 'error' })
     const metadata = await image.metadata()
     const max = maxMegapixels(metadata)
-    if (metadata.width * metadata.height > max * 1_000_000) {
+    const { width, height } = metadata
+    if (Math.max(width, height) > MAX_SIDE || width * height > max * 1_000_000) {
       throw new AppError('VALIDATION_ERROR', {
         message: `La imagen es demasiado grande. Una de este tipo puede tener hasta ${Math.floor(max)} megapíxeles.`,
       })
