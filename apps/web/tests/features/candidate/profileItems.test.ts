@@ -222,6 +222,13 @@ describe('experiencia', () => {
     expect(document.activeElement).toBe(button(DELETE_CURRENT)!.element)
   })
 
+  it('el botón Borrar dice que no se podrá recuperar', async () => {
+    const { button, click } = await mountItems()
+    await click(DELETE_CURRENT)
+    const warning = button('Borrar')!.attributes('aria-describedby') ?? ''
+    expect(document.getElementById(warning)?.textContent).toContain('No podrás recuperarlo.')
+  })
+
   it('al borrar, sale de la lista y el foco pasa a Agregar', async () => {
     vi.mocked(deleteExperience).mockResolvedValue()
     const { dialog, button, click, titles } = await mountItems()
