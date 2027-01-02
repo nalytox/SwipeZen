@@ -77,8 +77,8 @@ export const useAuthStore = defineStore('auth', () => {
     return signIn(() => authApi.register(input))
   }
 
-  // Rejects and keeps the session if the API did not close it: the cookie would still be alive, so
-  // a reload would bring back a session the user believes closed.
+  // On the web it rejects and keeps the session if the API did not close it: the cookie would still
+  // be alive, so a reload would bring back a session the user believes closed.
   async function logout(): Promise<void> {
     try {
       await authApi.logout()

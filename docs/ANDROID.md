@@ -57,6 +57,7 @@ Si dice que la app no se instaló o que la firma no coincide, desinstala la ante
 - El refresh token se guarda con `@aparajita/capacitor-secure-storage`: cifrado con una clave del [Keystore de Android](https://developer.android.com/privacy-and-security/keystore), que no sale del teléfono. No entra en las copias de seguridad.
 - La app pide el modo móvil de C-05 y no usa cookies. La web de navegador sigue con su cookie.
 - Quedarse sin red no cierra la sesión. La cierran salir, entrar con otra cuenta o que la API rechace el token.
+- Salir borra el token del teléfono aunque no haya red o la API falle. En ese caso la API no se entera y la sesión queda abierta allá hasta que vence.
 - Si la app se abre sin red, muestra el ingreso con un aviso y un botón Reintentar. También prueba sola cada 10 segundos y al volver a la app. Cuando la API responde, la persona entra a su inicio.
 - Si el almacenamiento seguro no contesta en 5 segundos, la persona entra igual. Si el teléfono no llega a guardar la sesión, al cerrar la app hay que ingresar de nuevo, o vuelve la cuenta anterior si tampoco se pudo borrar.
 - El registro de Capacitor está apagado porque escribe en el log del teléfono lo que recibe cada plugin, también el token.
