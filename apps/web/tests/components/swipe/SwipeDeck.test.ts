@@ -1,4 +1,4 @@
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick, reactive } from 'vue'
 import SwipeDeck from '../../../src/components/swipe/SwipeDeck.vue'
@@ -425,6 +425,70 @@ describe('SwipeDeck', () => {
 
     expect(topCard(wrapper).attributes('role')).toBe('group')
     expect(topCard(wrapper).attributes('aria-label')).toBe('Ofertas: tarjeta actual')
+  })
+
+  describe('el lector de pantalla sabe qué tarjeta viene', () => {
+    function mountTitled(titles = ['Primera', 'Segunda']) {
+      const wrapper = mount(SwipeDeck, {
+        attachTo: document.body,
+        props: { items: titles.map((title, i) => ({ id: String(i), title })), label: 'Ofertas' },
+        slots: {
+          card: `<template #card="{ item }"><h2>{{ item.title }}</h2></template>`,
+          empty: '<p>Sin más</p>',
+        },
+      })
+      return {
+        wrapper,
+        live: () => wrapper.get('[aria-live="polite"]').text(),
+        description: () =>
+          document.getElementById(topCard(wrapper).attributes('aria-describedby')!)!.textContent,
+      }
+    }
+
+    it('al decidir con el botón, lo anuncia', async () => {
+      const { wrapper, live } = mountTitled()
+      expect(live()).toBe('')
+
+      await wrapper.findAll('button')[1]!.trigger('click')
+      await flushPromises()
+      expect(live()).toBe('Tarjeta actual: Segunda')
+
+      await wrapper.findAll('button')[1]!.trigger('click')
+      await flushPromises()
+      expect(live()).toBe('')
+    })
+
+    it('con las flechas lo dice la tarjeta que recibe el foco, sin repetirlo', async () => {
+      const { wrapper, live, description } = mountTitled()
+      await nextTick()
+      expect(description()).toMatch(/^\s*Primera\. Arrastra la tarjeta/)
+
+      const card = topCard(wrapper)
+      ;(card.element as HTMLElement).focus()
+      await card.trigger('keydown', { key: 'ArrowRight' })
+      await flushPromises()
+      expect(document.activeElement).toBe(topCard(wrapper).element)
+      expect(description()).toMatch(/^\s*Segunda\. Arrastra la tarjeta/)
+      expect(live()).toBe('')
+    })
+
+    it('dos tarjetas con el mismo título se anuncian las dos', async () => {
+      const { wrapper, live } = mountTitled(['Cajera', 'Garzón', 'Garzón'])
+      await wrapper.findAll('button')[0]!.trigger('click')
+      await flushPromises()
+      const heard: string[] = []
+      const observer = new MutationObserver(() => heard.push(live()))
+      observer.observe(wrapper.get('[aria-live="polite"]').element, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      })
+
+      await wrapper.findAll('button')[0]!.trigger('click')
+      await flushPromises()
+      observer.disconnect()
+      expect(heard.at(-1)).toBe('Tarjeta actual: Garzón')
+    })
   })
 
   describe('flechas con el foco en cualquier parte del mazo', () => {
