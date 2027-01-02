@@ -8,7 +8,7 @@ Hacen falta cuatro cosas: dónde correr la imagen, un Postgres, dónde guardar l
 
 ## Dónde alojarla
 
-Datos consultados el 29 de diciembre de 2026.
+Datos consultados el 29 de diciembre de 2026. La salida de Render, sus tamaños de memoria y el precio de R2 se comprobaron en las páginas oficiales el 2 de enero de 2027.
 
 **Cómo se consultaron:** desde la sesión en que se escribió esto no se podían abrir las páginas de precios, así que los datos salen de un buscador limitado al sitio oficial de cada servicio. Antes de crear una cuenta, abre el enlace y compara. "Sin comprobar" quiere decir que la búsqueda no lo respondió.
 
@@ -16,7 +16,7 @@ Datos consultados el 29 de diciembre de 2026.
 
 | Opción | Precio | Límites que importan | ¿Correo por SMTP? |
 |---|---|---|---|
-| [Render, gratis](https://render.com/docs/free) | $0 | 512 MB. 750 horas al mes. Se duerme a los 15 minutos sin visitas y tarda cerca de un minuto en despertar. Pierde los archivos locales al dormirse o reiniciarse, y no admite disco | No por 25, 465 ni 587 |
+| [Render, gratis](https://render.com/docs/free) | $0 | 512 MB. 750 horas al mes. Se duerme a los 15 minutos sin visitas y tarda cerca de un minuto en despertar. Pierde los archivos locales al dormirse o reiniciarse, y no admite disco. 5 GB de salida al mes: al pasarse, sin tarjeta suspende el servicio hasta el mes siguiente, y con tarjeta cobra US$0,15 por GB | No por 25, 465 ni 587 |
 | [Render, Starter](https://render.com/hosting/nodejs) | US$7 al mes, cobrado por segundo | 512 MB y 0,5 CPU. No se duerme. Disco aparte, a [US$0,25 por GB](https://render.com/articles/render-vs-aws-amplify-pricing-the-cost-of-an-always-on-worker), dato de una sola página | [Sí, por 465 y 587](https://render.com/articles/can-i-send-email-over-smtp-from-render) |
 | [Railway, gratis](https://docs.railway.com/pricing/free-plan) | $0, con US$5 de uso al mes. Otra página del mismo sitio dice US$1 | Un proyecto con 3 servicios de hasta 0,5 GB. Se duerme a los 5 a 10 minutos. Volumen de 0,5 GB. Al gastar el crédito se detiene | [No, solo desde el plan Pro](https://docs.railway.com/networking/outbound-networking) |
 | [Railway, Hobby](https://docs.railway.com/pricing/plans) | US$5 al mes, con US$5 de uso incluido | No se duerme. Volumen de 5 GB | No, solo desde el plan Pro, de US$20 |
@@ -36,7 +36,7 @@ Con 512 MB y 4 personas ingresando sin parar:
 | 11 WebP con transparencia de 4 megapíxeles, casi su tope, a la vez | Aguantó, casi sin margen |
 | 5 WebP sin transparencia de 12 megapíxeles, casi su tope, a la vez | Aguantó |
 
-Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para dejarla abierta, usa 1 GB.
+Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para dejarla abierta, sube a 2 GB (US$25 al mes). Render no vende 1 GB: salta de 512 MB (US$7) a 2 GB.
 
 ### Postgres
 
@@ -51,7 +51,7 @@ Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para 
 
 | Opción | Precio | Límites que importan |
 |---|---|---|
-| [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/) | $0 hasta 10 GB; después, US$0,015 por GB al mes | 1 millón de escrituras y 10 millones de lecturas al mes. Bajar archivos no se cobra. [Hay que contratar R2](https://developers.cloudflare.com/r2/get-started/) aunque se use gratis; si pide tarjeta, sin comprobar |
+| [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/) | $0 hasta 10 GB; después, US$0,0185 por GB al mes desde el 1 de enero de 2027 | 1 millón de escrituras y 10 millones de lecturas al mes. Bajar archivos no se cobra. [Hay que contratar R2](https://developers.cloudflare.com/r2/get-started/) aunque se use gratis; si pide tarjeta, sin comprobar |
 | [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing) | $0 hasta 10 GB; después, US$6,95 por TB al mes | Bajar es gratis hasta tres veces lo guardado. Si pide tarjeta, sin comprobar |
 | [Supabase, gratis](https://supabase.com/pricing) | $0 | 1 GB, con la misma pausa de una semana |
 
@@ -64,7 +64,7 @@ Las fotos de un teléfono suelen ser JPEG: para una demo, 512 MB alcanzan. Para 
 
 ### Recomendación
 
-**Render gratis, Neon gratis y Cloudflare R2: US$0 al mes.** Neon se detiene en vez de cobrar cuando se acaba lo gratis, y Render dice que [no pide tarjeta](https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026); confírmenlo al crear la cuenta. La base no vence, y pasarse a la imagen de otro servicio es cambiar variables.
+**Render gratis, Neon gratis y Cloudflare R2: US$0 al mes.** Neon se detiene en vez de cobrar cuando se acaba lo gratis, y Render dice que [no pide tarjeta](https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026); confírmenlo al crear la cuenta. Para asegurar los US$0, no pongan tarjeta en Render: con ella, pasarse de los 5 GB de salida se cobra. La base no vence, y pasarse a la imagen de otro servicio es cambiar variables.
 
 El costo es la espera: la primera visita después de 15 minutos tarda cerca de un minuto. El día que la muestren, abran la página un rato antes, o suban el servicio a Starter (US$7 al mes, cobrado por segundo) y bájenlo después.
 
@@ -150,6 +150,8 @@ done
 - Al terminar, corre la prueba una vez más con el valor final: las dos columnas deben dar siempre 429. Como dato extra, un teléfono con datos móviles debería poder entrar mientras tu computador está bloqueado. No decidas solo por eso.
 - Si llegas a 5 y la IP inventada nunca se salta el límite, el servicio borra esa cabecera y este método no sirve. Vuelve a 1 y pregunta a su soporte cuántos proxies agrega.
 
+Terminada la prueba, agrega la variable `AUTH_RATE_LIMIT` con `100` para la demo. Sin ella son 10 registros y 10 ingresos cada 15 minutos por IP. Quienes están en la misma red comparten IP: en una sala, la persona 11 queda fuera. La prueba de arriba supone 10, así que quita la variable si la vas a repetir.
+
 ### 6. El correo (tú, opcional)
 
 Con `MAIL_TRANSPORT=memory` la app funciona, pero "Recuperar contraseña" dice que envió un correo que nunca llega. Para enviarlos con Brevo: crea la cuenta, verifica el remitente, genera una clave SMTP (no es la clave de la API ni la de tu cuenta) y pon:
@@ -178,7 +180,13 @@ DATABASE_URL='<la de Neon>' npm run db:seed
 Además de `DATABASE_URL`, el seed exige `WEB_ORIGIN`, `JWT_ACCESS_SECRET` y `MAIL_TRANSPORT` con sus variables. No las usa, así que sirven las de `.env.example`. La `DATABASE_URL` escrita en el comando gana sobre la de `.env`, y no hace falta guardarla ahí. No definas `NODE_ENV=production`: el seed se niega a correr.
 
 - **Sus cuentas usan `Demo1234!`, una contraseña publicada en el README.** Cualquiera podría entrar con ellas, cambiar los datos y ver lo que otras personas envíen a esas empresas. Sirve para mostrarla un rato, no para dejarla abierta y pedirle a la gente que suba su CV.
-- Con `local`, los CV y las imágenes del seed quedan en el computador que lo corre, no en Render. Los datos completos necesitan `s3`: ahí se pasan también las variables `S3_*`.
+- El `.env` copiado trae `STORAGE_PROVIDER=local`: con el comando de arriba, los CV y las imágenes del seed quedan en tu computador, no en R2. Para que lleguen a R2, el último comando es este:
+
+  ```bash
+  DATABASE_URL='<la de Neon>' STORAGE_PROVIDER=s3 S3_REGION=auto \
+    S3_ENDPOINT='https://<id de la cuenta>.r2.cloudflarestorage.com' S3_BUCKET='<el bucket>' \
+    S3_ACCESS_KEY_ID='<id de la clave>' S3_SECRET_ACCESS_KEY='<el secreto>' npm run db:seed
+  ```
 - Nunca corras `npm run db:reset` ni `npm run db:migrate` con esa dirección: el primero borra toda la base, y el segundo puede proponerlo.
 
 ## Probar la imagen en tu computador
@@ -215,7 +223,7 @@ Detrás de un proxy con certificado propio, el certificado se pasa solo para con
 | Subir o ver un archivo da error 500 | Las `S3_*`: que el bucket exista y que el token pueda leer, escribir y listar ese bucket |
 | `/api/v1/health` da 503 | La API está arriba y la base no contesta en 3 segundos. En Neon, revisa si se acabaron las horas del mes |
 | La sesión se cierra al recargar | Se está abriendo por http, o la web y la API quedaron en dominios distintos |
-| Todas las personas reciben "Demasiados intentos" | `TRUST_PROXY_HOPS` quedó corto: paso 5 |
+| Aparece "Demasiados intentos" al registrarse o ingresar | Sube `AUTH_RATE_LIMIT`: quienes comparten red comparten el límite. No subas `TRUST_PROXY_HOPS` sin la prueba del paso 5: con un número de más, cualquiera inventa su IP |
 | Alguien pidió recuperar la contraseña y el correo no llegó | Si el servicio se apagó justo después del pedido, ese correo se pierde sin aviso: hay que pedirlo otra vez |
 | Los enlaces de los correos llevan a otra dirección | `WEB_ORIGIN` no es la del servicio |
 | Un disco montado en `/data` no deja escribir | La imagen corre con el usuario 1000, no como root: la carpeta tiene que ser de ese usuario |

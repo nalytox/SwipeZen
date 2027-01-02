@@ -143,6 +143,33 @@ describe('una descarga que se corta', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
+  it('si el cliente cancela antes de que llegue el archivo, lo cierra sin registrar error', async () => {
+    const error = vi.spyOn(logger, 'error')
+    const late = new Readable({ read() {} })
+    const id = await saveLogoServedBy(late)
+    const asked = new Promise<(stream: Readable) => void>((ask) => {
+      vi.mocked(storage.getStream).mockImplementation(() => new Promise(ask))
+    })
+    const server = app.listen(0)
+    const closed = new Promise((resolve) => {
+      server.once('request', (_req, res) => res.once('close', resolve))
+    })
+    const download = request(server).get(`/api/v1/files/${id}`)
+    const result = download.then(
+      () => 'terminó',
+      () => 'cancelada',
+    )
+    const deliver = await asked
+    download.abort()
+    await closed
+    deliver(late)
+    await vi.waitFor(() => expect(late.destroyed).toBe(true))
+    await setImmediate()
+    expect(error).not.toHaveBeenCalled()
+    expect(await result).toBe('cancelada')
+    server.close()
+  })
+
   it('si falla la lectura, corta la conexión y registra el error', async () => {
     const error = vi.spyOn(logger, 'error')
     const failure = new Error('disco dañado')
