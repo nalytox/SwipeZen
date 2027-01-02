@@ -29,7 +29,7 @@ Para seguir, ver "Por dónde seguir".
 | M4b.1 y M4b.2 | En revisión, con un flujo de prueba en el emulador | feat/m4b-emulador | #44, #45 y #46 |
 | Demo en línea | En revisión | feat/demo-imagen, docs/despliegue, chore/shared-salud | #47, #48, #68 y #71 |
 | Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62, #75 y #79 |
-| API común y archivos | En revisión | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61, #70 y #83 |
+| API común y archivos | En revisión | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61, #70, #83 y #106 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
 | Arreglos de la auditoría | En revisión | fix/… | #41, #53 a #56, #63, #65 a #67, #69, #72, #73, #74, #76 a #78, #80 a #82 y #84 a #91, #94 y #105 |
 
@@ -95,7 +95,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 ## Por dónde seguir
 
-1. Cada cadena se fusiona desde la punta hacia `main`, en el orden que ensayó Arnaldo en el #93. Está en `estado-dev-b.md` (#104), con los choques que quedan entre cadenas.
+1. Cada cadena se fusiona desde la punta hacia `main`, en el orden que ensayó Arnaldo en el #93. Está en `estado-dev-b.md` (#104), con los choques que quedan entre cadenas. Después del #104 se sumaron el #105, directo a `main` junto con el #97, y el #106, en la punta de sesión: #106 → #70 → #52.
 2. En Explorar: #94 → #84 → #82 → #78 → #74 → #69 → #63 → #53 → #41 → `main`.
 3. El #54 y el #55 vienen dentro del #63: se cierran cuando la cadena entre.
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.

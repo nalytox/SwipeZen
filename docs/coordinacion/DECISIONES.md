@@ -252,3 +252,8 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
 - **Decisión:** con `STORAGE_PROVIDER=s3`, los archivos van a un bucket privado. La API los sigue entregando y revisa el permiso. No hay enlaces directos al bucket.
 - **Motivo:** el servicio de la demo puede perder su disco al reiniciar, y un CV no puede quedar en un enlace público.
+
+### D-038 · Tope de enlaces de recuperación
+- **Fecha:** 2027-01-02 · **Origen:** propuesta de Claude en la auditoría. La confirman Felipe y Arnaldo al revisar el #106.
+- **Decisión:** a cada cuenta le llegan a lo más 3 enlaces cada 15 minutos. Pasado el tope, la API responde 204 igual.
+- **Motivo:** el límite de D-023 es por IP. Sin este, cualquiera podía llenarle el correo a otra persona y gastar el cupo de envíos de la demo.
