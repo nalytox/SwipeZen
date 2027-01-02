@@ -65,11 +65,15 @@ La primera celda de cada cuaderno ya conecta Drive, entra a la carpeta e instala
 
 Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 760 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
 
+### Para que la otra persona la vea
+
+Comparte la carpeta `swipezen` con su cuenta de Google, como editora. A ella le aparece en *Compartidos conmigo*: ahí, clic derecho, *Organizar > Agregar acceso directo* y elegir *Mi unidad*. Sin el acceso directo, la ruta `/content/drive/MyDrive/swipezen` de los cuadernos no existe para ella.
+
 ### Probar primero con pocos
 
 1. En `1_inventar.ipynb`, cambia `EXAM = 40` y `TRAINING = 300` por 5 y 5, y corre los dos cuadernos.
 2. Para la corrida completa, vuelve a poner 40 y 300.
-3. En Drive, borra `datos/examen` y `datos/entrenamiento`, las dos. Deja `datos/esco`. Hazlo solo mientras sea la prueba: después, en `datos/examen` están las respuestas de ustedes.
+3. En Drive, borra `datos/examen`, `datos/entrenamiento` y, si probaste el modelo de la empresa, `datos/modelo_empresa`. Deja `datos/esco`. Hazlo solo mientras sea la prueba: después, en `datos/examen` están las respuestas de ustedes.
 4. Corre los dos cuadernos de nuevo.
 
 Si te saltas el paso 3, el primer cuaderno se detiene cuando encuentra una ocupación que no es de su grupo. Sin ese freno, una ocupación de la prueba terminaría en el examen y también en el entrenamiento.
@@ -154,10 +158,10 @@ En `sin_nivel.csv` quedan las parejas que caen en algo de "Por decidir": no entr
 ## Medir
 
 ```bash
-python -m comun.medir datos/examen/examen.jsonl datos/examen/predicciones.jsonl
+python -m comun.medir datos/examen/examen.jsonl datos/modelo_empresa/examen/entrenado/predicciones.jsonl --empresa
 ```
 
-Así se mide el modelo del candidato. Con `--empresa` al final, compara con el nivel del lado de la empresa, donde quien cumple todo queda en 3 aunque venga de otro rubro, y el rubro solo pesa si faltan dos o más requisitos obligatorios.
+Así se repite la nota del modelo de la empresa, después de correr `empresa/3_examen.ipynb`. Para el del candidato será `datos/examen/predicciones.jsonl` sin `--empresa`: ese archivo lo dejará su modelo cuando exista. Con `--empresa`, compara con el nivel del lado de la empresa, donde quien cumple todo queda en 3 aunque venga de otro rubro, y el rubro solo pesa si faltan dos o más requisitos obligatorios.
 
 Una línea por pareja en cada archivo:
 

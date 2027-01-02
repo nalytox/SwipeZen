@@ -23,7 +23,7 @@ En `datos/entrenamiento/` de tu Drive tienen que estar `ofertas.jsonl`, `perfile
 
 ## Pasos
 
-1. Copia la carpeta `modelos/` de este repo a `swipezen/modelos` en Drive. Si ya estaba, reemplaza el código y **no borres `datos/`**.
+1. Copia la carpeta `modelos/` de este repo a `swipezen/modelos` en Drive. Si ya estaba, mira [Actualizar el código](#actualizar-el-código).
 2. Abre `empresa/1_partida.ipynb` con Colab, elige *GPU T4* y usa *Ejecutar todas*.
 3. Copia la nota en `RESULTADOS.md` y lee los 20 errores.
 4. Deja unos 12 GB libres en Drive y corre `empresa/2_entrenar.ipynb` igual. Si Colab se corta, ejecuta todo de nuevo.
@@ -34,6 +34,13 @@ En `datos/entrenamiento/` de tu Drive tienen que estar `ofertas.jsonl`, `perfile
 Lo que se genera queda en `datos/modelo_empresa/`: el modelo en `mejor/`, sus cortes en `cortes.json` y las notas. Cuando termines de entrenar puedes borrar `puntos/`, que es lo que más pesa.
 
 Si las etiquetas cambian después, como al pasar de la prueba chica a la corrida completa, los ejemplos y los puntos guardados ya no sirven: el cuaderno se detiene y dice qué borrar.
+
+## Actualizar el código
+
+1. Descarga una copia de `datos/examen` a tu computador: ahí están las respuestas de ustedes.
+2. Arrastra a `swipezen/modelos` solo `comun/`, `empresa/`, `candidato/` y los `requirements*.txt`, y reemplaza lo que había.
+
+No arrastres la carpeta `modelos/` entera ni toques `datos/`. Drive puede dejar dos archivos con el mismo nombre en vez de reemplazar: si pasa, deja solo el nuevo.
 
 ## Qué mide la nota y qué no
 
