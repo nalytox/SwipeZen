@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { FileKind } from '@swipzen/shared/common'
 import type { File } from '../generated/prisma/client'
+import { logger } from '../lib/logger'
 import { prisma } from '../lib/prisma'
 import { cleanFileName } from './cleanFileName'
 import type { StorageProvider } from './StorageProvider'
@@ -30,7 +31,9 @@ export function createSaveUpload(storage: StorageProvider) {
       })
     } catch (err) {
       // Una escritura que falla a mitad también deja un archivo.
-      await storage.delete(storageKey)
+      await storage.delete(storageKey).catch((err: unknown) => {
+        logger.error({ err, storageKey }, 'No se pudo borrar un archivo que no se terminó de subir')
+      })
       throw err
     }
   }

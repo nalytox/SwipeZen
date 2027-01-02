@@ -99,7 +99,7 @@ HTTP/1.1 200 OK
 - Rol: EMPLOYER
 - Body: el formulario de [Subir un archivo](files.md#subir-un-archivo), con las reglas de `LOGO`
 - 200: `EmployerProfile` con el `logoFileId` nuevo. La imagen se pide en `GET /files/:id`, sin sesión
-- Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE
+- Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 429 RATE_LIMITED
 - Si ya había un logo, lo borra: su `GET /files/:id` pasa a dar 404.
 - Ejemplo:
 
@@ -139,7 +139,7 @@ HTTP/1.1 200 OK
 - Query: `CompanyImageQuery`. `shape` es obligatoria: `WIDE` o `SQUARE`, según cómo viene recortada
 - Body: el formulario de [Subir un archivo](files.md#subir-un-archivo), con las reglas de `COMPANY_IMAGE`
 - 200: `EmployerProfile` con el `imageFileId` nuevo y su `imageShape`. La imagen se pide en `GET /files/:id`, sin sesión
-- Errores: 400 VALIDATION_ERROR (forma ausente o inválida, o sin archivo) · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE
+- Errores: 400 VALIDATION_ERROR (forma ausente o inválida, sin archivo, o una imagen dañada o con demasiados píxeles) · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 429 RATE_LIMITED
 - La forma va en la URL porque el formulario de subida no admite campos de texto. La API no mide la imagen: confía en la forma que recibe.
 - Si ya había una imagen, la borra: su `GET /files/:id` pasa a dar 404.
 - Ejemplo:

@@ -1,11 +1,13 @@
 import { rateLimit } from 'express-rate-limit'
-import type { RequestHandler } from 'express'
+import type { Request, RequestHandler } from 'express'
 import { AppError } from '../lib/errors'
 
 const WINDOW_MS = 15 * 60 * 1000
 
-export function createRateLimit(limit: number): RequestHandler {
+// Sin keyOf cuenta por IP.
+export function createRateLimit(limit: number, keyOf?: (req: Request) => string): RequestHandler {
   return rateLimit({
+    ...(keyOf && { keyGenerator: keyOf }),
     windowMs: WINDOW_MS,
     limit,
     // Con las cabeceras, quien comparte la IP vería cuándo refresca otra persona (D-024).

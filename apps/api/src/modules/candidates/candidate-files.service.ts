@@ -1,8 +1,8 @@
 import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
-import type { File, Prisma } from '../../generated/prisma/client'
+import type { Prisma } from '../../generated/prisma/client'
 import { logger } from '../../lib/logger'
 import { prisma } from '../../lib/prisma'
-import { saveUpload, storage } from '../../storage'
+import { discardUpload, saveUpload, storage } from '../../storage'
 import { getOwnProfile, ownProfileId } from './candidates.service'
 
 const resumeFields = {
@@ -19,16 +19,6 @@ function toResume({
   ...resume
 }: Prisma.ResumeGetPayload<{ select: typeof resumeFields }>): Resume {
   return { ...resume, ...file, createdAt: createdAt.toISOString() }
-}
-
-async function discardUpload({ id, storageKey }: File): Promise<void> {
-  try {
-    // Primero la fila: si no se puede borrar, su contenido tiene que seguir en disco.
-    await prisma.file.delete({ where: { id } })
-    await storage.delete(storageKey)
-  } catch (err) {
-    logger.error({ err, storageKey }, 'No se pudo borrar un archivo subido que quedó sin uso')
-  }
 }
 
 async function saveAndAttach<T>(

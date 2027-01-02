@@ -143,6 +143,18 @@ describe('POST /candidates/me/resume', () => {
     expect(await newFiles()).toEqual([])
   })
 
+  it('un nombre con un carácter nulo no da error: se guarda sin él', async () => {
+    const { headers } = await loginAs('CANDIDATE')
+    const res = await postResume(headers)
+      .type('multipart/form-data; boundary=x')
+      .send(
+        `--x\r\nContent-Disposition: form-data; name="file"; filename*=UTF-8''cv%00.pdf\r\n` +
+          `Content-Type: application/pdf\r\n\r\n${pdf.toString()}\r\n--x--\r\n`,
+      )
+    expect(res.status).toBe(201)
+    expect(res.body.originalName).toBe('cv.pdf')
+  })
+
   it('un PDF de 6 MB da 413', async () => {
     const { headers } = await loginAs('CANDIDATE')
     const res = await sendResume(headers, sampleFile('pdf', 6 * MB))

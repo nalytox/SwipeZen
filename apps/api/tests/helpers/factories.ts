@@ -72,16 +72,22 @@ export async function createApplication(input: {
   return testPrisma.application.create({ data: input })
 }
 
-const FILE_HEADERS = {
-  pdf: '255044462d312e340a',
-  jpeg: 'ffd8ffe000104a46494600',
-  png: '89504e470d0a1a0a',
-  webp: '524946460000000057454250',
+// Las imágenes son reales, de 2 por 1 píxeles: la API las abre para quitarles los metadatos.
+const FILES = {
+  pdf: 'JVBERi0xLjQK',
+  jpeg:
+    '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/' +
+    '2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAB' +
+    'AAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAA' +
+    'AAAABQf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCMAMps/9k=',
+  png:
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAD0lEQVQImWNgaGhgaGgAAAYH' +
+    'AgGLnR/lAAAAAElFTkSuQmCC',
+  webp: 'UklGRjgAAABXRUJQVlA4ICwAAACQAQCdASoCAAEAAUAmJaACdLoAA5gA/vBTH+j64RZGX/7Gb/56P/z0f6hgAA==',
 }
 
-// Solo la cabecera es real: la API decide el tipo por los primeros bytes.
-export function sampleFile(type: keyof typeof FILE_HEADERS, size = 64): Buffer {
-  const buffer = Buffer.alloc(size)
-  buffer.write(FILE_HEADERS[type], 'hex')
-  return buffer
+// Lo que sobra hasta size son ceros después del final: no estorban para abrir el archivo.
+export function sampleFile(type: keyof typeof FILES, size = 0): Buffer {
+  const content = Buffer.from(FILES[type], 'base64')
+  return Buffer.concat([content, Buffer.alloc(Math.max(0, size - content.length))])
 }
