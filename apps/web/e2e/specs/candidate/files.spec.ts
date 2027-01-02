@@ -4,6 +4,7 @@ import { expectNoHorizontalOverflow, menu, register } from '../../support/auth'
 
 const MEGABYTE = 1024 * 1024
 const ONLY_RESUME_MISSING = 'Para postular solo te falta subir tu CV.'
+const LOST = 'No sabemos si se guardó tu CV. No pudimos conectar con el servidor.'
 const ALL_READY = 'Tienes todo para postular.'
 
 function pdf(name: string, text: string, size = 0) {
@@ -242,7 +243,7 @@ test('una subida o una descarga que se corta avisa y se puede repetir', async ({
     await route.abort()
   })
   await page.getByLabel('Subir CV').setInputFiles(file)
-  await expect(page.getByRole('alert')).toHaveText('No pudimos conectar con el servidor.')
+  await expect(page.getByRole('alert')).toHaveText(LOST)
   await expect(page.getByRole('progressbar')).toHaveCount(0)
 
   await page.unroute('**/api/v1/candidates/me/resume')
@@ -270,7 +271,7 @@ test('si sale de Perfil y la subida falla, un aviso dice qué pasó', async ({ p
 
   await menu(page, 'Candidato').getByRole('link', { name: 'Matches' }).click()
   await expect(page.getByRole('heading', { name: 'Tu perfil' })).toHaveCount(0)
-  const notice = page.getByText('No pudimos subir tu CV. No pudimos conectar con el servidor.')
+  const notice = page.getByText(LOST)
   await expect(notice).toHaveCount(0)
   fail()
   await expect(notice).toBeVisible()

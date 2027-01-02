@@ -53,6 +53,9 @@ export const PROFILE: CandidateProfile = {
 export const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
 export const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 
+// The API answered, so it is certain that it did not save.
+export const REFUSED = new ApiRequestError(429, 'RATE_LIMITED', 'Demasiados intentos.')
+
 export async function mountProfile(path = '/candidato/perfil') {
   const pinia = createPinia()
   setActivePinia(pinia)

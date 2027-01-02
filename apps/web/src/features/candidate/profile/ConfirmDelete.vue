@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { nextTick, ref, useId, useTemplateRef } from 'vue'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
@@ -10,6 +10,7 @@ import { apiErrorMessage } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { isNotFound } from './profileItems'
 import { trackSave } from './runningSaves'
+import { mayHaveArrived, saveFailure } from './saveFailure'
 
 const props = defineProps<{ title: string; name: string; remove: () => Promise<void> }>()
 const emit = defineEmits<{ deleted: []; gone: []; close: [] }>()
@@ -17,6 +18,7 @@ const emit = defineEmits<{ deleted: []; gone: []; close: [] }>()
 const toast = useToast()
 const isStillHere = useStillHere()
 
+const warningId = useId()
 const confirmButton = useTemplateRef('confirmButton')
 const apiError = ref<string | null>(null)
 const deleting = ref(false)
@@ -37,10 +39,13 @@ async function confirm() {
     if (!(await isStillHere())) {
       // The person is already somewhere else in the app.
       if (session === currentSession() && !isNotFound(error)) {
-        toast.show(`No sabemos si se borró «${props.name}». Revísalo en Perfil.`, 'error')
+        const notice = mayHaveArrived(error)
+          ? `No sabemos si se borró «${props.name}». Revísalo en Perfil.`
+          : `No borramos «${props.name}». ${apiErrorMessage(error)}`
+        toast.show(notice, 'error')
       }
     } else if (isNotFound(error)) emit('gone')
-    else apiError.value = apiErrorMessage(error)
+    else apiError.value = saveFailure(error, 'No sabemos si se borró.')
   } finally {
     deleting.value = false
   }
@@ -56,13 +61,18 @@ async function confirm() {
 <template>
   <AppModal :open="true" :title="title" @update:open="close">
     <SplitCard tone="soft">
-      <p class="wrap-anywhere">
+      <p :id="warningId" class="wrap-anywhere">
         Vas a borrar <strong class="font-semibold">{{ name }}</strong>. No podrás recuperarlo.
       </p>
       <FormAlert v-if="apiError" :message="apiError" class="-mx-6 -mb-4" />
       <template #actions>
         <AppButton variant="secondary" :disabled="deleting" @click="close">Cancelar</AppButton>
-        <AppButton ref="confirmButton" variant="danger" :loading="deleting" @click="confirm"
+        <AppButton
+          ref="confirmButton"
+          variant="danger"
+          :aria-describedby="warningId"
+          :loading="deleting"
+          @click="confirm"
           >Borrar</AppButton
         >
       </template>

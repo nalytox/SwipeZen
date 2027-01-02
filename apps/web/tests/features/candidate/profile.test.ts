@@ -2,14 +2,14 @@ import { JOB_CATEGORIES } from '@swipzen/shared/common'
 import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { startNewSession } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { getOwnProfile, getResumes, saveOwnProfile } from '../../../src/api/candidate/profile'
 import { useToast } from '../../../src/composables/useToast'
 import { isNative } from '../../../src/native/platform'
 import { createAuthGuard } from '../../../src/router/guards'
 import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
-import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
+import { mountProfile, NOT_FOUND, OFFLINE, PROFILE, REFUSED } from './mountProfile'
 
 vi.mock('../../../src/api/candidate/profile')
 vi.mock('../../../src/native/platform')
@@ -321,7 +321,9 @@ describe('completar el perfil por primera vez', () => {
     await field('Sobre ti').setValue('Reparo cámaras de frío.')
     await submit()
 
-    expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu perfil. No pudimos conectar con el servidor.',
+    )
     expect(field('Sobre ti').element.value).toBe('Reparo cámaras de frío.')
     expect(document.activeElement).toBe(button('Guardar perfil')!.element)
     expect(toasts.value).toEqual([])
@@ -707,7 +709,7 @@ describe('salir con el perfil a medio escribir', () => {
 })
 
 describe('salir mientras se guarda el perfil', () => {
-  const FAILED = 'No guardamos tu perfil. No pudimos conectar con el servidor.'
+  const FAILED = 'No sabemos si se guardó tu perfil. No pudimos conectar con el servidor.'
 
   async function mountSaving() {
     const answer = deferred<CandidateProfile>()
@@ -725,6 +727,17 @@ describe('salir mientras se guarda el perfil', () => {
     await flushPromises()
 
     expect(toasts.value).toMatchObject([{ kind: 'error', message: FAILED }])
+  })
+
+  it('si la API lo rechaza, dice que no lo guardó', async () => {
+    const { leave, answer } = await mountSaving()
+    leave()
+    answer.reject(REFUSED)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: 'No guardamos tu perfil. Demasiados intentos.' },
+    ])
   })
 
   it('si falla mientras la otra pantalla se descarga, lo avisa al llegar', async () => {
@@ -753,6 +766,76 @@ describe('salir mientras se guarda el perfil', () => {
     await flushPromises()
 
     expect(toasts.value).toEqual([])
+  })
+})
+
+describe('si se pierde la respuesta al guardar el perfil', () => {
+  const SAVED = { ...PROFILE, city: 'Rancagua' }
+
+  async function saveWith(error: unknown) {
+    vi.mocked(saveOwnProfile).mockRejectedValueOnce(error)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await screen.field('Ciudad').setValue('Rancagua')
+    vi.mocked(getOwnProfile).mockClear().mockResolvedValue(SAVED)
+    await screen.submit()
+    return screen
+  }
+
+  it('dice que no lo sabe, conserva lo escrito y al cancelar muestra lo guardado', async () => {
+    const { main, click, field, value } = await saveWith(OFFLINE)
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu perfil. No pudimos conectar con el servidor.',
+    )
+    expect(field('Ciudad').element.value).toBe('Rancagua')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+
+    await click('Cancelar')
+    expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it('un error del servidor tampoco dice si se guardó', async () => {
+    const { main } = await saveWith(new ApiRequestError(503, 'INTERNAL', 'Intenta más tarde.'))
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu perfil. Intenta más tarde.',
+    )
+  })
+
+  it('si era de otra cuenta, la que entra después no recarga de más', async () => {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValueOnce(answer.promise)
+    const before = await mountProfile()
+    await before.click('Editar perfil')
+    await before.submit()
+    before.leave()
+
+    const { click } = await mountProfile()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    vi.mocked(getOwnProfile).mockClear()
+    await click('Agregar experiencia')
+    await click('Cancelar')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+  })
+
+  it('si la API lo rechazó, muestra su texto y al cancelar no vuelve a pedirlo', async () => {
+    const { main, button, click } = await saveWith(REFUSED)
+    expect(main.get('[role="alert"]').text()).toBe('Demasiados intentos.')
+
+    await click('Cancelar')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(button('Editar perfil')!.element)
+  })
+
+  it('si al reintentar se guarda, no hace falta volver a pedirlo', async () => {
+    vi.mocked(saveOwnProfile).mockResolvedValue(SAVED)
+    const { click, submit, value } = await saveWith(OFFLINE)
+    await submit()
+    expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+    await click('Agregar experiencia')
+    await click('Cancelar')
+    expect(getOwnProfile).not.toHaveBeenCalled()
   })
 })
 

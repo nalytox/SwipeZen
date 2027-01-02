@@ -197,7 +197,9 @@ describe('subir la foto', () => {
 
     await chooseFile(picker('Cambiar foto'), PNG)
     await FakeXhr.last.fail()
-    expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu foto. No pudimos conectar con el servidor.',
+    )
     expect(photo().attributes('src')).toBe(`blob:${OLD}`)
     expect(toasts.value).toEqual([])
 
@@ -220,6 +222,44 @@ describe('subir la foto', () => {
 
     expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
     expect(photo().attributes('src')).toBe(`blob:${NEW}`)
+  })
+})
+
+describe('si se pierde la respuesta de la foto', () => {
+  it('muestra la que tiene la API, sin tocar el formulario abierto', async () => {
+    const { main, photo, picker, click, field } = await mountPhoto()
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await click('Editar perfil')
+    await field('Ciudad').setValue('Rancagua')
+    vi.mocked(getOwnProfile).mockResolvedValue(withPhoto(NEW))
+
+    await FakeXhr.last.fail()
+    expect(field('Ciudad').element.value).toBe('Rancagua')
+    vi.stubGlobal('confirm', () => true)
+    await click('Cancelar')
+    expect(photo().attributes('src')).toBe(`blob:${NEW}`)
+    expect(main.get('[role="alert"]').text()).toContain('No sabemos si se guardó tu foto.')
+  })
+
+  it('no pisa con la respuesta a una que se subió después', async () => {
+    const late = deferred<CandidateProfile>()
+    const { photo, picker } = await mountPhoto()
+    vi.mocked(getOwnProfile).mockReturnValueOnce(late.promise)
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await FakeXhr.last.fail()
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await FakeXhr.last.respond(200, withPhoto(NEWER))
+
+    late.resolve(withPhoto(NEW))
+    await flushPromises()
+    expect(photo().attributes('src')).toBe(`blob:${NEWER}`)
+  })
+
+  it('si la API la rechazó, no vuelve a pedir el perfil', async () => {
+    const { picker } = await mountPhoto()
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await FakeXhr.last.respond(415, {})
+    expect(getOwnProfile).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -267,7 +307,7 @@ describe('salir mientras sube la foto', () => {
     expect(toasts.value).toMatchObject([
       {
         kind: 'error',
-        message: 'No pudimos subir tu foto. No pudimos conectar con el servidor.',
+        message: 'No sabemos si se guardó tu foto. No pudimos conectar con el servidor.',
       },
     ])
   })

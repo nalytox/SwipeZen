@@ -42,6 +42,14 @@ function onUploaded(uploaded: Resume) {
   resumes.value = [uploaded, ...older.map((resume) => ({ ...resume, isCurrent: false }))]
 }
 
+// The card already says that it is not known: if this fails too, there is nothing to add.
+async function refresh() {
+  const before = resumes.value
+  const latest = await getResumes().catch(() => before)
+  // Another version may have been uploaded meanwhile.
+  if (resumes.value === before) resumes.value = latest
+}
+
 void load()
 </script>
 
@@ -66,8 +74,10 @@ void load()
       size-error="El CV puede pesar hasta 5 MB."
       progress-label="Subiendo tu CV"
       success="Guardamos tu CV."
-      failure="No pudimos subir tu CV."
+      unsure="No sabemos si se guardó tu CV."
+      refused="No pudimos subir tu CV."
       @uploaded="onUploaded"
+      @answer-lost="refresh"
     >
       <h2 class="text-lg font-semibold">CV</h2>
       <div v-if="current" class="mt-4.5">

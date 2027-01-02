@@ -7,7 +7,7 @@ import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
 import { shrinkPhoto } from '../../../native/shrinkPhoto'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage } from '../../auth/formErrors'
+import { mayHaveArrived, saveFailure } from './saveFailure'
 
 const props = defineProps<{
   label: string
@@ -22,9 +22,10 @@ const props = defineProps<{
   sizeError: string
   progressLabel: string
   success: string
-  failure: string
+  unsure: string
+  refused: string
 }>()
-const emit = defineEmits<{ uploaded: [answer: T] }>()
+const emit = defineEmits<{ uploaded: [answer: T]; answerLost: [] }>()
 
 const toast = useToast()
 const { progress, uploading, upload } = useUpload()
@@ -79,10 +80,12 @@ async function onChange(event: Event, isFromCamera = false) {
     if (session === currentSession()) toast.show(props.success, 'success')
     emit('uploaded', answer)
   } catch (caught) {
-    const message = apiErrorMessage(caught)
-    if (!hasLeft) error.value = message
+    if (!hasLeft) error.value = saveFailure(caught, props.unsure)
     // Nobody sees this card anymore.
-    else if (session === currentSession()) toast.show(`${props.failure} ${message}`, 'error')
+    else if (session === currentSession()) {
+      toast.show(saveFailure(caught, props.unsure, props.refused), 'error')
+    }
+    if (mayHaveArrived(caught)) emit('answerLost')
   }
 }
 </script>

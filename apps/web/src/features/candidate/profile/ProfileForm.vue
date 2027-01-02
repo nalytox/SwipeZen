@@ -16,10 +16,11 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { isNative } from '../../../native/platform'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../applications/useStillHere'
 import { COMUNA_OPTIONS } from '../comunas'
 import { trackSave } from './runningSaves'
+import { saveFailure } from './saveFailure'
 import { showSaveError } from './showSaveError'
 import { useUnsavedChanges } from './useUnsavedChanges'
 
@@ -33,6 +34,8 @@ const AREA_OPTIONS = [
   UNSPECIFIED,
   ...JOB_CATEGORIES.map((category) => ({ value: category, label: category })),
 ]
+
+const UNSURE = 'No sabemos si se guardó tu perfil.'
 
 const toast = useToast()
 const isStillHere = useStillHere()
@@ -109,12 +112,11 @@ async function submit() {
     if (session === currentSession()) toast.show('Guardamos tu perfil.', 'success')
     emit('saved', saved)
   } catch (error) {
-    const message = apiErrorMessage(error)
     if (await isStillHere()) {
-      apiError.value = message
+      apiError.value = saveFailure(error, UNSURE)
       void showSaveError(root.value)
     } else if (session === currentSession()) {
-      toast.show(`No guardamos tu perfil. ${message}`, 'error')
+      toast.show(saveFailure(error, UNSURE, 'No guardamos tu perfil.'), 'error')
     }
   } finally {
     submitting.value = false

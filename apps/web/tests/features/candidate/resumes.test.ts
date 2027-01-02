@@ -227,6 +227,52 @@ describe('subir el CV', () => {
   })
 })
 
+describe('si se pierde la respuesta del CV', () => {
+  const NOTICE = 'No sabemos si se guardó tu CV. No pudimos conectar con el servidor.'
+
+  it('lo dice y muestra las versiones que tiene la API', async () => {
+    const { main, picker, previous } = await mountResumes()
+    await chooseFile(picker('Subir otra versión'), PDF)
+    vi.mocked(getResumes).mockResolvedValue([UPLOADED, { ...CURRENT, isCurrent: false }, PREVIOUS])
+    await FakeXhr.last.fail()
+
+    expect(main.get('[role="alert"]').text()).toBe(NOTICE)
+    expect(main.text()).toContain('Vigente, la subiste el 25 de diciembre de 2026')
+    expect(previous()).toHaveLength(2)
+  })
+
+  it('si tampoco puede traerlas, se queda con el aviso y deja subirlo otra vez', async () => {
+    const { main, picker } = await mountResumes()
+    await chooseFile(picker('Subir otra versión'), PDF)
+    vi.mocked(getResumes).mockRejectedValue(OFFLINE)
+    await FakeXhr.last.fail()
+
+    expect(main.get('[role="alert"]').text()).toBe(NOTICE)
+    expect(picker('Subir otra versión').exists()).toBe(true)
+  })
+
+  it('no pisa con la respuesta a una versión que se subió después', async () => {
+    const late = deferred<Resume[]>()
+    const { main, picker } = await mountResumes()
+    vi.mocked(getResumes).mockReturnValueOnce(late.promise)
+    await chooseFile(picker('Subir otra versión'), PDF)
+    await FakeXhr.last.fail()
+    await chooseFile(picker('Subir otra versión'), PDF)
+    await FakeXhr.last.respond(201, UPLOADED)
+
+    late.resolve([CURRENT, PREVIOUS])
+    await flushPromises()
+    expect(main.text()).toContain('Vigente, la subiste el 25 de diciembre de 2026')
+  })
+
+  it('si la API lo rechazó, no vuelve a pedirlas', async () => {
+    const { picker } = await mountResumes()
+    await chooseFile(picker('Subir otra versión'), PDF)
+    await FakeXhr.last.respond(415, {})
+    expect(getResumes).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('una subida del CV en curso', () => {
   it.each(['mientras carga', 'con el error a la vista', 'después de reintentar'])(
     'sobrevive a una recarga del perfil que falla, y termina %s',
@@ -253,6 +299,17 @@ describe('una subida del CV en curso', () => {
     },
   )
 
+  it('si la API lo rechaza después de salir, el aviso dice de qué es', async () => {
+    const { picker, leave } = await mountResumes()
+    await chooseFile(picker('Subir otra versión'), PDF)
+    leave()
+    await FakeXhr.last.respond(415, {})
+    await flushPromises()
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: expect.stringMatching(/^No pudimos subir tu CV\. /) },
+    ])
+  })
+
   it('si falla después de salir, avisa que el CV no se subió', async () => {
     const { picker, leave } = await mountResumes()
     await chooseFile(picker('Subir otra versión'), PDF)
@@ -261,7 +318,10 @@ describe('una subida del CV en curso', () => {
     await FakeXhr.last.fail()
 
     expect(toasts.value).toMatchObject([
-      { kind: 'error', message: 'No pudimos subir tu CV. No pudimos conectar con el servidor.' },
+      {
+        kind: 'error',
+        message: 'No sabemos si se guardó tu CV. No pudimos conectar con el servidor.',
+      },
     ])
   })
 })
