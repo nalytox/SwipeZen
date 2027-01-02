@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from comun import guardado
 from comun.inventar import TODAY as DAY
 from empresa import entrenar, textos
 
@@ -93,7 +94,64 @@ def test_training_resumes_from_the_last_complete_checkpoint(tmp_path):
     assert entrenar.last_checkpoint(tmp_path) == str(tmp_path / "checkpoint-100")
 
 
-def test_examples_are_saved_once(tmp_path):
+def labeled(**changes):
+    return {"profile": {"skills": ["a"]}, "requirements": [{"text": "b"}], "marks": ["no"],
+            "quoted": [""], **changes}
+
+
+def test_examples_are_saved_once(tmp_path, monkeypatch):
     path = tmp_path / "ejemplos.jsonl"
-    first = entrenar.cached_examples(path, lambda: [("a", "b", "no")])
-    assert entrenar.cached_examples(path, lambda: pytest.fail("no se rehacen")) == first == [("a", "b", "no")]
+    monkeypatch.setattr(guardado, "append", lambda *_: pytest.fail("se escriben de una vez"))
+    first = entrenar.cached_examples(path, [labeled()], lambda: [("a", "b", "no")])
+    again = entrenar.cached_examples(path, [labeled()], lambda: pytest.fail("no se rehacen"))
+    assert again == first == [("a", "b", "no")]
+    assert list(guardado.read(path)[0]) == ["huella"]
+    assert [p.name for p in tmp_path.iterdir()] == ["ejemplos.jsonl"]
+
+
+def assert_says_what_to_delete(error, folder):
+    for name in ("puntos", "ejemplos_entrenamiento.jsonl", "ejemplos_validacion.jsonl"):
+        assert str(folder / name) in str(error.value)
+
+
+@pytest.mark.parametrize("changes", [
+    {"profile": {"skills": ["z"]}},
+    {"requirements": [{"text": "z"}]},
+    {"marks": ["cumple"]},
+    {"quoted": ["z"]},
+])
+def test_examples_of_other_labels_are_not_reused(tmp_path, changes):
+    path = tmp_path / "ejemplos_entrenamiento.jsonl"
+    entrenar.cached_examples(path, [labeled()], lambda: [("a", "b", "no")])
+    before = path.read_bytes()
+    with pytest.raises(ValueError) as error:
+        entrenar.cached_examples(path, [labeled(**changes)], lambda: pytest.fail("no se rehacen"))
+    assert_says_what_to_delete(error, tmp_path)
+    assert path.read_bytes() == before
+
+
+def test_examples_without_fingerprint_are_not_reused(tmp_path):
+    path = tmp_path / "ejemplos_validacion.jsonl"
+    guardado.append(path, {"premise": "a", "claim": "b", "mark": "no"})
+    with pytest.raises(ValueError) as error:
+        entrenar.cached_examples(path, [labeled()], lambda: pytest.fail("no se rehacen"))
+    assert_says_what_to_delete(error, tmp_path)
+
+
+def test_checkpoints_of_other_examples_stop_the_training(tmp_path):
+    entrenar.check_points(tmp_path, [("a", "b", "no")], [])
+    saved = (tmp_path / "puntos" / "huella.txt").read_text()
+    entrenar.check_points(tmp_path, [("a", "b", "no")], [])
+    with pytest.raises(ValueError) as error:
+        entrenar.train([("z", "b", "no")], [], tmp_path)
+    assert_says_what_to_delete(error, tmp_path)
+    assert (tmp_path / "puntos" / "huella.txt").read_text() == saved
+
+
+def test_a_checkpoint_without_fingerprint_stops_the_training(tmp_path):
+    (tmp_path / "puntos" / "checkpoint-5").mkdir(parents=True)
+    with pytest.raises(ValueError) as error:
+        entrenar.train([("a", "b", "no")], [], tmp_path)
+    assert_says_what_to_delete(error, tmp_path)
+    assert (tmp_path / "puntos" / "checkpoint-5").exists()
+    assert not (tmp_path / "puntos" / "huella.txt").exists()

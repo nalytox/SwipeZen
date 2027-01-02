@@ -31,6 +31,8 @@ En `datos/entrenamiento/` de tu Drive tienen que estar `ofertas.jsonl`, `perfile
 
 Lo que se genera queda en `datos/modelo_empresa/`: el modelo en `mejor/`, sus cortes en `cortes.json` y las notas. Cuando termines de entrenar puedes borrar `puntos/`, que es lo que más pesa.
 
+Si las etiquetas cambian después, como al pasar de la prueba chica a la corrida completa, los ejemplos y los puntos guardados ya no sirven: el cuaderno se detiene y dice qué borrar.
+
 ## Qué mide la nota y qué no
 
 - Compara contra las etiquetas de Qwen, no contra personas. Solo el examen dice si acierta.

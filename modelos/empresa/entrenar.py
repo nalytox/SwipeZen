@@ -1,6 +1,8 @@
 """Reentrena mDeBERTa con las tres marcas como etiquetas."""
 
 import gc
+import hashlib
+import json
 import re
 import unicodedata
 from collections import Counter
@@ -65,16 +67,58 @@ def examples(items, score, today):
     return rows
 
 
-def cached_examples(path, build):
-    """Se guardan completos: si Colab se corta, se sigue con los mismos y sin recalcularlos."""
+def _fingerprint(data):
+    text = json.dumps(data, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _stale(folder, what):
+    return ValueError(
+        f"{what}: vienen de otras etiquetas o de otra corrida. No se borró nada. Para partir de "
+        f"cero, borra a mano {folder / 'puntos'}, {folder / 'ejemplos_entrenamiento.jsonl'} y "
+        f"{folder / 'ejemplos_validacion.jsonl'}, y vuelve a ejecutar todo."
+    )
+
+
+def cached_examples(path, items, build):
+    """Se guardan completos: si Colab se corta, se sigue con los mismos y sin recalcularlos.
+
+    La primera línea dice de qué parejas salieron, para no reusarlos con otras.
+    """
     path = Path(path)
+    mark = _fingerprint(
+        [[i["profile"], i["requirements"], i["marks"], i["quoted"]] for i in items]
+    )
     if not path.exists():
+        lines = [{"huella": mark}]
+        lines += [{"premise": p, "claim": c, "mark": m} for p, c, m in build()]
+        path.parent.mkdir(parents=True, exist_ok=True)
         draft = path.with_suffix(".borrador")
-        draft.unlink(missing_ok=True)
-        for premise, claim, mark in build():
-            guardado.append(draft, {"premise": premise, "claim": claim, "mark": mark})
-        draft.rename(path)
-    return [(r["premise"], r["claim"], r["mark"]) for r in guardado.read(path)]
+        # De una vez: Drive limita cuántas operaciones se hacen sobre un archivo.
+        draft.write_text(
+            "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines),
+            encoding="utf-8",
+        )
+        draft.replace(path)
+    saved = guardado.read(path)
+    if not saved or saved[0].get("huella") != mark:
+        raise _stale(path.parent, path)
+    return [(r["premise"], r["claim"], r["mark"]) for r in saved[1:]]
+
+
+def check_points(folder, training, validation):
+    """Anota con qué ejemplos se entrena y no deja retomar los puntos de otros."""
+    points = Path(folder) / "puntos"
+    saved = points / "huella.txt"
+    mark = _fingerprint([training, validation])
+    if saved.exists():
+        if saved.read_text(encoding="utf-8") != mark:
+            raise _stale(Path(folder), points)
+    elif any(points.glob("checkpoint-*")):
+        raise _stale(Path(folder), points)
+    else:
+        points.mkdir(parents=True, exist_ok=True)
+        saved.write_text(mark, encoding="utf-8")
 
 
 def class_weights(marks):
@@ -99,6 +143,8 @@ def train(training, validation, folder, **overrides):
 
     `overrides` cambia argumentos de TrainingArguments, para probar con pocos pasos.
     """
+    folder = Path(folder)
+    check_points(folder, training, validation)
     # Se importan aquí para que los tests corran sin torch.
     import torch
     from sklearn.metrics import f1_score
@@ -113,7 +159,6 @@ def train(training, validation, folder, **overrides):
     # Suelta el modelo que haya quedado en la GPU antes de cargar este.
     gc.collect()
     torch.cuda.empty_cache()
-    folder = Path(folder)
     tokenizer = AutoTokenizer.from_pretrained(nli.MODEL, revision=nli.REVISION)
     # float32 a propósito: con fp16 mDeBERTa da NaN.
     model = AutoModelForSequenceClassification.from_pretrained(
