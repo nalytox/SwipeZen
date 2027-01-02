@@ -155,9 +155,13 @@ watch(isOpen, (open) => {
             <AppSpinner size="lg" label="Buscando ofertas" />
           </div>
           <EmptyState
-            v-else-if="activeCount > 0 && !hasOffers"
-            title="Nada con estos filtros"
-            description="Quita alguno y verás más ofertas."
+            v-else-if="activeCount > 0"
+            :title="hasOffers ? 'Por ahora es todo' : 'Nada con estos filtros'"
+            :description="
+              hasOffers
+                ? 'Viste todas las ofertas con estos filtros. Quita alguno para buscar más.'
+                : 'Quita alguno para buscar más.'
+            "
           >
             <LinkButton
               v-if="!isOpen"

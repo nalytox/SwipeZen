@@ -26,7 +26,7 @@ const props = defineProps<{ id: string }>()
 const OUTCOMES = {
   sent: {
     title: 'Postulación enviada',
-    text: 'Tu email y tu teléfono solo se comparten si hay un Match.',
+    text: 'El email y el teléfono de tu perfil solo se comparten si hay un Match.',
   },
   // Also for one that they withdrew.
   duplicate: { title: 'Ya postulaste', text: 'Solo se puede postular una vez a cada oferta.' },
