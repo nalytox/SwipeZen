@@ -27,6 +27,11 @@ export function takeArrowKey(event: KeyboardEvent): SwipeDirection | null {
   return event.repeat ? null : dir
 }
 
+// The page is bigger than the screen after a pinch, and one finger moves it sideways to read.
+function isZoomedIn() {
+  return (window.visualViewport?.scale ?? 1) > 1.01
+}
+
 export function useSwipe(target: MaybeRefOrGetter<HTMLElement | null>, options: UseSwipeOptions) {
   const offsetX = ref(0)
   const isDragging = ref(false)
@@ -48,6 +53,7 @@ export function useSwipe(target: MaybeRefOrGetter<HTMLElement | null>, options: 
     activePointerId = null
     isDragging.value = false
     offsetX.value = 0
+    window.removeEventListener('pointerdown', onSecondPointer)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerCancel)
@@ -56,14 +62,22 @@ export function useSwipe(target: MaybeRefOrGetter<HTMLElement | null>, options: 
   function onPointerDown(event: PointerEvent) {
     if (activePointerId !== null) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    // Not the primary one while another finger is still down.
+    if (event.pointerType === 'touch' && (!event.isPrimary || isZoomedIn())) return
 
     activePointerId = event.pointerId
     startX = event.clientX
     // On window because the pointer is not captured yet: a fast mouse can leave the target
     // before the drag starts, and its release must still end the gesture.
+    window.addEventListener('pointerdown', onSecondPointer)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
+  }
+
+  // Two fingers are a pinch, not a decision, also with one of them outside the card.
+  function onSecondPointer(event: PointerEvent) {
+    if (event.pointerId !== activePointerId) reset()
   }
 
   function onPointerMove(event: PointerEvent) {
@@ -117,11 +131,17 @@ export function useSwipe(target: MaybeRefOrGetter<HTMLElement | null>, options: 
     () => toValue(target),
     (el, _previous, onCleanup) => {
       if (!el) return
-      // pan-y lets the browser keep vertical scrolling; it fires pointercancel when it takes over.
-      el.style.touchAction = 'pan-y'
+      // The browser keeps vertical scrolling and pinching, and also moves sideways a zoomed page; it
+      // fires pointercancel when it takes over.
+      const letBrowserMove = () => {
+        el.style.touchAction = isZoomedIn() ? 'manipulation' : 'pan-y pinch-zoom'
+      }
+      letBrowserMove()
+      window.visualViewport?.addEventListener('resize', letBrowserMove)
       el.addEventListener('pointerdown', onPointerDown)
       el.addEventListener('keydown', onKeyDown)
       onCleanup(() => {
+        window.visualViewport?.removeEventListener('resize', letBrowserMove)
         el.removeEventListener('pointerdown', onPointerDown)
         el.removeEventListener('keydown', onKeyDown)
         reset()
