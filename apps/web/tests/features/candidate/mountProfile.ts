@@ -97,6 +97,7 @@ export async function mountProfile(path = '/candidato/perfil') {
   }
   return {
     main,
+    router,
     leave: () => wrapper.unmount(),
     dialog,
     button,

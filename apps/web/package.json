@@ -10,7 +10,8 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "test:android": "playwright test -c e2e/android/playwright.config.ts"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^9.0.0",

@@ -68,3 +68,32 @@ test('una cuenta nueva completa su perfil y su experiencia, y todo sigue ahí al
   await expect(page.getByText('Aún no agregas formación.')).toBeVisible()
   await expectNoHorizontalOverflow(page)
 })
+
+test('con el perfil a medio escribir, pregunta antes de salir y antes de recargar', async ({
+  page,
+}) => {
+  await register(page, /busco empleo/i)
+  await expect(page).toHaveURL('/candidato')
+  const link = (name: string) => menu(page, 'Candidato').getByRole('link', { name })
+  await link('Perfil').click()
+  await page.getByLabel('Nombre *').fill('Rocío')
+
+  const questions: string[] = []
+  page.on('dialog', async (dialog) => {
+    questions.push(dialog.type())
+    await (questions.length === 1 ? dialog.dismiss() : dialog.accept())
+  })
+
+  await link('Postulaciones').click()
+  await expect.poll(() => questions).toEqual(['confirm'])
+  await expect(page).toHaveURL('/candidato/perfil')
+  await expect(page.getByLabel('Nombre *')).toHaveValue('Rocío')
+
+  await page.reload()
+  expect(questions).toEqual(['confirm', 'beforeunload'])
+  await expect(page.getByLabel('Nombre *')).toHaveValue('')
+
+  await link('Postulaciones').click()
+  await expect(page).toHaveURL('/candidato/postulaciones')
+  expect(questions).toHaveLength(2)
+})

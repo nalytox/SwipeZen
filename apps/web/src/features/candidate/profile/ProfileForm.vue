@@ -7,6 +7,7 @@ import {
 import { JOB_CATEGORIES } from '@swipzen/shared/common'
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { saveOwnProfile } from '../../../api/candidate/profile'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
@@ -16,7 +17,9 @@ import { useToast } from '../../../composables/useToast'
 import { isNative } from '../../../native/platform'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { useStillHere } from '../applications/useStillHere'
 import { COMUNA_OPTIONS } from '../comunas'
+import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ profile: CandidateProfile | null }>()
 const emit = defineEmits<{ saved: [profile: CandidateProfile]; cancel: [] }>()
@@ -30,6 +33,7 @@ const AREA_OPTIONS = [
 ]
 
 const toast = useToast()
+const isStillHere = useStillHere()
 
 // D-025: a category that was renamed or removed can still be saved in a profile.
 const savedArea = props.profile?.areaOfInterest ?? ''
@@ -48,10 +52,10 @@ const form = reactive({
   skills: props.profile?.skills.join(', ') ?? '',
   bio: props.profile?.bio ?? '',
 })
-const initial = JSON.stringify(form)
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
 const submitting = ref(false)
+const canDiscard = useUnsavedChanges(form, submitting)
 
 const root = useTemplateRef<HTMLFormElement>('root')
 
@@ -67,13 +71,10 @@ onMounted(() => {
 // The back button of Android arrives as Escape (native/start.ts). In the browser the form ignores it.
 function onBack(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
-  const isUntouched = JSON.stringify(form) === initial
-  const canClose =
-    !submitting.value && (isUntouched || window.confirm('¿Descartar lo que escribiste?'))
-  // Without a profile there is nothing behind the form: leaving it is leaving the page.
-  if (canClose && !props.profile) return
+  // Without a profile there is nothing behind the form: it leaves the page, which already asks.
+  if (!props.profile && !submitting.value) return
   event.preventDefault()
-  if (canClose) emit('cancel')
+  if (!submitting.value && canDiscard()) emit('cancel')
 }
 
 if (isNative()) {
@@ -96,13 +97,19 @@ async function submit() {
   }
   errors.value = {}
 
+  const session = currentSession()
   submitting.value = true
   try {
     const saved = await saveOwnProfile(parsed.data)
-    toast.show('Guardamos tu perfil.', 'success')
+    // Whoever signed in meanwhile did not save anything.
+    if (session === currentSession()) toast.show('Guardamos tu perfil.', 'success')
     emit('saved', saved)
   } catch (error) {
-    apiError.value = apiErrorMessage(error)
+    const message = apiErrorMessage(error)
+    if (await isStillHere()) apiError.value = message
+    else if (session === currentSession()) {
+      toast.show(`No guardamos tu perfil. ${message}`, 'error')
+    }
   } finally {
     submitting.value = false
   }
