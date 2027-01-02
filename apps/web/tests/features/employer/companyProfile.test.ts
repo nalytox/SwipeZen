@@ -10,7 +10,6 @@ import {
   saveOwnProfile,
 } from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
-import { useAuthStore } from '../../../src/stores/auth'
 import { useUpload } from '../../../src/composables/useUpload'
 import { deferred } from '../../deferred'
 import { filePicker } from './filePicker'
@@ -678,18 +677,23 @@ describe('lo que se estaba guardando al cambiar de pantalla', () => {
     ])
   })
 
-  it.each(['el perfil', 'el logo', 'la imagen'] as const)(
-    'si entretanto entra otra cuenta, %s no avisa ahí',
-    async (what) => {
-      const answer = await leaveWhileSaving(what)
+  it.each([
+    ['el perfil', 'guardado'],
+    ['el perfil', 'fallido'],
+    ['el logo', 'guardado'],
+    ['el logo', 'fallido'],
+    ['la imagen', 'guardado'],
+    ['la imagen', 'fallido'],
+  ] as const)('si entretanto entra otra cuenta, %s %s no avisa ahí', async (what, end) => {
+    const answer = await leaveWhileSaving(what)
 
-      startNewSession()
-      answer.resolve(PROFILE)
-      await flushPromises()
+    startNewSession()
+    if (end === 'guardado') answer.resolve(PROFILE)
+    else answer.reject(OFFLINE)
+    await flushPromises()
 
-      expect(toasts.value).toEqual([])
-    },
-  )
+    expect(toasts.value).toEqual([])
+  })
 })
 
 describe('editar sin deshacer lo guardado', () => {
@@ -702,14 +706,58 @@ describe('editar sin deshacer lo guardado', () => {
     expect(field('Teléfono').element.value).toBe('+56 9 2222 2222')
   })
 
+  it('mientras se pide, la ficha sigue a la vista y el formulario toma el foco al llegar', async () => {
+    const answer = deferred<EmployerProfile>()
+    const { main, edit, field } = await mountProfile()
+    vi.mocked(getOwnProfile).mockReturnValue(answer.promise)
+
+    await edit()
+
+    expect(main.find('form').exists()).toBe(false)
+    const pressed = main.get('[data-edit-profile]')
+    expect(pressed.isVisible()).toBe(true)
+    expect(pressed.attributes('aria-busy')).toBe('true')
+
+    answer.resolve(PROFILE)
+    await flushPromises()
+    expect(document.activeElement).toBe(field('Nombre de la empresa *').element)
+  })
+
+  it.each(['llega', 'falla'])(
+    'si mientras se pide pasa a la imagen, el perfil que %s no la saca de ahí',
+    async (end) => {
+      const answer = deferred<EmployerProfile>()
+      vi.mocked(getOwnProfile).mockResolvedValueOnce(WITH_IMAGE).mockReturnValueOnce(answer.promise)
+      const { main, edit, button } = await mountProfile()
+      await edit()
+      await button('Cambiar imagen').trigger('click')
+
+      if (end === 'llega') answer.resolve(WITH_IMAGE)
+      else answer.reject(OFFLINE)
+      await flushPromises()
+
+      expect(main.get('h1').text()).toBe('Tu imagen')
+      expect(toasts.value).toEqual([])
+    },
+  )
+
+  it('si la sesión termina mientras se pide, no abre un formulario vacío ni avisa', async () => {
+    const answer = deferred<EmployerProfile>()
+    const { main, edit } = await mountProfile()
+    vi.mocked(getOwnProfile).mockReturnValue(answer.promise)
+    await edit()
+
+    startNewSession()
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(main.find('form').exists()).toBe(false)
+    expect(toasts.value).toEqual([])
+  })
+
   it('si no se puede pedir, avisa y se queda en la ficha', async () => {
     const { main, edit, button } = await mountProfile()
     vi.mocked(getOwnProfile).mockRejectedValue(OFFLINE)
-    useAuthStore().user = {
-      id: PROFILE.id,
-      email: 'personas@treshornos.example',
-      role: 'EMPLOYER',
-    }
 
     await edit()
 

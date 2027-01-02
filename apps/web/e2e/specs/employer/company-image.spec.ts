@@ -18,10 +18,10 @@ async function openEmptyProfile(page: Page) {
   await menu(page, 'Empresa').getByRole('link', { name: 'Perfil' }).click()
 }
 
-async function createProfile(page: Page) {
+async function createProfile(page: Page, companyName = COMPANY) {
   await openEmptyProfile(page)
   for (const [label, value] of [
-    ['Nombre de la empresa', COMPANY],
+    ['Nombre de la empresa', companyName],
     ['Descripción', 'Pan de masa madre para cafeterías y almacenes.'],
     ['Ciudad', 'San Fernando'],
     ['País', 'Chile'],
@@ -259,6 +259,36 @@ test('una foto tomada con el teléfono de pie se encuadra y se guarda derecha', 
   await expectFramed(page, 'y', STRIPES.slice(1, 5))
   await save(page).click()
   await expectSaved(page, 1, 'y', STRIPES.slice(1, 5))
+})
+
+test('a 320 px el nombre no se parte a media palabra y la imagen cuadrada llena su lugar', async ({
+  page,
+}) => {
+  const name = 'Agroindustrial Los Aromos'
+  await page.setViewportSize({ width: 320, height: 568 })
+  await createProfile(page, name)
+  await page.getByLabel('Agregar imagen').setInputFiles(await phonePhoto(page, 'local.jpg'))
+  await save(page).click()
+  const image = page.getByRole('img', { name: `Imagen de ${name}` })
+  await expect(image).toBeVisible()
+
+  const broken = page.getByRole('heading', { level: 2, name }).evaluate((heading) => {
+    const text = heading.firstChild!
+    return [...text.textContent!.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+      const range = document.createRange()
+      range.setStart(text, index)
+      range.setEnd(text, index + word.length)
+      return range.getClientRects().length > 1 ? [word] : []
+    })
+  })
+  expect(await broken).toEqual([])
+  const below = await image.evaluate(
+    (element) =>
+      element.parentElement!.getBoundingClientRect().bottom -
+      element.getBoundingClientRect().bottom,
+  )
+  expect(below).toBeLessThan(1)
+  await expectTidy(page)
 })
 
 test('si la subida falla dice por qué, y al reintentar sube la misma foto con su encuadre', async ({
