@@ -59,8 +59,9 @@ function onPointer(event: PointerEvent) {
   pressTouchedPanel = inPanel || (event.type === 'pointerup' && pressTouchedPanel)
 }
 
-function onBackdropClick() {
-  if (!pressTouchedPanel) close()
+// The second click of a double one on what opened it is not meant to close it.
+function onBackdropClick(event: MouseEvent) {
+  if (!pressTouchedPanel && event.detail < 2) close()
 }
 
 // The browser drops the focus of an element that gets disabled (a button that starts loading) or
