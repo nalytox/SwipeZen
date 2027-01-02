@@ -7,6 +7,7 @@ import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
 import FormAlert from '../../auth/FormAlert.vue'
 import { useStillHere } from '../../candidate/applications/useStillHere'
+import { fitTitle } from '../../candidate/fitTitle'
 import { formatPlace } from '../format'
 import { isNoAnswer } from '../jobs/jobErrors'
 import ImagePicker from './ImagePicker.vue'
@@ -64,7 +65,7 @@ async function uploadLogo(file: File) {
   <SplitCard tone="fields">
     <!-- One above the other with a very large text, which does not fit beside the square. -->
     <div v-if="profile.imageFileId" class="mb-1 flex gap-1 @max-2xs:flex-col">
-      <!-- The cell stretches with the one beside it, and the image keeps its shape. -->
+      <!-- The cell stretches with the one beside it, and a square image fills it. -->
       <div
         class="bg-lilac"
         :class="isSquare ? 'w-[min(50%-2px,11.875rem)] @max-2xs:w-full' : 'w-full'"
@@ -73,7 +74,7 @@ async function uploadLogo(file: File) {
           :src="fileUrl(profile.imageFileId)"
           :alt="`Imagen de ${profile.companyName}`"
           class="w-full bg-lilac-100 object-cover"
-          :class="isSquare ? 'aspect-square' : 'aspect-3/1'"
+          :class="isSquare ? 'aspect-square h-full' : 'aspect-3/1'"
         />
       </div>
       <div
@@ -85,7 +86,10 @@ async function uploadLogo(file: File) {
       </div>
     </div>
     <div class="bg-lilac px-6" :class="isSquare ? 'pt-5' : profile.imageFileId ? 'pt-5.5' : 'pt-6'">
-      <h2 class="text-3xl text-[length:min(var(--text-3xl),(100cqw-3rem)/6.2)] font-bold">
+      <h2
+        class="text-3xl font-bold wrap-break-word"
+        :style="fitTitle(profile.companyName, 'var(--text-3xl)', '3rem')"
+      >
         {{ profile.companyName }}
       </h2>
       <p v-if="!isSquare" :class="profile.imageFileId ? 'mt-2.5' : 'mt-3'">{{ place }}</p>
