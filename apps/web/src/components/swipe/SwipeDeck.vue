@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends { id: string }">
-import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { SWIPE_THRESHOLD, takeArrowKey, type SwipeDirection } from '../../composables/useSwipe'
 import SwipeCard from './SwipeCard.vue'
 
@@ -46,6 +46,14 @@ const root = useTemplateRef<HTMLElement>('root')
 const card = useTemplateRef<InstanceType<typeof SwipeCard>>('card')
 const emptyEl = useTemplateRef<HTMLElement>('emptyEl')
 const hintId = useId()
+// For screen readers, which otherwise hear nothing about the card that comes after a decision.
+const title = ref('')
+const announcement = ref('')
+
+function readTitle() {
+  title.value = card.value?.$el.querySelector('h1, h2, h3')?.textContent.trim() ?? ''
+}
+onMounted(readTitle)
 
 const CLICK_PAUSE_MS = 500
 let clicksPausedAt = -Infinity
@@ -74,6 +82,8 @@ function onCardSwipe(dir: SwipeDirection) {
   hasDecided = true
   clicksPausedAt = performance.now()
   leaving.value = item
+  // Emptied first, so that a card with the same title is announced too.
+  announcement.value = ''
   decided.value.add(item.id)
   if (dir === 'right') emit('swipe-right', item)
   else emit('swipe-left', item)
@@ -94,10 +104,14 @@ watch(
     const wasOnContent = content?.contains(focused) ?? false
     const wasInDeck = root.value?.contains(focused) ?? false
     await nextTick()
+    readTitle()
+    announcement.value = ''
     if (id === undefined) {
       if (wasInDeck) emptyEl.value?.focus()
     } else if (wasOnContent) {
       card.value?.focus()
+    } else if (hasDecided && title.value) {
+      announcement.value = `Tarjeta actual: ${title.value}`
     }
   },
 )
@@ -159,9 +173,8 @@ defineExpose({
       </SwipeCard>
 
       <p :id="hintId" class="sr-only">
-        Arrastra la tarjeta o usa las flechas: derecha para «{{ acceptLabel }}», izquierda para «{{
-          rejectLabel
-        }}».
+        <template v-if="title">{{ title }}. </template>Arrastra la tarjeta o usa las flechas:
+        derecha para «{{ acceptLabel }}», izquierda para «{{ rejectLabel }}».
       </p>
 
       <!-- With a very large text the halves do not fit: these are the buttons of a SplitCard. -->
@@ -197,5 +210,7 @@ defineExpose({
     >
       <slot name="empty" />
     </div>
+
+    <p class="sr-only" aria-live="polite">{{ announcement }}</p>
   </section>
 </template>
