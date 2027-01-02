@@ -12,6 +12,8 @@ import { wordWidth } from '../../../src/components/swipe/titleSize'
 import { getJobs } from '../../../src/api/employer/jobs'
 import { getMatches } from '../../../src/api/employer/matches'
 import { useToast } from '../../../src/composables/useToast'
+import { isNative } from '../../../src/native/platform'
+import { shareFile } from '../../../src/native/shareFile'
 import { deferred } from '../../deferred'
 import { mountEmployer } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
@@ -20,6 +22,8 @@ vi.mock('../../../src/api/candidate/files')
 vi.mock('../../../src/api/employer/jobs')
 vi.mock('../../../src/api/employer/matches')
 vi.mock('../../../src/api/employer/applications')
+vi.mock('../../../src/native/platform')
+vi.mock('../../../src/native/shareFile')
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
@@ -579,6 +583,74 @@ describe('CV del postulante', () => {
     await flushPromises()
     expect(openTab).not.toHaveBeenCalled()
     expect(downloads).toEqual([])
+    expect(messages()).toEqual([])
+  })
+})
+
+describe('CV del postulante en la app', () => {
+  const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+
+  beforeEach(() => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(fetchFile).mockResolvedValue(pdf)
+    vi.spyOn(window, 'open')
+    URL.createObjectURL = vi.fn(() => 'blob:cv')
+  })
+
+  it('abre el menú de compartir con el nombre de la persona, porque el WebView no abre enlaces blob:', async () => {
+    const { click } = await open()
+
+    await click('Ver su CV')
+
+    await vi.waitFor(() =>
+      expect(shareFile).toHaveBeenCalledExactlyOnceWith(pdf, 'CV de Maira Solbrisa.pdf'),
+    )
+    expect(window.open).not.toHaveBeenCalled()
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
+    expect(messages()).toEqual([])
+  })
+
+  it('el botón sigue cargando mientras el teléfono prepara el archivo', async () => {
+    const sharing = deferred<void>()
+    vi.mocked(shareFile).mockReturnValue(sharing.promise)
+    const { button, click } = await open()
+    const view = button('Ver su CV')!
+
+    await click('Ver su CV')
+    await vi.waitFor(() => expect(shareFile).toHaveBeenCalled())
+    expect(view.attributes('aria-busy')).toBe('true')
+
+    sharing.resolve()
+    await flushPromises()
+    expect(view.attributes('aria-busy')).toBeUndefined()
+  })
+
+  it('si el teléfono no puede abrirlo, el aviso es el mismo', async () => {
+    vi.mocked(shareFile).mockRejectedValue(new Error('sin espacio'))
+    const { click } = await open()
+
+    await click('Ver su CV')
+
+    await vi.waitFor(() => expect(messages()).toHaveLength(1))
+    expect(messages()[0]![0]).toBe('error')
+    expect(messages()[0]![1]).toMatch(/^No pudimos abrir su CV\./)
+  })
+
+  it.each([
+    ['salió de la pantalla', '/empresa/matches'],
+    ['pasó a otra postulación', pathOf(TEO.id)],
+  ])('si la persona ya %s, no se abre nada', async (_name, path) => {
+    const file = deferred<Blob>()
+    vi.mocked(fetchFile).mockReturnValue(file.promise)
+    const { router, click } = await open()
+    await click('Ver su CV')
+
+    vi.mocked(getApplication).mockResolvedValue(TEO)
+    await router.push(path)
+    file.resolve(pdf)
+    await flushPromises()
+
+    expect(shareFile).not.toHaveBeenCalled()
     expect(messages()).toEqual([])
   })
 })

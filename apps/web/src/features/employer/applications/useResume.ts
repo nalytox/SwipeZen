@@ -2,6 +2,7 @@ import type { ApplicationForEmployer } from '@swipzen/shared/common'
 import { onScopeDispose, readonly, ref, watch } from 'vue'
 import { fetchFile } from '../../../api/candidate/files'
 import { useToast } from '../../../composables/useToast'
+import { isNative } from '../../../native/platform'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { formatName } from '../format'
 
@@ -23,6 +24,13 @@ export function useResume(applicationId: () => string) {
     try {
       const file = await fetchFile(resumeFileId, request.signal)
       if (request.signal.aborted) return
+      const name = `CV de ${formatName(candidate)}.pdf`
+      // The WebView of Android opens no `blob:` link.
+      if (isNative()) {
+        const { shareFile } = await import('../../../native/shareFile')
+        if (!request.signal.aborted) await shareFile(file, name)
+        return
+      }
       // Forced to PDF: a blob URL runs with our origin, so it must never render as a page.
       const url = URL.createObjectURL(new Blob([file], { type: 'application/pdf' }))
       const tab = window.open(url, '_blank')
@@ -31,7 +39,7 @@ export function useResume(applicationId: () => string) {
         tab.opener = null
         freeWhenClosed(url, tab)
       } else {
-        download(url, `CV de ${formatName(candidate)}.pdf`)
+        download(url, name)
       }
     } catch (cause) {
       if (!request.signal.aborted) {
