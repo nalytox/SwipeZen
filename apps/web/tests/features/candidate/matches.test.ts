@@ -1,10 +1,11 @@
-import type { MatchDetail, Paginated } from '@swipzen/shared/common'
+import type { ApplicationForCandidate, MatchDetail, Paginated } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMatches } from '../../../src/api/candidate/matches'
+import { confirmMatch, getMatches } from '../../../src/api/candidate/matches'
 import { useToast } from '../../../src/composables/useToast'
+import { sendMatch } from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
-import { matchDetail, mountExplore, OFFLINE } from './mountExplore'
+import { matchDetail, mountExplore, offerCard, OFFLINE } from './mountExplore'
 
 vi.mock('../../../src/api/candidate/matches')
 
@@ -215,5 +216,257 @@ describe('ver más', () => {
     expect(focus).not.toHaveBeenCalled()
     expect(messages()).toEqual([])
     focus.mockRestore()
+  })
+})
+
+describe('con un Match confirmándose desde Postulaciones', () => {
+  const accepted: ApplicationForCandidate = {
+    id: '5d19b1f7-12c5-4533-83cf-9508df22dec9',
+    status: 'ACCEPTED',
+    submittedAt: '2026-12-20T12:00:00.000Z',
+    decidedAt: null,
+    jobOffer: offerCard(3),
+  }
+
+  // With the screen open, which is what starts the session.
+  function confirm(application = accepted) {
+    const answer = deferred<MatchDetail>()
+    vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
+    sendMatch(application).catch(() => {})
+    return answer
+  }
+
+  it.each([
+    ['al guardarse', (answer: ReturnType<typeof confirm>) => answer.resolve(matchDetail(3))],
+    ['si se perdió la respuesta', (answer: ReturnType<typeof confirm>) => answer.reject(OFFLINE)],
+  ])('%s aparece primero, sin perder lo que ya se veía', async (_case, finish) => {
+    vi.mocked(getMatches)
+      .mockResolvedValueOnce(pageOf([2], 'cursor-2'))
+      .mockResolvedValueOnce(pageOf([1], 'cursor-1'))
+    const screen = await open()
+    const answer = confirm()
+    await screen.click('Ver más')
+    screen.link('empresa1@example.com')!.element.focus()
+    expect(getMatches).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([3, 2], 'cursor-2'))
+    finish(answer)
+    await flushPromises()
+    expect(getMatches).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal))
+    expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2', 'Empresa 1'])
+    expect(focused()).toBe('empresa1@example.com')
+
+    // The page that follows is still the one after the last shown.
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([4]))
+    await screen.click('Ver más')
+    expect(getMatches).toHaveBeenLastCalledWith('cursor-1', expect.any(AbortSignal))
+    expect(focused()).toBe('Empresa 4')
+  })
+
+  it('si es el primero, no dice que no hay ninguno mientras espera', async () => {
+    const latest = deferred<Page>()
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([])).mockReturnValueOnce(latest.promise)
+    const screen = await open()
+    const answer = confirm()
+    await flushPromises()
+    const waiting = () => screen.main.find('[role="status"]')
+    expect(waiting().text()).toBe('Confirmando tu Match')
+    expect(screen.main.text()).not.toContain('Aún no tienes Matches')
+
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    expect(waiting().text()).toBe('Confirmando tu Match')
+
+    latest.resolve(pageOf([3], 'cursor-3'))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
+    expect(screen.button('Ver más')).toBeDefined()
+    expect(waiting().exists()).toBe(false)
+  })
+
+  it('si el primero no se confirmó, dice que no hay ninguno', async () => {
+    vi.mocked(getMatches).mockResolvedValue(pageOf([]))
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    expect(screen.main.text()).toContain('Aún no tienes Matches')
+  })
+
+  it.each(['llega', 'falla'])(
+    'si se guarda antes de la primera respuesta, que después %s, queda en la lista',
+    async (end) => {
+      const first = deferred<Page>()
+      vi.mocked(getMatches)
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(pageOf([3, 2, 1]))
+      const screen = await open()
+      const answer = confirm()
+      answer.resolve(matchDetail(3))
+      await flushPromises()
+      if (end === 'llega') first.resolve(pageOf([2, 1]))
+      else first.reject(OFFLINE)
+      await flushPromises()
+      expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2', 'Empresa 1'])
+      expect(screen.main.find('[role="alert"]').exists()).toBe(false)
+    },
+  )
+
+  it('si la primera carga falla antes de que llegue la lista nueva, no queda el error', async () => {
+    const first = deferred<Page>()
+    const latest = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockReturnValueOnce(latest.promise)
+    const screen = await open()
+    const answer = confirm()
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    first.reject(OFFLINE)
+    await flushPromises()
+    screen.button('Reintentar')!.element.focus()
+
+    latest.resolve(pageOf([3, 2]))
+    await flushPromises()
+    expect(screen.main.find('[role="alert"]').exists()).toBe(false)
+    expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2'])
+    expect(focused()).toBe('Matches')
+  })
+
+  it('una primera carga que llega tarde no devuelve «Ver más»', async () => {
+    const first = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(pageOf([3, 2], 'cursor-2'))
+      .mockResolvedValueOnce(pageOf([1]))
+    const screen = await open()
+    const answer = confirm()
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    await screen.click('Ver más')
+    first.resolve(pageOf([2, 1], 'cursor-1'))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2', 'Empresa 1'])
+    expect(screen.button('Ver más')).toBeUndefined()
+  })
+
+  it('si llega mientras se piden más, el foco va al primero de los que se pidieron', async () => {
+    const more = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockResolvedValueOnce(pageOf([2, 1], 'cursor-1'))
+      .mockReturnValueOnce(more.promise)
+      .mockResolvedValueOnce(pageOf([3, 2]))
+    const screen = await open()
+    const answer = confirm()
+    const button = screen.button('Ver más')!
+    button.element.focus()
+    await button.trigger('click')
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    more.resolve(pageOf([5]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3', 'Empresa 2', 'Empresa 1', 'Empresa 5'])
+    expect(focused()).toBe('Empresa 5')
+  })
+
+  it('si no se puede actualizar avisa y conserva la lista', async () => {
+    const screen = await open()
+    const answer = confirm()
+    vi.mocked(getMatches).mockRejectedValueOnce(OFFLINE)
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 1', 'Empresa 2'])
+    expect(messages()).toEqual([`No pudimos actualizar la lista. ${OFFLINE.message}`])
+  })
+
+  it('si no se puede actualizar una lista vacía, muestra el error y deja reintentar', async () => {
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([])).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    expect(screen.main.text()).not.toContain('Aún no tienes Matches')
+    expect(screen.main.get('[role="alert"]').text()).toContain('No pudimos cargar tus Matches')
+    expect(messages()).toEqual([])
+
+    const again = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(again.promise)
+    await screen.click('Reintentar')
+    expect(screen.main.get('[role="status"]').text()).toBe('Buscando tus Matches')
+    again.resolve(pageOf([3]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
+  it('tampoco dice que no hay ninguno si la primera carga llega vacía después', async () => {
+    const first = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    first.resolve(pageOf([]))
+    await flushPromises()
+    expect(screen.main.find('[role="alert"]').exists()).toBe(true)
+
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([3]))
+    await screen.click('Reintentar')
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
+  it('si la primera carga llega vacía mientras se reintenta, queda lo que trae el reintento', async () => {
+    const first = deferred<Page>()
+    const again = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(OFFLINE)
+      .mockReturnValueOnce(again.promise)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    await screen.click('Reintentar')
+    first.resolve(pageOf([]))
+    await flushPromises()
+    again.resolve(pageOf([3]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
+  it('si la primera carga trae Matches después de no poder actualizar, los muestra', async () => {
+    const first = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    first.resolve(pageOf([1]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 1'])
+  })
+
+  it('con dos confirmándose, el que no trae nada no corta la espera del otro', async () => {
+    const early = deferred<Page>()
+    const latest = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockResolvedValueOnce(pageOf([]))
+      .mockReturnValueOnce(early.promise)
+      .mockReturnValueOnce(latest.promise)
+    const screen = await open()
+    const first = confirm()
+    const second = confirm({ ...accepted, jobOffer: offerCard(4) })
+    first.reject(OFFLINE)
+    await flushPromises()
+    second.resolve(matchDetail(3))
+    await flushPromises()
+    early.resolve(pageOf([]))
+    await flushPromises()
+    expect(screen.main.get('[role="status"]').text()).toBe('Confirmando tu Match')
+    latest.resolve(pageOf([3]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
+  it('con el error en pantalla espera a «Reintentar»', async () => {
+    vi.mocked(getMatches).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    const answer = confirm()
+    answer.resolve(matchDetail(3))
+    await flushPromises()
+    expect(getMatches).toHaveBeenCalledTimes(1)
+    expect(screen.main.find('[role="alert"]').exists()).toBe(true)
   })
 })

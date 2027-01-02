@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { swipeOffer } from '../../../api/candidate/feed'
-import { fileUrl } from '../../../api/client'
+import { currentSession, fileUrl } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -12,6 +11,8 @@ import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
+import { useStillHere } from '../applications/useStillHere'
+import { mayHaveSavedOpposite } from './decisions'
 import { countActive, NO_FILTERS, toFeedFilters } from './feedFilters'
 import FiltersPanel from './FiltersPanel.vue'
 import OfferCard from './OfferCard.vue'
@@ -24,13 +25,14 @@ import { useIsDesktop } from './useIsDesktop'
 
 const router = useRouter()
 const toast = useToast()
+const isStillHere = useStillHere()
 const isDesktop = useIsDesktop()
 
 const filtersPanel = useTemplateRef<InstanceType<typeof FiltersPanel>>('filtersPanel')
 const { filters, isOpen, openLocation, offerLocation, update, close } = useFilterRoute(() =>
   filtersPanel.value?.typedSalary(),
 )
-const { remaining, hasOffers, hasLoaded, hasMore, error, top, retry, markDecided, restore } =
+const { remaining, hasOffers, hasLoaded, hasMore, error, top, retry, decide, settledDecisions } =
   useFeed(computed(() => toFeedFilters(filters.value)))
 
 const hasRoomForImage = useHasRoomForImage()
@@ -63,24 +65,23 @@ const filtersLabel = computed(() => {
 })
 
 const deckColumn = useTemplateRef<HTMLElement>('deckColumn')
-const settledDecisions = ref(0)
 let sentToProfile = false
-let hasLeft = false
 
-async function decide(offer: JobOfferCard, direction: SwipeDirection) {
-  markDecided(offer.id)
+async function onSwipe(offer: JobOfferCard, direction: SwipeDirection) {
+  const session = currentSession()
   try {
-    await swipeOffer(offer.id, direction)
-    settledDecisions.value++
+    await decide(offer.id, direction)
   } catch (cause) {
-    const { kind, notice } = swipeFailure(cause, offer.title)
-    if (kind === 'profile' || kind === 'unsaved') {
-      restore(offer.id)
-    } else {
-      settledDecisions.value++
+    // Another account must not read what this one decided.
+    if (session !== currentSession()) return
+    const { kind, notice } = swipeFailure(cause, offer.title, false)
+    if (kind === 'profile') {
+      await sendToProfile(notice)
+    } else if (kind !== 'decided') {
+      toast.show(notice, 'error')
+    } else if (mayHaveSavedOpposite(offer.id, direction)) {
+      toast.show(`Ya había una decisión guardada sobre «${offer.title}» y no se cambió.`)
     }
-    if (kind === 'profile') await sendToProfile(notice)
-    else if (kind !== 'decided') toast.show(notice, 'error')
   }
 }
 
@@ -89,7 +90,7 @@ async function sendToProfile(notice: string) {
   if (sentToProfile) return
   sentToProfile = true
   toast.show(notice, 'error')
-  if (hasLeft) return
+  if (!(await isStillHere())) return
   const failure = await router.push({ name: 'candidate.profile' }).catch((error: unknown) => error)
   if (failure) sentToProfile = false
 }
@@ -112,10 +113,6 @@ function retryLoad() {
 
 watch(isOpen, (open) => {
   if (!open) void focusIn('header a')
-})
-
-onBeforeUnmount(() => {
-  hasLeft = true
 })
 </script>
 
@@ -140,8 +137,8 @@ onBeforeUnmount(() => {
       <SwipeDeck
         :items="remaining"
         label="Ofertas"
-        @swipe-left="decide($event, 'LEFT')"
-        @swipe-right="decide($event, 'RIGHT')"
+        @swipe-left="onSwipe($event, 'LEFT')"
+        @swipe-right="onSwipe($event, 'RIGHT')"
       >
         <template #card="{ item }">
           <OfferCard :offer="item" :to="hasDetailBeside ? undefined : offerLocation(item.id)" />
@@ -162,7 +159,12 @@ onBeforeUnmount(() => {
             title="Nada con estos filtros"
             description="Quita alguno y verás más ofertas."
           >
-            <LinkButton :to="openLocation" variant="secondary" aria-current-value="false">
+            <LinkButton
+              v-if="!isOpen"
+              :to="openLocation"
+              variant="secondary"
+              aria-current-value="false"
+            >
               Cambiar filtros
             </LinkButton>
             <AppButton @click="clearFilters">Quitar filtros</AppButton>

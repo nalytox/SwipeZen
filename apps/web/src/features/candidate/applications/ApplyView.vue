@@ -4,7 +4,6 @@ import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { getApplications } from '../../../api/candidate/applications'
 import { getOwnProfile, getResumes } from '../../../api/candidate/profile'
-import { wordWidth } from '../../../components/swipe/titleSize'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
@@ -12,12 +11,14 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { decisionsInFlight } from '../deck/decisions'
 import OfferNotFound from '../deck/OfferNotFound.vue'
 import { useOffer } from '../deck/useOffer'
+import { fitTitle } from '../fitTitle'
 import { isNotFound } from '../profile/profileItems'
 import { currentResume, describeMissing } from '../profile/requirements'
 import { useApplyDraftStore } from './applyDraft'
-import type { ApplyFailure } from './applyFailure'
+import { applyFailure, type ApplyFailure } from './applyFailure'
 import ApplyWizard from './ApplyWizard.vue'
 
 const props = defineProps<{ id: string }>()
@@ -48,6 +49,8 @@ const candidate = shallowRef<{
 } | null>(null)
 const candidateError = ref<string | null>(null)
 const questionsChanged = ref(false)
+// Sent before coming back to this screen.
+const isSending = ref(false)
 const result = ref<keyof typeof OUTCOMES | null>(null)
 
 let loading = new AbortController()
@@ -78,7 +81,15 @@ async function loadCandidate() {
   const { signal } = loading
   candidate.value = null
   candidateError.value = null
+  const sent = decisionsInFlight('APPLY').find(({ id }) => id === props.id)
+  isSending.value = sent !== undefined
   try {
+    const answer = await sent?.request.then(() => 'sent' as const, applyFailure)
+    if (signal.aborted) return
+    isSending.value = false
+    if (answer === 'sent' || answer === 'duplicate' || answer === 'unavailable') {
+      result.value = answer
+    }
     const [profile, resumes, applications] = await Promise.all([
       findProfile(signal),
       getResumes(),
@@ -115,11 +126,8 @@ const hasApplied = computed(() =>
 const outcome = computed(() => result.value ?? (hasApplied.value ? 'duplicate' : null))
 const resumeName = computed(() => currentResume(candidate.value?.resumes ?? [])?.originalName ?? '')
 
-// As in the wizard, the sides are in px, and the title only as big as its longest word fits. A word
-// too long even for that breaks before it gets too small to read.
-const titleStyle = computed(() => ({
-  fontSize: `max(0.75rem, min(var(--text-lg), (100cqw - 48px) / ${wordWidth(offer.value?.title ?? '')}))`,
-}))
+// As in the wizard, the sides are in px.
+const titleStyle = computed(() => fitTitle(offer.value?.title ?? '', 'var(--text-lg)', '48px'))
 
 const screen = computed(() => {
   if (notFound.value) return 'notFound'
@@ -246,7 +254,7 @@ watch(
       <AppSpinner
         v-else
         size="lg"
-        label="Cargando tu postulación"
+        :label="isSending ? 'Enviando tu postulación' : 'Cargando tu postulación'"
         class="w-full justify-center py-12"
       />
     </template>

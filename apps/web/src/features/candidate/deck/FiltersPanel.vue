@@ -13,11 +13,11 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
-import PageHeader from '../../../components/ui/PageHeader.vue'
 import { MODALITY_LABELS } from '../format'
 import { CELL_BUTTON } from './cellButton'
 import DistanceField from './DistanceField.vue'
 import {
+  countActive,
   CURRENCIES,
   isOnlyRemote,
   modalityPhrase,
@@ -27,6 +27,7 @@ import {
   type DeckFilters,
 } from './feedFilters'
 import { useFeedCount } from './useFeedCount'
+import { useIsDesktop } from './useIsDesktop'
 
 const props = defineProps<{
   filters: DeckFilters
@@ -93,6 +94,8 @@ function toggleClasses(isPressed: boolean) {
   ]
 }
 
+// On a desktop the title of Explorar is still in view, above this one.
+const isDesktop = useIsDesktop()
 const root = useTemplateRef<HTMLElement>('root')
 const distanceField = useTemplateRef<InstanceType<typeof DistanceField>>('distanceField')
 
@@ -103,7 +106,11 @@ const count = useFeedCount(
 
 const closeLabel = computed(() => {
   if (count.value === null) return 'Ver ofertas'
-  if (count.value === 0) return 'Ninguna oferta con estos filtros'
+  if (count.value === 0) {
+    return countActive(props.filters) > 0
+      ? 'Ninguna oferta con estos filtros'
+      : 'Por ahora no hay ofertas'
+  }
   return count.value === 1 ? 'Ver 1 oferta' : `Ver ${count.value} ofertas`
 })
 
@@ -192,9 +199,20 @@ onBeforeUnmount(() => clearTimeout(salaryTimer))
 
 <template>
   <section ref="root" aria-label="Filtros">
-    <PageHeader title="Filtros" compact>
-      <button type="button" class="link-quiet" @click="clear">Limpiar</button>
-    </PageHeader>
+    <!-- As the compact PageHeader, which has no level to set. The tag stays, because changing it with
+         the width would drop the focus. -->
+    <header class="@container px-2 pt-6.5 pb-4.5 lg:px-0">
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-3.5">
+        <h1
+          :aria-level="isDesktop ? 2 : undefined"
+          tabindex="-1"
+          class="grow text-2xl outline-none text-[length:min(var(--text-2xl),100cqw/6.5)] font-bold wrap-anywhere"
+        >
+          Filtros
+        </h1>
+        <button type="button" class="link-quiet" @click="clear">Limpiar</button>
+      </div>
+    </header>
 
     <!-- Room for the button that is fixed below, or it covers the control that Tab reaches. -->
     <div

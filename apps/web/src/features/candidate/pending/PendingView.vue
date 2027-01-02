@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { PendingOffer } from '@swipzen/shared/candidate'
 import type { JobOfferCard } from '@swipzen/shared/common'
-import { nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { discardPending, getPending } from '../../../api/candidate/feed'
+import { getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
-import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -15,7 +14,11 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { mayHaveArrived } from '../applications/applyFailure'
+import { discardOffer, offersBeingSaved } from '../deck/decisions'
+import { fitTitle } from '../fitTitle'
 import { describePlace } from '../format'
+import { isFocusLost } from '../isFocusLost'
 import { isNotFound } from '../profile/profileItems'
 
 const toast = useToast()
@@ -25,20 +28,61 @@ const root = useTemplateRef<HTMLElement>('root')
 // null until the API answers.
 const pending = ref<PendingOffer[] | null>(null)
 const loadError = ref<string | null>(null)
-const discarding = ref(new Set<string>())
 let lastPressed: string | null = null
 
-const loading = new AbortController()
-onBeforeUnmount(() => loading.abort())
+// Every offer that was ever in the list.
+const seen = new Set<string>()
+const loading = shallowRef<AbortController | null>(null)
+onBeforeUnmount(() => loading.value?.abort())
 
+const savingIds = computed(() => offersBeingSaved('RIGHT'))
+const discarding = computed(() => new Set(offersBeingSaved('DISCARD')))
+// On their way since an earlier visit, whose screen can no longer take them out of the list.
+const discardedBefore = discarding.value
+const leavingIds = computed(() => [
+  ...offersBeingSaved('APPLY'),
+  ...[...discarding.value].filter((id) => discardedBefore.has(id)),
+])
+
+// It keeps the list on screen: one that is being discarded waits for its own answer, one already
+// discarded does not come back, and only the offers that are gone, as after applying, leave.
 async function load() {
+  loading.value?.abort()
+  const controller = new AbortController()
+  loading.value = controller
   loadError.value = null
   try {
-    pending.value = await getPending(loading.signal)
+    const answer = await getPending(controller.signal)
+    if (controller.signal.aborted) return
+    const added = answer.filter(({ offer }) => !seen.has(offer.id))
+    for (const { offer } of added) seen.add(offer.id)
+    const latest = new Map(answer.map((item) => [item.offer.id, item]))
+    const kept = pending.value?.flatMap((item) =>
+      discarding.value.has(item.offer.id) ? item : (latest.get(item.offer.id) ?? []),
+    )
+    const focused = document.activeElement
+    pending.value = [...added, ...(kept ?? [])]
+    void nextTick(() => {
+      if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
+    })
   } catch (error) {
-    if (!loading.signal.aborted) loadError.value = apiErrorMessage(error)
+    if (controller.signal.aborted) return
+    const reason = apiErrorMessage(error)
+    if (pending.value?.length) toast.show(`No pudimos actualizar la lista. ${reason}`, 'error')
+    else loadError.value = reason
   }
+  loading.value = null
 }
+
+// Also after one that failed: the API may have saved it without its answer arriving. With an error
+// on screen, its own button loads the list.
+watch([savingIds, leavingIds], ([saving, leaving], [wasSaving, wasLeaving]) => {
+  const hasSaved = wasSaving.some((id) => !saving.includes(id))
+  // These only take an offer out: an empty list stays as it is.
+  const hasLeft =
+    (loading.value || pending.value?.length) && wasLeaving.some((id) => !leaving.includes(id))
+  if (!loadError.value && (hasSaved || hasLeft)) void load()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
@@ -49,10 +93,8 @@ function retry() {
 // With several on their way, only the last one pressed takes care of a focus that nobody has: a
 // button loses it when it is disabled. If the person moved it to another place, it stays there.
 function ownsFocus(id: string, card: Element | null | undefined) {
-  const active = document.activeElement
-  if (card?.contains(active)) return true
-  const isLost = !active || active === document.body || active.matches(':disabled')
-  return isLost && lastPressed === id
+  if (card?.contains(document.activeElement)) return true
+  return isFocusLost() && lastPressed === id
 }
 
 async function discard(offer: JobOfferCard, event: MouseEvent) {
@@ -62,21 +104,23 @@ async function discard(offer: JobOfferCard, event: MouseEvent) {
   const card = button.closest('article')
   const session = currentSession()
   lastPressed = id
-  discarding.value.add(id)
+  discardedBefore.delete(id)
   let isGone = true
   try {
-    await discardPending(id)
+    await discardOffer(id)
   } catch (error) {
     isGone = isNotFound(error)
     // Another account must not read what this one had in its list.
     if (!isGone && session === currentSession()) {
-      toast.show(`No pudimos quitar «${nameOf(offer)}» de la lista. Inténtalo de nuevo.`, 'error')
+      const outcome = mayHaveArrived(error) ? 'No sabemos si quitamos' : 'No pudimos quitar'
+      // Without its root, the person already left this screen.
+      const next = root.value ? 'Inténtalo de nuevo.' : 'Revisa Por completar.'
+      toast.show(`${outcome} «${nameOf(offer)}» de la lista. ${next}`, 'error')
     }
   }
   const movesFocus = ownsFocus(id, card)
   const list = pending.value ?? []
   const index = list.findIndex(({ offer }) => offer.id === id)
-  discarding.value.delete(id)
   if (isGone) pending.value = list.filter(({ offer }) => offer.id !== id)
   if (!movesFocus) return
   await nextTick()
@@ -94,11 +138,6 @@ function focusCard(index: number) {
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
 
-// On a narrow screen or with a large text, only as big as its longest word fits.
-function titleStyle(title: string, size: '--text-xl' | '--text-lg') {
-  return { fontSize: `min(var(${size}), (100cqw - 3rem) / ${wordWidth(title)})` }
-}
-
 void load()
 </script>
 
@@ -113,9 +152,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!pending"
+      v-else-if="!pending || (pending.length === 0 && (loading || savingIds.length > 0))"
       size="lg"
-      label="Buscando tus ofertas"
+      :label="savingIds.length > 0 ? 'Guardando tu decisión' : 'Buscando tus ofertas'"
       class="w-full justify-center py-12"
     />
     <EmptyState
@@ -128,7 +167,11 @@ void load()
     <ul v-else class="flex flex-col gap-3.5">
       <li v-for="{ offer, isOpen } in pending" :key="offer.id">
         <SplitCard v-if="isOpen" as="article">
-          <h2 tabindex="-1" class="text-xl font-bold" :style="titleStyle(offer.title, '--text-xl')">
+          <h2
+            tabindex="-1"
+            class="text-xl font-bold"
+            :style="fitTitle(offer.title, 'var(--text-xl)', '3rem')"
+          >
             {{ offer.title }}
           </h2>
           <p class="mt-3">{{ offer.companyName }}</p>
@@ -155,7 +198,7 @@ void load()
           <h2
             tabindex="-1"
             class="text-lg font-semibold"
-            :style="titleStyle(offer.title, '--text-lg')"
+            :style="fitTitle(offer.title, 'var(--text-lg)', '3rem')"
           >
             {{ offer.title }}
           </h2>

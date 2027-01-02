@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { ApplicationForCandidate, JobOfferCard } from '@swipzen/shared/common'
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getApplications } from '../../../api/candidate/applications'
-import { confirmMatch } from '../../../api/candidate/matches'
-import { wordWidth } from '../../../components/swipe/titleSize'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -16,8 +15,12 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { offersBeingSaved, sendMatch } from '../deck/decisions'
+import { fitTitle } from '../fitTitle'
+import { isFocusLost } from '../isFocusLost'
 import ConfirmWithdraw from './ConfirmWithdraw.vue'
 import { hasChanged } from './hasChanged'
+import { unknownOutcome } from './unknownOutcome'
 import { useStillHere } from './useStillHere'
 
 const toast = useToast()
@@ -36,20 +39,48 @@ const confirming = ref<string | null>(null)
 const accepted = computed(() => applications.value?.filter(({ status }) => status === 'ACCEPTED'))
 const others = computed(() => applications.value?.filter(({ status }) => status !== 'ACCEPTED'))
 
-const loading = new AbortController()
+let loading = new AbortController()
 onBeforeUnmount(() => loading.abort())
 
-// The list goes away while it loads: with nothing to withdraw meanwhile, an answer that comes late
-// cannot undo a withdrawal.
+const sendingIds = computed(() => offersBeingSaved('APPLY'))
+const changingIds = computed(() => offersBeingSaved('WITHDRAW', 'MATCH'))
+// On their way since an earlier visit, whose screen can no longer update the list.
+const changedBefore = changingIds.value
+const pendingIds = computed(() => [
+  ...sendingIds.value,
+  ...changingIds.value.filter((id) => changedBefore.includes(id)),
+])
+
+// An answer that comes late cannot undo a withdrawal, which is final.
 async function load() {
-  applications.value = null
+  loading.abort()
+  loading = new AbortController()
+  const { signal } = loading
+  if (!applications.value?.length) applications.value = null
   loadError.value = null
   try {
-    applications.value = await getApplications(loading.signal)
+    const answer = await getApplications(signal)
+    if (signal.aborted) return
+    const withdrawn = applications.value?.filter(({ status }) => status === 'WITHDRAWN')
+    const focused = document.activeElement
+    applications.value = answer.map((item) => withdrawn?.find(({ id }) => id === item.id) ?? item)
+    void nextTick(() => {
+      if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
+    })
   } catch (error) {
-    if (!loading.signal.aborted) loadError.value = apiErrorMessage(error)
+    if (signal.aborted) return
+    const reason = apiErrorMessage(error)
+    if (applications.value) toast.show(`No pudimos actualizar la lista. ${reason}`, 'error')
+    else loadError.value = reason
   }
 }
+let latest = load()
+
+// Also after one that failed: the API may have saved it without its answer arriving. With an error
+// on screen, its own button loads the list.
+watch(pendingIds, (now, before) => {
+  if (!loadError.value && before.some((id) => !now.includes(id))) latest = load()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
@@ -71,21 +102,25 @@ async function onWithdrawn(withdrawn: ApplicationForCandidate) {
   root.value?.querySelector<HTMLElement>(`[data-application="${withdrawn.id}"] h2`)?.focus()
 }
 
-// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active.matches(':disabled')
-}
-
 async function confirm(application: ApplicationForCandidate, event: MouseEvent) {
   if (confirming.value) return
   const button = event.currentTarget as HTMLElement
   confirming.value = application.id
+  const session = currentSession()
   try {
-    const { id } = await confirmMatch(application.id)
-    if (await isStillHere()) await openMatch(id, application)
+    const { id } = await sendMatch(application)
+    if (await isStillHere()) await openMatch(id)
+    // Also when they went somewhere else, but not to another account.
+    if (router.currentRoute.value.params.id !== id && session === currentSession()) {
+      showConfirmed(application)
+    }
   } catch (error) {
-    if (!(await isStillHere())) return
+    const isHere = await isStillHere()
+    if (session !== currentSession()) return
+    if (!isHere) {
+      toast.show(unknownOutcome(application, 'MATCH'), 'error')
+      return
+    }
     if (hasChanged(error)) {
       await onChanged(application, 'MATCH')
       return
@@ -105,27 +140,29 @@ async function confirm(application: ApplicationForCandidate, event: MouseEvent) 
   }
 }
 
-async function openMatch(id: string, application: ApplicationForCandidate) {
+async function openMatch(id: string) {
   try {
     await router.push({ name: 'candidate.match', params: { id } })
   } catch {
     // Below, because a navigation that another one replaced does not reject.
   }
   // The screen could not be opened, but the Match is there.
-  if (!(await isStillHere())) return
-  await reload()
-  if (await isStillHere()) showConfirmed(application)
+  if (await isStillHere()) await reload()
 }
 
 // The button that was pressed goes with the list, so the focus waits in the title.
 async function reload() {
   withdrawing.value = null
-  const loaded = load()
+  applications.value = null
+  latest = load()
   // The dialog keeps the focus in it. Without one, the person may have moved it.
   const movesFocus = !confirming.value || isFocusLost()
   await nextTick()
   if (movesFocus) root.value?.querySelector('h1')?.focus()
-  await loaded
+  // An application that ends meanwhile asks for the list again, and only the last one brings it.
+  let awaited
+  do await (awaited = latest)
+  while (awaited !== latest)
 }
 
 function showConfirmed({ jobOffer }: ApplicationForCandidate) {
@@ -136,9 +173,16 @@ function showConfirmed({ jobOffer }: ApplicationForCandidate) {
 }
 
 async function onChanged(application: ApplicationForCandidate, wanted: 'WITHDRAWN' | 'MATCH') {
+  const session = currentSession()
   await reload()
+  const isHere = await isStillHere()
+  if (session !== currentSession()) return
+  if (!isHere) {
+    toast.show(unknownOutcome(application, wanted), 'error')
+    return
+  }
   // Without the list nobody knows how it is now, and the screen already says that it failed.
-  if (!(await isStillHere()) || !applications.value) return
+  if (!applications.value) return
   const name = `Tu postulación a «${application.jobOffer.title}»`
   const status = applications.value.find(({ id }) => id === application.id)?.status
   // An earlier try may have arrived without its answer.
@@ -152,16 +196,11 @@ function onClose(isUncertain: boolean) {
   else withdrawing.value = null
 }
 
+const isBusy = ({ jobOffer }: ApplicationForCandidate) =>
+  confirming.value !== null || changingIds.value.includes(jobOffer.id)
+
 // The same title may be in two companies.
 const nameOf = ({ title, companyName }: JobOfferCard) => `${title} de ${companyName}`
-
-// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
-// for that breaks before it gets too small to read.
-function titleStyle(title: string, size: string, sides: string) {
-  return { fontSize: `max(0.75rem, min(${size}, (100cqw - ${sides}) / ${wordWidth(title)}))` }
-}
-
-void load()
 </script>
 
 <template>
@@ -177,9 +216,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!applications"
+      v-else-if="!applications || (applications.length === 0 && sendingIds.length > 0)"
       size="lg"
-      label="Buscando tus postulaciones"
+      :label="sendingIds.length > 0 ? 'Enviando tu postulación' : 'Buscando tus postulaciones'"
       class="w-full justify-center py-12"
     />
     <EmptyState
@@ -201,7 +240,7 @@ void load()
             <h2
               class="mt-5 mb-2 text-xl font-bold"
               :style="
-                titleStyle(
+                fitTitle(
                   `Le interesas a ${application.jobOffer.companyName}`,
                   'var(--text-xl)',
                   '48px',
@@ -214,7 +253,7 @@ void load()
             <template #actions>
               <AppButton
                 variant="secondary"
-                :disabled="confirming !== null"
+                :disabled="isBusy(application)"
                 :aria-label="`Declinar ${nameOf(application.jobOffer)}`"
                 @click="askToWithdraw(application)"
               >
@@ -223,7 +262,7 @@ void load()
               <AppButton
                 :aria-label="`Confirmar Match con ${application.jobOffer.companyName} por ${application.jobOffer.title}`"
                 :loading="confirming === application.id"
-                :disabled="confirming !== null"
+                :disabled="isBusy(application)"
                 @click="confirm(application, $event)"
               >
                 Confirmar Match
@@ -248,7 +287,7 @@ void load()
             <h2
               tabindex="-1"
               class="text-[1.0625rem]/[1.2] font-semibold tracking-[-0.01em]"
-              :style="titleStyle(application.jobOffer.title, '1.0625rem', '54px')"
+              :style="fitTitle(application.jobOffer.title, '1.0625rem', '54px')"
             >
               {{ application.jobOffer.title }}
             </h2>
@@ -258,7 +297,7 @@ void load()
             <button
               type="button"
               class="link-quiet text-left disabled:pointer-events-none"
-              :disabled="confirming !== null"
+              :disabled="isBusy(application)"
               :aria-label="`Retirar postulación a ${nameOf(application.jobOffer)}`"
               @click="askToWithdraw(application)"
             >

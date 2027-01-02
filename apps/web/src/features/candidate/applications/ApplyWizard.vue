@@ -8,8 +8,7 @@ import {
   type RouteLocationNormalized,
   type RouteLocationRaw,
 } from 'vue-router'
-import { apply } from '../../../api/candidate/applications'
-import { getPending, swipeOffer } from '../../../api/candidate/feed'
+import { getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppCard from '../../../components/ui/AppCard.vue'
@@ -20,7 +19,9 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast, type ToastKind } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { saveDecision, sendApplication } from '../deck/decisions'
 import { swipeFailure } from '../deck/swipeFailure'
+import { isFocusLost } from '../isFocusLost'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, mayHaveArrived, type ApplyFailure } from './applyFailure'
 import { useStillHere } from './useStillHere'
@@ -190,10 +191,11 @@ async function later() {
     const pending = await getPending()
     // It would be saved for whoever signed in meanwhile.
     if (session !== currentSession()) return
-    if (!pending.some(({ offer }) => offer.id === id)) await swipeOffer(id, 'RIGHT')
+    if (!pending.some(({ offer }) => offer.id === id)) await saveDecision(id, 'RIGHT')
   } catch (error) {
-    if (!(await isStillHere()) || session !== currentSession()) return
-    const { kind, notice } = swipeFailure(error, title)
+    const isHere = await isStillHere()
+    if (session !== currentSession()) return
+    const { kind, notice } = swipeFailure(error, title, isHere)
     toast.show(notice, kind === 'decided' ? 'info' : 'error')
     if (kind === 'unsaved') {
       isLeaving = false
@@ -234,7 +236,7 @@ async function send() {
   sendError.value = null
   try {
     // Built from the questions of the offer: the draft may answer one that is no longer there.
-    await apply({
+    await sendApplication({
       jobOfferId: props.offer.id,
       answers: questions.value.flatMap(({ id, answer }) =>
         answer === undefined ? [] : [{ questionId: id, answer }],
@@ -258,13 +260,14 @@ async function onFailure(error: unknown) {
     return
   }
   if (failure === 'unsent') {
+    // Before the button is enabled again.
+    const movesFocus = isFocusLost()
     sending.value = false
     const notice = mayHaveArrived(error)
       ? 'No sabemos si se envió tu postulación.'
       : 'No pudimos enviar tu postulación.'
     sendError.value = `${notice} ${apiErrorMessage(error)}`
-    // The button lost the focus while it was disabled.
-    await focus('[type="submit"]')
+    if (movesFocus) await focus('[type="submit"]')
     return
   }
   if (failure === 'questions') {
