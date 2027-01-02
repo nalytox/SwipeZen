@@ -85,6 +85,21 @@ def test_command_reads_files(tmp_path, capsys):
     assert "al cambiar comuna: 100% (1 de 1) -> a" in output
 
 
+def test_command_can_measure_against_the_employer_level(tmp_path, capsys):
+    exam = write(tmp_path / "examen.jsonl", [{"pairId": "a", "level": 0, "employerLevel": 3}])
+    predictions = write(tmp_path / "predicciones.jsonl", [{"pairId": "a", "level": 3}])
+    main([exam, predictions, "--empresa"])
+    assert "Precisión del nivel 3: 100% (1 de 1)" in capsys.readouterr().out
+    main([exam, predictions])
+    assert "Precisión del nivel 3: 0% (0 de 1)" in capsys.readouterr().out
+
+
+def test_command_says_which_level_is_missing(tmp_path):
+    only = write(tmp_path / "x.jsonl", [{"pairId": "a", "level": 3}])
+    with pytest.raises(ValueError, match="employerLevel"):
+        main([only, only, "--empresa"])
+
+
 def test_command_rejects_repeated_pairs(tmp_path):
     repeated = write(tmp_path / "x.jsonl", [{"pairId": "a", "level": 3}] * 2)
     with pytest.raises(ValueError, match="repetida"):

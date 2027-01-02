@@ -98,6 +98,8 @@ def test_both_notebooks_run_and_resume(colab):
     assert not any(profile_errors(record["profile"]) for record in profiles)
     exam = guardado.read(data / "examen" / "ofertas.jsonl")
     assert len(exam) == 40
+    people = guardado.read(data / "examen" / "perfiles.jsonl")
+    assert len(people) == len({record["id"] for record in people}) == 120
     assert not {o["occupation"] for o in exam} & {o["occupation"] for o in offers}
     assert len(guardado.read(data / "entrenamiento" / "etiquetas.jsonl")) == 3000
     assert len(guardado.read(data / "entrenamiento" / "revision.jsonl")) == 100

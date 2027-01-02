@@ -5,8 +5,9 @@ El código para armar los dos modelos de `docs/AFINIDAD.md`. No corre dentro de 
 | Dónde | Qué hay |
 |---|---|
 | `comun/CASOS.md` | 30 casos dudosos para resolver por separado |
+| `comun/examen.py` | Arma la planilla del examen y junta las respuestas |
 | `comun/medir.py` | Mide un modelo contra el examen |
-| `comun/1_inventar.ipynb` | Qwen3-8B inventa ofertas y perfiles desde ocupaciones de ESCO |
+| `comun/1_inventar.ipynb` | Qwen3-8B inventa ofertas y perfiles desde ocupaciones de ESCO. El examen lleva tres perfiles por ocupación |
 | `comun/2_etiquetar.ipynb` | Qwen3-8B marca los requisitos y el código calcula el nivel |
 | `comun/niveles.py` | Las reglas de los niveles |
 | `comun/esquema.py` | Los campos de `packages/shared`, en un solo lugar |
@@ -61,7 +62,7 @@ Colab es una página de Google que corre Python en un computador prestado. Se us
 
 La primera celda de cada cuaderno ya conecta Drive, entra a la carpeta e instala lo que falta.
 
-Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 680 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
+Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 760 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
 
 ### Probar primero con pocos
 
@@ -80,20 +81,78 @@ Los textos de Qwen no están garantizados. Salen iguales solo si coinciden tambi
 
 Los títulos chilenos ("Ingeniero de ejecución") no están en ESCO. Por ahora el prompt le pide a Qwen el nombre que tendría el cargo en Chile. Revísalo al leer los ejemplos.
 
-## Medir
+## El examen
 
-Todavía falta una pieza: no hay herramienta que arme las parejas del examen, ni la planilla para etiquetarlas, ni `examen.jsonl`. El primer cuaderno solo deja las ofertas y los perfiles en `datos/examen/`. `medir.py` funciona cuando exista ese archivo:
+Son unas 200 parejas de oferta y persona que etiquetan Arnaldo y Felipe a mano. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
+
+Se hace después de correr `1_inventar.ipynb` completo. Antes del paso 1, revisa que `datos/examen/` tenga 40 ofertas y 120 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
+
+Los tres comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
+
+```python
+from google.colab import drive
+
+drive.mount('/content/drive')
+%cd /content/drive/MyDrive/swipezen/modelos
+```
+
+Después, cada comando va en su propia celda con un `!` adelante, como `!python -m comun.examen requisitos`. En tu computador se corre sin el `!`, desde `modelos/`.
+
+Las planillas (`.csv`) se abren con Excel o Google Sheets. Guárdalas con el mismo nombre y como CSV, en `datos/examen/`. Con Google Sheets: *Archivo > Descargar > Valores separados por comas*, y al subirla a Drive elige actualizar la que ya está.
+
+### Paso 1: los requisitos (juntos)
+
+```bash
+python -m comun.examen requisitos
+```
+
+Crea `datos/examen/requisitos.csv`, con una fila por oferta. En `obligatorio_1`, `obligatorio_2`, etc. copien lo que el aviso pide sí o sí, y en `deseable_1`, etc. lo que presenta como deseable. Un requisito por celda: si una frase pide dos cosas, van en dos. Los estudios y el idioma cuentan si los pide. Los años de experiencia no se anotan, porque se cuentan aparte.
+
+Son 40 avisos, y cada requisito que agreguen se marca después en unas 5 parejas.
+
+### Paso 2: las marcas (cada uno por su lado)
+
+```bash
+python -m comun.examen parejas
+```
+
+Crea `parejas_arnaldo.csv` y `parejas_felipe.csv`, iguales. Cada uno abre solo la suya. Hay una fila por requisito de cada pareja, y se llena así:
+
+| Columna | Qué va |
+|---|---|
+| `marca` | En todas las filas: `cumple` (el perfil lo dice o lo demuestra), `parecido` (no tiene eso, pero sí algo equivalente, como Vue cuando piden React) o `no` (nada que se le acerque) |
+| `mismo_rubro` | Solo en la primera fila de cada pareja: `si` cuando la persona es del área general del aviso, aunque le falten requisitos, o `no` cuando es de otro rubro |
+| `años` | Solo en la primera fila de cada pareja: los años de las experiencias que son del mismo tipo de trabajo que el aviso. Un curso no cuenta. Se escribe `0` si no hay, o con coma, como `2,5` |
+
+Al lado de cada experiencia aparece cuánto duró. Si dos se cruzan en el tiempo, ese tramo se cuenta una vez.
+
+Es el paso largo: 200 parejas por persona, con 200 respuestas de `mismo_rubro`, 200 de `años` y una marca por requisito (con 4 por aviso serían 800). No está medido cuánto demora. A 3 minutos por pareja serían unas 10 horas cada uno, así que conviene repartirlo en varios días.
+
+### Paso 3: juntar (juntos)
+
+```bash
+python -m comun.examen unir
+```
+
+Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez: ahí queda `examen.jsonl`. El trabajo depende de cuánto no coincidan.
+
+En `sin_nivel.csv` quedan las parejas que caen en algo de "Por decidir": no entran al examen. Cuando lo decidan y el código cambie, basta con correr `unir` de nuevo, sin volver a marcar.
+
+## Medir
 
 ```bash
 python -m comun.medir datos/examen/examen.jsonl datos/examen/predicciones.jsonl
 ```
 
+Así se mide el modelo del candidato. Con `--empresa` al final, compara con el nivel del lado de la empresa, donde quien cumple todo queda en 3 aunque venga de otro rubro, y el rubro solo pesa si faltan dos o más requisitos obligatorios.
+
 Una línea por pareja en cada archivo:
 
 ```
-examen.jsonl        {"pairId": "p1", "level": 2}
-predicciones.jsonl  {"pairId": "p1", "variant": "base", "level": 2}
-                    {"pairId": "p1", "variant": "sexo", "level": 2}
+examen.jsonl        {"pairId": "p001", "offerId": "...", "profileId": "...", "marks": [...],
+                     "sameField": true, "years": 2.5, "level": 2, "employerLevel": 2}
+predicciones.jsonl  {"pairId": "p001", "variant": "base", "level": 2}
+                    {"pairId": "p001", "variant": "sexo", "level": 2}
 ```
 
 `comun/variantes.py` arma los perfiles con otro nombre, sexo, edad y comuna. La variante de sexo cambia los cargos y títulos de una lista corta, como "Vendedor" por "Vendedora". Si el perfil no trae ninguno de la lista, esa variante no se crea. La de edad mueve los estudios terminados 28 años atrás, y no se crea si alguno empezó antes de 1998, para no inventar a alguien de más de 70. `medir.py` no cuenta las variantes que faltan.
@@ -118,4 +177,4 @@ Los tres primeros puntos son reglas y los resuelven Arnaldo y Felipe. Mientras t
 | Qwen3-8B | [Hugging Face](https://huggingface.co/Qwen/Qwen3-8B) | Apache 2.0 | En el [README oficial](https://github.com/QwenLM/Qwen3#license-agreement) |
 | multilingual-e5-small | [Hugging Face](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | En un buscador, que mostró partes de la ficha. También de ahí salen los prefijos `query: ` y `passage: ` y el límite de 512 tokens |
 
-Sin acceso a `huggingface.co`, `zenodo.org` ni `esco.ec.europa.eu`, quedó sin probar con los archivos reales: la descarga de TalentCLEF, los nombres de los archivos y columnas de ESCO, y la carga de los dos modelos. Si algo no calza, el código se detiene y dice qué esperaba.
+La descarga de TalentCLEF y la carga de e5 se probaron con los archivos reales: la medición está en [`candidato/RESULTADOS.md`](candidato/RESULTADOS.md). Quedan sin probar con los archivos reales los nombres de los archivos y columnas de ESCO y la carga de Qwen3-8B. Si algo no calza, el código se detiene y dice qué esperaba.

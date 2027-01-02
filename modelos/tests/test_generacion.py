@@ -69,6 +69,40 @@ def test_prompt_and_saved_offer_share_the_drawn_conditions(offer):
         assert saved[field] in prompt
 
 
+def test_the_exam_has_three_different_profiles_per_occupation():
+    occupations = [OCCUPATION, {**OCCUPATION, "id": "2"}]
+    items = inventar.make_items(occupations, "examen", "perfil", seed=1)
+    assert [i["id"] for i in items[:3]] == [f"examen-perfil{n}-1" for n in (1, 2, 3)]
+    assert len({i["id"] for i in items}) == 6
+    situations = [
+        next(s for s in inventar.PROFILE_SITUATIONS if s in inventar.profile_messages(i)[-1]["content"])
+        for i in items[:3]
+    ]
+    assert len(set(situations)) == 3
+    assert inventar.make_items(occupations, "examen", "perfil", seed=1) == items
+
+
+def test_training_and_offers_keep_one_item_per_occupation():
+    assert [i["id"] for i in inventar.make_items([OCCUPATION], "entrenamiento", "perfil", 1)] == [
+        "entrenamiento-perfil-1"
+    ]
+    assert [i["id"] for i in inventar.make_items([OCCUPATION], "examen", "oferta", 1)] == [
+        "examen-oferta-1"
+    ]
+
+
+def test_an_internship_never_asks_for_experience(offer):
+    occupations = [{**OCCUPATION, "id": str(n)} for n in range(200)]
+    drawn = [
+        inventar.build_offer(source, offer)["offer"]
+        for source in inventar.make_items(occupations, "entrenamiento", "oferta", seed=1)
+    ]
+    internships = [o for o in drawn if o["contractType"] == "Práctica"]
+    assert internships
+    assert {o["experienceLevel"] for o in internships} == {"Sin experiencia"}
+    assert len({o["experienceLevel"] for o in drawn}) == 4
+
+
 def test_invalid_answers_are_rejected(offer, profile):
     with pytest.raises(ValueError, match="faltan claves"):
         inventar.build_offer(item("oferta"), {"title": "tok"})
@@ -97,6 +131,12 @@ def test_the_code_computes_years_and_level(pair):
     assert (saved["level"], saved["years"], saved["undecided"]) == (3, 3.0, None)
     assert etiquetar.build_label(pair, label(["no", "no", "no"]))["level"] == 1
     assert etiquetar.build_label(pair, label(["no", "no", "no"], [], False))["level"] == 0
+
+
+def test_the_label_keeps_which_experiences_counted(pair):
+    pair["profile"]["experiences"] *= 3
+    saved = etiquetar.build_label(pair, label(["cumple"] * 3, relevant=[3, 1, 3]))
+    assert saved["relevantExperiences"] == [1, 3]
 
 
 def test_open_cases_are_saved_without_level(pair):

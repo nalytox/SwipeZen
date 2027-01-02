@@ -9,6 +9,7 @@ from comun.niveles import (
     RULES,
     SIMILAR,
     Undecided,
+    employer_level,
     level_from_marks,
     years_worked,
 )
@@ -62,6 +63,28 @@ def test_open_cases_are_not_guessed(required, desirable, years, required_years):
 def test_rejects_unknown_marks(required):
     with pytest.raises(ValueError):
         level_from_marks(required, [], True, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("required", "desirable", "same_field", "level"),
+    [
+        ([MEETS, MEETS], [], False, 3),
+        ([MEETS, SIMILAR], [], False, 2),
+        ([MEETS, MISSING], [], False, 2),
+        ([MISSING, MISSING], [], False, 0),
+        ([MISSING, MISSING], [], True, 1),
+        ([MEETS, MEETS], [], True, 3),
+    ],
+)
+def test_the_employer_only_looks_at_the_field_with_two_or_more_missing(
+    required, desirable, same_field, level
+):
+    assert employer_level(required, desirable, same_field, 3, 3) == level
+
+
+def test_the_employer_keeps_the_open_cases():
+    with pytest.raises(Undecided):
+        employer_level([MEETS], [], False, 0, 3)
 
 
 def period(start, end):
