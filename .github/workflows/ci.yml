@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -40,3 +43,51 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # Un trabajo por tamaño de pantalla, cada uno con su base: juntos tardan el doble.
+  e2e:
+    name: E2E (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile, desktop]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: swipzen
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Los mismos valores con que parte quien clona el repo.
+      - run: cp .env.example .env
+      - run: npm run db:deploy -w @swipzen/api
+      - run: npm run db:seed
+      - run: npx playwright install --with-deps --no-shell chromium
+      # Pasando por el script de la raíz, npm se queda con --project.
+      - run: npm run test:e2e -w @swipzen/web -- --project=${{ matrix.project }}
+        env:
+          # El Chromium completo: el reducido, que es el de siempre en CI, no abre PDF.
+          PW_CHANNEL: chromium
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: e2e-${{ matrix.project }}
+          path: apps/web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
