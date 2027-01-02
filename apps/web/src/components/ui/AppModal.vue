@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
+import { useToast } from '../../composables/useToast'
 
 defineProps<{ title: string }>()
 const open = defineModel<boolean>('open', { required: true })
+const { toasts, dismiss } = useToast()
 
 const titleId = useId()
 const panel = useTemplateRef<HTMLElement>('panel')
@@ -72,6 +74,8 @@ function activate() {
   previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
   document.addEventListener('keydown', onKeydown)
   document.body.style.overflow = 'hidden'
+  // On a phone they are over its title and its way out.
+  toasts.value.forEach(({ id }) => dismiss(id))
   void nextTick(() => {
     if (!panel.value) return
     ;(focusableElements()[0] ?? panel.value).focus()
@@ -123,7 +127,7 @@ onBeforeUnmount(() => {
             >
               {{ title }}
             </h2>
-            <button type="button" class="link-quiet" @click="close">Cerrar</button>
+            <button type="button" class="link-quiet" @click="close">Volver</button>
           </div>
         </header>
         <slot />

@@ -109,7 +109,7 @@ function openJob(changes: Partial<JobOfferForEmployer> = {}) {
 const WRITTEN = {
   'Título *': 'Analista de datos',
   'Modalidad *': 'HYBRID',
-  'Comuna *': 'san fernando',
+  'Comuna *': '06301',
   'Contrato *': 'Plazo fijo',
   'Jornada *': 'Completa',
   'Categoría *': 'Tecnología y datos',
@@ -191,32 +191,26 @@ describe('campos', () => {
     }
   })
 
-  it('la comuna sugiere las 346 y deja de ser obligatoria en un trabajo remoto', async () => {
-    const { main, field, description } = await mountJobForm(NEW_PATH)
-    const list = main.get(`datalist[id="${field('Comuna *').attributes('list')}"]`)
-    expect(list.findAll('option')).toHaveLength(COMUNAS.length)
-    // Firefox shows and filters only by the label, if there is one.
-    const rancagua = list.get(`option[value="Rancagua, O'Higgins"]`)
-    expect(rancagua.text()).toBe('')
+  it('la comuna se elige entre las 346 y deja de ser obligatoria en un trabajo remoto', async () => {
+    const { field, options, description } = await mountJobForm(NEW_PATH)
+    expect(options('Comuna *')).toHaveLength(COMUNAS.length)
+    expect(options('Comuna *')).toContain("Rancagua, O'Higgins")
     expect(description('Comuna *')).toBeUndefined()
 
     await field('Modalidad *').setValue('REMOTE')
 
     expect(field('Comuna').attributes('required')).toBeUndefined()
     expect(description('Comuna')).toBe('Opcional en un trabajo remoto.')
+    expect(options('Comuna')[0]).toBe('Sin especificar')
   })
 
-  it('al salir de un campo, el monto queda con puntos y la comuna con su región', async () => {
+  it('al salir de un campo, el monto queda con puntos', async () => {
     const { field } = await mountJobForm(NEW_PATH)
 
     for (const [label, written, shown] of [
       ['Sueldo desde', '1200000', '1.200.000'],
       ['Hasta', '$1.500.000', '1.500.000'],
       ['Hasta', '1.200,50', '1.200,50'],
-      ['Comuna *', ' nunoa', 'Ñuñoa, Metropolitana'],
-      ['Comuna *', 'florida', 'Florida, Biobío'],
-      ['Comuna *', 'rancagua ohiggins', "Rancagua, O'Higgins"],
-      ['Comuna *', 'Narnia', 'Narnia'],
     ] as const) {
       await field(label).setValue(written)
       await field(label).trigger('change')
@@ -259,7 +253,6 @@ describe('errores', () => {
   it.each([
     ['Sueldo desde', '1.200,50', 'Escribe un monto entero, sin decimales.'],
     ['Hasta', '800.000', 'El sueldo máximo no puede ser menor que el mínimo.'],
-    ['Comuna *', 'Narnia', 'Elige una comuna de la lista.'],
   ])('%s con «%s» avisa, lleva el foco ahí y deja lo escrito', async (label, value, message) => {
     const { field, fill, click, description } = await writeJob()
     await fill({ [label]: value })
@@ -468,7 +461,7 @@ describe('editar', () => {
       ['Título *', 'Analista de datos'],
       ['Empresa *', 'Panadería Tres Hornos'],
       ['Modalidad *', 'HYBRID'],
-      ['Comuna *', "San Fernando, O'Higgins"],
+      ['Comuna *', '06301'],
       ['Contrato *', 'Plazo fijo'],
       ['Jornada *', 'Completa'],
       ['Categoría *', 'Tecnología y datos'],
@@ -988,7 +981,7 @@ describe('cerrar y eliminar', () => {
     element.click()
     element.click()
     await flushPromises()
-    await click('Cerrar')
+    await click('Volver')
 
     expect(deleteJob).toHaveBeenCalledTimes(1)
     expect(dialog().exists()).toBe(true)

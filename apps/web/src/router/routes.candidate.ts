@@ -17,14 +17,14 @@ export const candidateRoutes: RouteRecordRaw[] = [
         name: 'candidate.offer',
         props: true,
         component: () => import('../features/candidate/deck/OfferDetailView.vue'),
-        meta: { navParent: 'candidate.home' },
+        meta: { title: 'Detalle de la oferta', navParent: 'candidate.home' },
       },
       {
         path: 'ofertas/:id/postular',
         name: 'candidate.apply',
         props: true,
         component: () => import('../features/candidate/applications/ApplyView.vue'),
-        meta: { navParent: 'candidate.home' },
+        meta: { title: 'Postular', navParent: 'candidate.home' },
       },
       {
         path: 'por-completar',
@@ -58,6 +58,6 @@ export const candidateRoutes: RouteRecordRaw[] = [
     name: 'candidate.match',
     props: true,
     component: () => import('../features/candidate/matches/MatchCreatedView.vue'),
-    meta: { role: 'CANDIDATE', navParent: 'candidate.matches' },
+    meta: { title: 'Match', role: 'CANDIDATE', navParent: 'candidate.matches' },
   },
 ]

@@ -3,8 +3,8 @@ import { DISTANCES_KM } from '@swipzen/shared/candidate'
 import { ComunaCodeSchema } from '@swipzen/shared/common'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getOwnProfile } from '../../../api/candidate/profile'
-import AppSelect from '../../../components/ui/AppSelect.vue'
-import { COMUNA_OPTIONS, comunaName } from '../comunas'
+import ComunaSelect from '../../../components/ui/ComunaSelect.vue'
+import { comunaName } from '../comunas'
 import { CELL_BUTTON } from './cellButton'
 import type { DeckFilters } from './feedFilters'
 
@@ -104,12 +104,10 @@ defineExpose({
         :style="{ width: circleWidth }"
       />
     </div>
-    <AppSelect
+    <ComunaSelect
       v-if="profileComuna === null && !onlyRemote"
       :model-value="comuna ?? ''"
       label="Tu comuna"
-      placeholder="Elige una comuna"
-      :options="COMUNA_OPTIONS"
       @update:model-value="chooseComuna"
     />
     <div
