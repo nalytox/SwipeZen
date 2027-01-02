@@ -1,0 +1,5 @@
+# Todo lo descargado o generado queda fuera del repo.
+datos/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
