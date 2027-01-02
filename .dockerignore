@@ -1,0 +1,23 @@
+# Lista de lo que sí entra: algo nuevo en el repo, como un .env, queda fuera solo.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!apps
+!packages
+
+**/node_modules
+**/dist
+**/.env*
+**/*.log
+**/*.tsbuildinfo
+**/tests
+apps/api/src/generated
+apps/api/storage
+# El seed no corre en producción.
+apps/api/prisma/seed*
+apps/web/e2e
+apps/web/playwright-report
+apps/web/test-results
+apps/web/android
+apps/web/ios
