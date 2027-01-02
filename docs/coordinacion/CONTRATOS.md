@@ -71,7 +71,7 @@ Formato único de respuesta:
 | `UNSUPPORTED_FILE_TYPE` | 415 | Tipo real del archivo no permitido |
 | `PROFILE_INCOMPLETE` | 422 | Postular sin el perfil mínimo (C-08), o deslizar una oferta con una cuenta que aún no tiene perfil |
 | `RESUME_REQUIRED` | 422 | Postular sin CV vigente |
-| `RATE_LIMITED` | 429 | Demasiados intentos en `/auth/*`, demasiadas subidas de una cuenta, o muchas imágenes a la vez (C-06) |
+| `RATE_LIMITED` | 429 | Demasiados intentos en `/auth/*`, demasiadas subidas u ofertas nuevas de una cuenta, o muchas imágenes a la vez (C-06) |
 | `INTERNAL` | 500 | Error no controlado (sin detalles hacia afuera) |
 
 ---
