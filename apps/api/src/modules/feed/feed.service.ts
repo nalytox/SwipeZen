@@ -123,9 +123,15 @@ async function feedWhere(userId: string, filters: FeedFilters): Promise<Prisma.J
   if (filters.hideCurrentEmployer) {
     and.push({ companyName: { notIn: await currentEmployerNames(userId) } })
   }
+  // Con el id a mano Postgres sabe cuántos swipes hay y no compara cada oferta con cada uno.
+  const candidate = await prisma.candidateProfile.findUnique({
+    where: { userId },
+    select: { id: true },
+  })
   return {
     ...openJob,
-    swipes: { none: { candidate: { userId } } },
+    // Sin perfil no hay swipes; un id undefined contaría los de todas las personas.
+    swipes: candidate ? { none: { candidateId: candidate.id } } : undefined,
     modality: { in: filters.modality },
     category: filters.category,
     workSchedule: filters.workSchedule,
