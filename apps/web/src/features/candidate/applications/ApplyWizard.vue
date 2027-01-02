@@ -61,16 +61,21 @@ const draft = useApplyDraftStore().open(props.offer.id)
 
 const texts = Object.fromEntries(props.offer.questions.map(({ id, text }) => [id, text]))
 const answeredTexts = draft.initial?.questions ?? texts
-const haveTextsChanged = [...new Set([...Object.keys(texts), ...Object.keys(answeredTexts)])].some(
-  (id) => texts[id] !== answeredTexts[id],
-)
+const sorted = (list: Record<string, string>) => JSON.stringify(Object.values(list).toSorted())
+const haveTextsChanged = sorted(texts) !== sorted(answeredTexts)
 
-// An answer to another text says nothing about this one, even if the question kept its id.
-const answers = ref<Record<string, boolean>>(
-  Object.fromEntries(
-    Object.entries(draft.initial?.answers ?? {}).filter(([id]) => texts[id] === answeredTexts[id]),
-  ),
-)
+// By text when the id is not the same one: each time the company saves its questions, all of them
+// get a new id. An answer to another text says nothing about this one, even if the id is the same.
+function savedAnswer(id: string, text: string) {
+  const answers = draft.initial?.answers ?? {}
+  if (answeredTexts[id] === text) return answers[id]
+  return Object.entries(answers).find(([answeredId]) => answeredTexts[answeredId] === text)?.[1]
+}
+const answers = ref<Record<string, boolean>>({})
+for (const [id, text] of Object.entries(texts)) {
+  const answer = savedAnswer(id, text)
+  if (answer !== undefined) answers.value[id] = answer
+}
 const coverLetter = shallowRef(draft.initial?.coverLetter ?? '')
 const showMissing = shallowRef(false)
 const showChanged = shallowRef(props.questionsChanged || haveTextsChanged)
