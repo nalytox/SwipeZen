@@ -108,11 +108,18 @@ describe('por confirmar', () => {
   })
 
   it('"Ver más" agrega la página siguiente y enfoca a la primera persona nueva', async () => {
-    vi.mocked(getAccepted).mockResolvedValueOnce(pageOf([1, 2], 'cursor-2'))
+    const answer = deferred<Page>()
+    vi.mocked(getAccepted)
+      .mockResolvedValueOnce(pageOf([1, 2], 'cursor-2'))
+      .mockReturnValueOnce(answer.promise)
     const { click, names, button } = await open()
-    vi.mocked(getAccepted).mockResolvedValueOnce(pageOf([3]))
+    const more = button('Ver más')!
     await click('Ver más')
     expect(getAccepted).toHaveBeenLastCalledWith('cursor-2', expect.any(AbortSignal))
+    expect(more.attributes('disabled')).toBeDefined()
+
+    answer.resolve(pageOf([3]))
+    await flushPromises()
     expect(names()).toEqual(['Persona 1', 'Persona 2', 'Persona 3'])
     expect(focused()).toBe('Persona 3')
     expect(button('Ver más')).toBeUndefined()

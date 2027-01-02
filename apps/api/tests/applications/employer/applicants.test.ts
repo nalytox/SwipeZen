@@ -299,27 +299,32 @@ describe('GET /employer/applications', () => {
 
   it('12 salen en dos páginas, de la más nueva a la más antigua, aunque una confirme entretanto', async () => {
     const { headers, job } = await createOwnJob()
-    const applications = []
+    const ofAnother = (await createOwnJob()).job
+    const applications: { id: string }[] = []
     // De a dos con la misma fecha: el corte de página cae dentro de un empate.
     for (let index = 0; index < 12; index++) {
       const id = `00000000-0000-4000-8000-0000000002${String(index).padStart(2, '0')}`
       const submittedAt = day(Math.floor((index + 1) / 2) + 1)
       applications.unshift(await applicant(job.id, { id, submittedAt, status: 'ACCEPTED' }))
+      await applicant(ofAnother.id, { submittedAt, status: 'ACCEPTED' })
     }
     const query = { status: 'ACCEPTED' }
     const first: Paginated<{ id: string }> = (await listApplications(headers, query).expect(200))
       .body
     expect(ids(first.items)).toEqual(ids(applications.slice(0, 10)))
+
+    const expectTheRest = async () => {
+      const next = { ...query, cursor: first.nextCursor }
+      const { body } = await listApplications(headers, next).expect(200)
+      expect(ids(body.items)).toEqual(ids(applications.slice(10)))
+      expect(body.nextCursor).toBeNull()
+    }
+    await expectTheRest()
     await testPrisma.application.update({
       where: { id: applications[9]!.id },
       data: { status: 'MATCH' },
     })
-    const { body } = await listApplications(headers, {
-      ...query,
-      cursor: first.nextCursor,
-    }).expect(200)
-    expect(ids(body.items)).toEqual(ids(applications.slice(10)))
-    expect(body.nextCursor).toBeNull()
+    await expectTheRest()
   })
 
   it('sin ofertas, o sin haber llenado el perfil, da una lista vacía', async () => {
