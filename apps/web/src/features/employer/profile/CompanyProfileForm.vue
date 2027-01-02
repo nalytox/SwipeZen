@@ -11,6 +11,7 @@ import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../../candidate/applications/useStillHere'
+import { trackSave } from '../../candidate/profile/runningSaves'
 import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { isNoAnswer } from '../jobs/jobErrors'
 import { useCloseOnBack } from './useCloseOnBack'
@@ -68,7 +69,7 @@ async function submit() {
   const session = currentSession()
   submitting.value = true
   try {
-    const saved = await saveOwnProfile(parsed.data)
+    const saved = await trackSave(saveOwnProfile(parsed.data))
     // Whoever signed in meanwhile did not save anything.
     if (session === currentSession()) toast.show('Guardamos el perfil de tu empresa.', 'success')
     emit('saved', saved)

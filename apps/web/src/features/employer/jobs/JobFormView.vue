@@ -47,6 +47,7 @@ import {
   updateJobForm,
   type JobForm,
 } from './jobForm'
+import { trackJobSave, waitForJobSave } from './jobSaves'
 import JobQuestionsEditor from './JobQuestionsEditor.vue'
 import { checkQuestions, haveChanged, toDrafts, type DraftQuestion } from './jobQuestions'
 
@@ -90,6 +91,8 @@ const HALF_SAVED = {
 
 const LOST_QUESTIONS =
   'Lo que escribiste en las preguntas de tu oferta no se guardó: ya recibiste una postulación.'
+
+const STILL_SAVING = 'Tus últimos cambios aún se están guardando. Espera un momento y reintenta.'
 
 type Page = {
   // Null until the first save.
@@ -146,7 +149,15 @@ const heading = computed(() => {
 async function load() {
   const { id } = props
   const current = (page.value = emptyPage())
+  const session = currentSession()
   try {
+    // With what was there before, saving again would undo the save that is on its way.
+    const isSaved = !id || (await waitForJobSave(id))
+    if (session !== currentSession()) return
+    if (!isSaved) {
+      current.loadError = STILL_SAVING
+      return
+    }
     const job = id ? await getJob(id) : null
     if (job) {
       current.form = toJobForm(job)
@@ -200,7 +211,9 @@ async function run(action: Action) {
   const written = input && questions.input && { offer: input, questions: questions.input }
   if (isPause || written) {
     current.running = action
-    await send(current, action, isPause ? undefined : written)
+    const sent = send(current, action, isPause ? undefined : written)
+    if (current.job) trackJobSave(current.job.id, sent)
+    await sent
     current.running = null
   }
   if (current !== page.value) return

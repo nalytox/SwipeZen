@@ -9,6 +9,7 @@ import {
   saveOwnProfile,
 } from '../../../src/api/employer/profile'
 import { useToast } from '../../../src/composables/useToast'
+import { useAuthStore } from '../../../src/stores/auth'
 import { useUpload } from '../../../src/composables/useUpload'
 import { deferred } from '../../deferred'
 import { filePicker } from './filePicker'
@@ -687,4 +688,92 @@ describe('lo que se estaba guardando al cambiar de pantalla', () => {
       expect(toasts.value).toEqual([])
     },
   )
+})
+
+describe('editar sin deshacer lo guardado', () => {
+  it('parte de lo último guardado, aunque haya sido en otra pestaña', async () => {
+    const { edit, field } = await mountProfile()
+    vi.mocked(getOwnProfile).mockResolvedValue({ ...PROFILE, phone: '+56 9 2222 2222' })
+
+    await edit()
+
+    expect(field('Teléfono').element.value).toBe('+56 9 2222 2222')
+  })
+
+  it('si no se puede pedir, avisa y se queda en la ficha', async () => {
+    const { main, edit, button } = await mountProfile()
+    vi.mocked(getOwnProfile).mockRejectedValue(OFFLINE)
+    useAuthStore().user = {
+      id: PROFILE.id,
+      email: 'personas@treshornos.example',
+      role: 'EMPLOYER',
+    }
+
+    await edit()
+
+    expect(main.find('form').exists()).toBe(false)
+    expect(document.activeElement).toBe(button('Editar perfil').element)
+    expect(toasts.value).toMatchObject([
+      {
+        kind: 'error',
+        message: 'No pudimos abrir el perfil. No pudimos conectar con el servidor.',
+      },
+    ])
+  })
+
+  it('un logo que termina de subir mientras se pide el perfil no se pierde', async () => {
+    const LOGO_ID = '7b0e1d52-3c8a-4f7e-8d14-5a9c2e6f0b31'
+    const logo = deferred<EmployerProfile>()
+    const answer = deferred<EmployerProfile>()
+    upload.mockReturnValue(logo.promise)
+    const { main, button } = await mountProfile()
+    await filePicker(main, /logo/).choose(new File(['png'], 'logo.png', { type: 'image/png' }))
+    vi.mocked(getOwnProfile).mockReturnValue(answer.promise)
+    await button('Editar perfil').trigger('click')
+    await flushPromises()
+
+    logo.resolve({ ...PROFILE, logoFileId: LOGO_ID })
+    await flushPromises()
+    answer.resolve(PROFILE)
+    await flushPromises()
+    await button('Cancelar').trigger('click')
+    await flushPromises()
+
+    expect(main.get('img[alt^="Logo de"]').attributes('src')).toContain(LOGO_ID)
+  })
+
+  it('si se vuelve a Perfil mientras se guarda, muestra lo que quedó guardado', async () => {
+    const answer = deferred<EmployerProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, router, edit, field, submit } = await mountProfile()
+    await edit()
+    await field('Teléfono').setValue('+56 9 2222 2222')
+    await submit()
+    await router.push('/empresa/matches')
+    await flushPromises()
+    await router.push('/empresa/perfil')
+    await flushPromises()
+
+    const saved = { ...PROFILE, phone: '+56 9 2222 2222' }
+    vi.mocked(getOwnProfile).mockResolvedValue(saved)
+    answer.resolve(saved)
+    await flushPromises()
+
+    expect(main.text()).toContain('+56 9 2222 2222')
+  })
+
+  it('mientras guarda no deja escribir, porque eso no quedaría guardado', async () => {
+    vi.mocked(saveOwnProfile).mockReturnValue(deferred<EmployerProfile>().promise)
+    const { main, edit, submit } = await mountProfile()
+    await edit()
+    const writable = () =>
+      main
+        .findAll<HTMLInputElement>('form input, form textarea')
+        .filter(({ element }) => !element.readOnly)
+    expect(writable()).toHaveLength(7)
+
+    await submit()
+
+    expect(writable()).toHaveLength(0)
+  })
 })

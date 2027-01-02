@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import type { EmployerProfile } from '@swipzen/shared/employer'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import { ApiRequestError } from '../../../api/client'
+import { ApiRequestError, currentSession } from '../../../api/client'
 import { getOwnProfile } from '../../../api/employer/profile'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
+import { useAuthStore } from '../../../stores/auth'
 import { apiErrorMessage } from '../../auth/formErrors'
 import LogoutButton from '../../auth/LogoutButton.vue'
+import { forgetLostAnswer, hasLostAnswer, waitForSaves } from '../../candidate/profile/runningSaves'
 import CompanyCard from './CompanyCard.vue'
 import CompanyImageEditor from './CompanyImageEditor.vue'
 import CompanyProfileForm from './CompanyProfileForm.vue'
+
+const STILL_SAVING = 'Tus últimos cambios aún se están guardando. Espera un momento y reintenta.'
 
 const profile = ref<EmployerProfile | null>(null)
 const loading = ref(false)
@@ -21,8 +25,12 @@ const loadError = ref<string | null>(null)
 const editing = ref<'profile' | 'image' | null>(null)
 const newPhoto = ref<File | null>(null)
 
+const auth = useAuthStore()
 const toast = useToast()
+const root = useTemplateRef<HTMLElement>('root')
 const sheet = useTemplateRef<HTMLElement>('sheet')
+
+const isSheetShown = computed(() => !loading.value && !loadError.value && !editing.value)
 
 const contact = computed(() => [
   { label: 'Correo de contacto', value: profile.value?.contactEmail },
@@ -32,15 +40,47 @@ const contact = computed(() => [
 async function load() {
   loading.value = true
   loadError.value = null
+  const session = currentSession()
   try {
-    profile.value = await getOwnProfile()
+    // With what was there before, saving again would undo the save that is on its way.
+    const isSaved = await waitForSaves()
+    if (session !== currentSession()) return
+    if (!isSaved) {
+      loadError.value = STILL_SAVING
+      return
+    }
+    forgetLostAnswer()
+    const logoBefore = profile.value?.logoFileId
+    const answer = await getOwnProfile()
+    // A logo that finished uploading while this answer was on its way is newer than what it says.
+    const logoFileId = profile.value?.logoFileId
+    profile.value =
+      logoFileId === logoBefore ? answer : { ...answer, logoFileId: logoFileId ?? null }
   } catch (error) {
     // D-022: the profile is born with its first save, so this company just has not filled it yet.
     const isNew = error instanceof ApiRequestError && error.code === 'NOT_FOUND'
     if (!isNew) loadError.value = apiErrorMessage(error)
   } finally {
-    loading.value = false
+    // If the session ended, the empty form would show up while the login page arrives.
+    if (session === currentSession()) loading.value = false
   }
+}
+
+// The button is about to go, so the focus waits in the title.
+async function reload() {
+  root.value?.querySelector('h1')?.focus()
+  await load()
+}
+
+// Saving replaces the whole profile: starting from old data would undo what another tab saved.
+async function edit() {
+  editing.value = 'profile'
+  await reload()
+  // Nobody is waiting for the form if they left or the session ended.
+  if (!loadError.value || !root.value || !auth.user) return
+  toast.show(`No pudimos abrir el perfil. ${loadError.value}`, 'error')
+  loadError.value = null
+  await backToSheet('edit-profile')
 }
 
 async function backToSheet(link: 'edit-profile' | 'image-link') {
@@ -49,8 +89,18 @@ async function backToSheet(link: 'edit-profile' | 'image-link') {
   sheet.value?.querySelector<HTMLElement>(`[data-${link}]`)?.focus()
 }
 
+async function onCancelProfile() {
+  await backToSheet('edit-profile')
+  // A save without an answer may have arrived: what the sheet shows would be old.
+  if (!hasLostAnswer()) return
+  void load()
+  await nextTick()
+  root.value?.querySelector('h1')?.focus()
+}
+
 function onSaved(saved: EmployerProfile) {
   profile.value = saved
+  forgetLostAnswer()
   void backToSheet('edit-profile')
 }
 
@@ -78,7 +128,7 @@ void load()
 </script>
 
 <template>
-  <div class="pb-8">
+  <div ref="root" class="pb-8">
     <PageHeader v-if="editing !== 'image'" title="Tu empresa">
       <LogoutButton class="lg:hidden" />
     </PageHeader>
@@ -100,7 +150,7 @@ void load()
       v-else-if="!profile || editing === 'profile'"
       :profile="profile"
       @saved="onSaved"
-      @cancel="backToSheet('edit-profile')"
+      @cancel="onCancelProfile"
     />
     <CompanyImageEditor
       v-else-if="editing === 'image'"
@@ -112,7 +162,7 @@ void load()
     <!-- Hidden and not removed while editing: a logo that is still uploading has to end up here. -->
     <div
       v-if="profile"
-      v-show="!editing"
+      v-show="isSheetShown"
       ref="sheet"
       class="lg:grid lg:grid-cols-[28.5rem_minmax(0,1fr)] lg:items-start lg:gap-20"
     >
@@ -124,7 +174,7 @@ void load()
       >
         <template #actions>
           <!-- The focus comes here after saving, and the margin brings the title into view. -->
-          <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="editing = 'profile'">
+          <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="edit">
             <!-- In one span, because the button leaves a gap between its children. -->
             <span>Editar<span class="sr-only"> perfil</span></span>
           </AppButton>

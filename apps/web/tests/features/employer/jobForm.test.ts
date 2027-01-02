@@ -1555,6 +1555,50 @@ describe('un doble clic en las preguntas', () => {
   })
 })
 
+describe('volver a una oferta que se está guardando', () => {
+  async function leaveAndReturn() {
+    const answer = deferred<void>()
+    stored = { ...JOB, status: 'ACTIVE' }
+    vi.mocked(updateJob).mockImplementationOnce(async (id, input) => {
+      await answer.promise
+      return save(id, input, 'ACTIVE')
+    })
+    const screen = await mountJobForm(EDIT_PATH)
+    await screen.field('Título *').setValue('Analista de reservas')
+    await screen.click('Guardar cambios')
+    await screen.router.push('/empresa')
+    await screen.router.push(EDIT_PATH)
+    await flushPromises()
+    return { ...screen, answer }
+  }
+
+  it('muestra lo que quedó guardado', async () => {
+    const { field, answer } = await leaveAndReturn()
+
+    answer.resolve()
+    await flushPromises()
+
+    expect(notices()).toEqual(['Guardamos los cambios.'])
+    // With the old one here, the next save would bring it back.
+    expect(field('Título *').element.value).toBe('Analista de reservas')
+  })
+
+  it('si tarda demasiado lo dice, en vez de mostrar lo viejo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const pending = leaveAndReturn()
+      await vi.advanceTimersByTimeAsync(0)
+      const { main } = await pending
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(main.text()).toContain('Tus últimos cambios aún se están guardando.')
+      expect(main.find('form').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('un fallo que no se puede dejar de ver', () => {
   it.each([
     ['Cerrar oferta', changeJobStatus, 'No sabemos si se cerró tu oferta.'],
