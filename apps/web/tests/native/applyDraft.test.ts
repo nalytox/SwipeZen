@@ -108,12 +108,12 @@ describe('el borrador de una postulación en la app', () => {
     })
   })
 
-  it('se queda si la sesión no se pudo cerrar', async () => {
+  it('se borra apenas se pide salir, aunque la app se cierre antes de que conteste la API', () => {
     const { auth, draft } = openApp()
     draft().save(DRAFT)
-    vi.mocked(authApi.logout).mockRejectedValue(new TypeError('Sin red'))
-    await expect(auth.logout()).rejects.toThrow()
-    expect(openApp().draft().initial).toEqual(DRAFT)
+    vi.mocked(authApi.logout).mockReturnValue(new Promise<void>(() => {}))
+    void auth.logout()
+    expect(localStorage.length).toBe(0)
   })
 
   it('en un navegador no pasa de la pestaña', () => {

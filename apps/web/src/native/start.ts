@@ -29,7 +29,11 @@ export function startNativeApp(router: Router): void {
     },
   )
   auth.$onAction(({ name, after }) => {
-    if (name === 'logout') after(() => useApplyDraftStore().clear())
+    if (name !== 'logout') return
+    // Right away, because the app can be closed while the API answers. And again at the end, in case
+    // the wizard saved something meanwhile.
+    useApplyDraftStore().clear()
+    after(() => useApplyDraftStore().clear())
   })
 }
 
