@@ -1,5 +1,15 @@
 import type { ApplicationStatus, JobStatus } from '@swipzen/shared/common'
 
+export function formatName({
+  firstName,
+  lastName,
+}: {
+  firstName: string
+  lastName: string
+}): string {
+  return `${firstName} ${lastName}`
+}
+
 export function formatPlace(...parts: (string | null)[]): string {
   return parts.filter(Boolean).join(', ')
 }
@@ -41,4 +51,13 @@ export function describeJob(job: {
   }).filter(Boolean)
   if (parts.length > 0) return `${status}. ${parts.join(', ')}.`
   return job.counts.PENDING > 0 ? `${status}.` : `${status}, sin postulaciones.`
+}
+
+export function telHref(phone: string): string {
+  const number = phone
+    .trim()
+    // The "(0)" of an international number is only dialed inside its country.
+    .replace(/^(\+.*?)\(0\)/, '$1')
+    .replace(/(?!^\+)\D/g, '')
+  return `tel:${number}`
 }

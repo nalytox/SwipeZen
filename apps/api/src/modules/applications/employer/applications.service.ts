@@ -1,9 +1,10 @@
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
-import type { ApplicantsQuery } from '@swipzen/shared/employer'
-import type { Prisma } from '../../../generated/prisma/client'
+import type { ApplicantsQuery, ReviewInput } from '@swipzen/shared/employer'
+import { Prisma } from '../../../generated/prisma/client'
 import { decodeCursor, encodeCursor } from '../../../lib/cursor'
 import { AppError } from '../../../lib/errors'
 import { prisma } from '../../../lib/prisma'
+import { applyTransition } from '../application-status'
 
 const PAGE_SIZE = 10
 
@@ -133,4 +134,30 @@ export async function getApplication(userId: string, id: string): Promise<Applic
   })
   if (!application) throw new AppError('NOT_FOUND')
   return toApplication(application)
+}
+
+export async function reviewApplication(
+  userId: string,
+  id: string,
+  { decision }: ReviewInput,
+): Promise<ApplicationForEmployer> {
+  await prisma.$transaction(async (tx) => {
+    // applyTransition no revisa de quién es (C-01).
+    const own = await tx.application.findFirst({
+      where: { id, jobOffer: { employer: { userId } } },
+      select: { jobOffer: { select: { employerId: true } } },
+    })
+    if (!own) throw new AppError('NOT_FOUND')
+    // Antes que la transición: a una ya evaluada le corresponde ALREADY_REVIEWED, no INVALID_TRANSITION.
+    await tx.applicationReview
+      .create({ data: { applicationId: id, employerId: own.jobOffer.employerId, decision } })
+      .catch((err: unknown) => {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new AppError('ALREADY_REVIEWED')
+        }
+        throw err
+      })
+    await applyTransition(tx, id, decision)
+  })
+  return getApplication(userId, id)
 }

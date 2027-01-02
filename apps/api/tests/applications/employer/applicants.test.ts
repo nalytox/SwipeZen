@@ -2,21 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
-import type { ApplicationStatus } from '../../../src/generated/prisma/client'
 import type { AuthHeaders } from '../../candidates/helpers'
-import { testApp } from '../../helpers/app'
 import { loginAs } from '../../helpers/auth'
 import { testPrisma } from '../../helpers/db'
-import {
-  createApplication,
-  createFile,
-  createJobOffer,
-  createResume,
-} from '../../helpers/factories'
+import { createFile, createJobOffer } from '../../helpers/factories'
 import { createOwnJob } from '../../jobs/helpers'
 import { createQuestion } from '../candidate/helpers'
+import { app, applicant } from './helpers'
 
-const app = testApp()
 const ALL_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'MATCH'] as const
 const PHONE = '+56 9 8765 4321'
 
@@ -34,29 +27,6 @@ function ids(applications: { id: string }[]) {
 
 function day(date: number) {
   return new Date(Date.UTC(2026, 0, date))
-}
-
-async function applicant(
-  jobOfferId: string,
-  {
-    id,
-    status = 'PENDING',
-    submittedAt,
-  }: { id?: string; status?: ApplicationStatus; submittedAt?: Date } = {},
-) {
-  const { profileId, userId } = await loginAs('CANDIDATE')
-  const resume = await createResume(profileId, { isCurrent: true })
-  const application = await createApplication({
-    candidateId: profileId,
-    jobOfferId,
-    resumeId: resume.id,
-    status,
-  })
-  const stored = await testPrisma.application.update({
-    where: { id: application.id },
-    data: { id, submittedAt },
-  })
-  return { ...stored, profileId, userId, resume }
 }
 
 async function fullApplication() {

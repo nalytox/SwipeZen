@@ -3,6 +3,7 @@ import { onScopeDispose, readonly, ref, watch } from 'vue'
 import { fetchFile } from '../../../api/candidate/files'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { formatName } from '../format'
 
 export function useResume(applicationId: () => string) {
   const toast = useToast()
@@ -30,7 +31,7 @@ export function useResume(applicationId: () => string) {
         tab.opener = null
         freeWhenClosed(url, tab)
       } else {
-        download(url, `CV de ${candidate.firstName} ${candidate.lastName}.pdf`)
+        download(url, `CV de ${formatName(candidate)}.pdf`)
       }
     } catch (cause) {
       if (!request.signal.aborted) {

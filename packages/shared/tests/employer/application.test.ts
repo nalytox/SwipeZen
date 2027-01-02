@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApplicantsQuerySchema } from '../../src/employer'
+import { ApplicantsQuerySchema, ReviewInputSchema } from '../../src/employer'
 
 describe('ApplicantsQuerySchema', () => {
   it.each([{}, { status: 'PENDING' }, { cursor: 'abc' }, { status: 'MATCH', cursor: 'abc' }])(
@@ -15,4 +15,14 @@ describe('ApplicantsQuerySchema', () => {
       expect(ApplicantsQuerySchema.safeParse(query).success).toBe(false)
     },
   )
+})
+
+describe('ReviewInputSchema', () => {
+  it.each(['ACCEPT', 'REJECT'])('acepta %s', (decision) => {
+    expect(ReviewInputSchema.parse({ decision })).toEqual({ decision })
+  })
+
+  it.each([{}, { decision: 'ACCEPTED' }, { decision: null }])('rechaza %o', (input) => {
+    expect(ReviewInputSchema.safeParse(input).success).toBe(false)
+  })
 })
