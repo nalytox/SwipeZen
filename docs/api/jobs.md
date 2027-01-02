@@ -32,7 +32,10 @@ Todas exigen `Authorization: Bearer <accessToken>` de una cuenta EMPLOYER. Una e
 - Un campo opcional que no llega o que llega vacío queda en null, salvo `companyName` e `isInclusive`.
 - Cualquier otro campo se ignora. El estado solo cambia con el `PATCH`, y el dueño, las fechas y la imagen no se editan aquí.
 
-Las respuestas que traen una oferta completa son `JobOfferForEmployer`: ese mismo contenido más `id`, `imageFileId`, `status` y `publishedAt`.
+Las respuestas que traen una oferta completa son `JobOfferForEmployer`: ese mismo contenido más `id`, `imageFileId`, `status`, `publishedAt`, `questions` y `areQuestionsLocked`.
+
+- `questions` son las preguntas Sí/No, en orden: `{ id, text, position, isRequired }[]`. Solo cambian con el `PUT` de preguntas.
+- `areQuestionsLocked` es `true` si la oferta tiene una o más postulaciones, en cualquier estado.
 
 Una oferta anterior a D-028 puede traer un `contractType` fuera de la lista y `comunaCode`, `workSchedule` y `experienceLevel` en null. Al editarla rigen las reglas de la tabla.
 
@@ -137,7 +140,9 @@ HTTP/1.1 201 Created
   "sectionResponsibilities": "Preparar los reportes de cada semana.",
   "sectionBenefits": null,
   "status": "DRAFT",
-  "publishedAt": null
+  "publishedAt": null,
+  "questions": [],
+  "areQuestionsLocked": false
 }
 ```
 
@@ -192,6 +197,43 @@ Content-Type: application/json
 HTTP/1.1 200 OK
 
 { "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69", "title": "Analista de datos junior", "comunaCode": null, "salaryMin": null, "salaryMax": null, "salaryCurrency": null, "status": "DRAFT", ... }
+```
+
+### PUT /employer/jobs/:id/questions
+- Rol: EMPLOYER, dueño de la oferta
+- Body: `JobQuestionsInput`, `{ questions: { text, isRequired }[] }`. Hasta 10 preguntas (D-011), cada `text` de 1 a 200 caracteres, sin contar los espacios de las puntas. `isRequired` queda en `true` si falta
+- 200: `JobOfferForEmployer`
+- Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND · 409 QUESTIONS_LOCKED (la oferta ya tiene una postulación, en cualquier estado)
+- Reemplaza la lista completa: las posiciones van de 1 a n en el orden recibido y los `id` son nuevos en cada llamada. Una lista vacía las borra todas.
+- Si alguien está postulando en ese momento, espera a que termine y responde 409.
+- Ejemplo:
+
+```http
+PUT /api/v1/employer/jobs/2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69/questions
+Authorization: Bearer eyJhbGciOi...
+Content-Type: application/json
+
+{
+  "questions": [
+    { "text": "¿Tienes experiencia con SQL?" },
+    { "text": "¿Puedes partir este mes?", "isRequired": false }
+  ]
+}
+```
+
+```http
+HTTP/1.1 200 OK
+
+{
+  "id": "2f1c6a4e-8f0b-4b6e-9a53-1d2f3c4b5a69",
+  "title": "Analista de datos",
+  "questions": [
+    { "id": "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "text": "¿Tienes experiencia con SQL?", "position": 1, "isRequired": true },
+    { "id": "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9", "text": "¿Puedes partir este mes?", "position": 2, "isRequired": false }
+  ],
+  "areQuestionsLocked": false,
+  ...
+}
 ```
 
 ### PATCH /employer/jobs/:id/status

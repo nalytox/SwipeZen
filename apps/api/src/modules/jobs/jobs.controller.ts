@@ -2,6 +2,7 @@ import type {
   JobOfferForEmployer,
   JobOfferInput,
   JobOfferSummary,
+  JobQuestionsInput,
   JobStatusInput,
 } from '@swipzen/shared/employer'
 import type { Request, Response } from 'express'
@@ -32,6 +33,14 @@ export async function changeJobStatus(
 ) {
   const { status }: JobStatusInput = req.body
   res.json(await jobsService.changeJobStatus(currentUser(req).id, req.params.id, status))
+}
+
+export async function replaceQuestions(
+  req: Request<{ id: string }>,
+  res: Response<JobOfferForEmployer>,
+) {
+  const input: JobQuestionsInput = req.body
+  res.json(await jobsService.replaceQuestions(currentUser(req).id, req.params.id, input))
 }
 
 export async function deleteJob(req: Request<{ id: string }>, res: Response) {
