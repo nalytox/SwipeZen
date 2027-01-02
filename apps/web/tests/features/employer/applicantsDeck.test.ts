@@ -1,6 +1,7 @@
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchFile } from '../../../src/api/candidate/files'
 import {
   getApplicants,
   getApplication,
@@ -11,9 +12,10 @@ import { getMatches } from '../../../src/api/employer/matches'
 import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
-import { mountEmployer } from './mountEmployer'
+import { mountEmployer, stubScreen } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
 
+vi.mock('../../../src/api/candidate/files')
 vi.mock('../../../src/api/employer/applications')
 vi.mock('../../../src/api/employer/jobs')
 vi.mock('../../../src/api/employer/matches')
@@ -74,8 +76,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
-  // Reduced motion: the deck changes card at once.
-  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  stubScreen()
   vi.mocked(getApplicants).mockResolvedValue(page([1, 2]))
   // Some tests leave the deck for Matches.
   vi.mocked(getMatches).mockResolvedValue({ items: [], nextCursor: null })
@@ -569,4 +570,70 @@ describe('el segundo clic de un doble clic al entrar al mazo', () => {
 
     expect(reviewApplication).not.toHaveBeenCalled()
   })
+})
+
+describe('en escritorio', () => {
+  beforeEach(() => stubScreen({ desktop: true }))
+
+  const panelOf = (main: Awaited<ReturnType<typeof open>>['main']) =>
+    main.find('section[aria-label^="Detalle de"]')
+
+  it('el detalle de la persona va al lado, y la tarjeta ya no lleva a otra pantalla', async () => {
+    const { main, card } = await open()
+    const { candidate, coverLetter, answers } = applicant(1)
+
+    const panel = panelOf(main)
+    expect(panel.attributes('aria-label')).toBe('Detalle de Persona 1 Solbrisa')
+    expect(panel.findAll('h2').map((title) => title.text())).toEqual([
+      'Lo que respondió',
+      'Su carta',
+      'Su perfil',
+      'Experiencia',
+      'Formación',
+    ])
+    for (const text of [
+      'Postuló el 18 de diciembre de 2026',
+      coverLetter!,
+      answers[0]!.questionText,
+      candidate.experiences[0]!.description!,
+      candidate.educations[0]!.degree,
+    ]) {
+      expect(panel.text()).toContain(text)
+    }
+    expect(card().find('a').exists()).toBe(false)
+  })
+
+  it('al decidir pasa a la persona que sigue, y después de la última no queda nada', async () => {
+    const { main, click } = await open()
+
+    await click('Aceptar')
+    expect(panelOf(main).attributes('aria-label')).toBe('Detalle de Persona 2 Solbrisa')
+    await click('Rechazar')
+    expect(panelOf(main).exists()).toBe(false)
+    expect(main.get('h2').text()).toBe('No quedan postulantes por revisar')
+  })
+
+  it('su CV se abre desde ahí, y no con el segundo clic de una decisión', async () => {
+    vi.mocked(getApplicants).mockResolvedValue({
+      items: [applicant(1), { ...applicant(2), resumeFileId: 'cv-de-la-segunda' }],
+      nextCursor: null,
+    })
+    vi.mocked(fetchFile).mockRejectedValue(OFFLINE)
+    const { click, clickNow } = await open()
+
+    await click('Aceptar')
+    now += 200
+    await clickNow('Ver su CV')
+    expect(fetchFile).not.toHaveBeenCalled()
+
+    await click('Ver su CV')
+    expect(vi.mocked(fetchFile).mock.calls.map(([id]) => id)).toEqual(['cv-de-la-segunda'])
+  })
+})
+
+it('en el teléfono no hay detalle al lado: la tarjeta lleva a él', async () => {
+  const { main, card } = await open()
+
+  expect(main.find('section[aria-label^="Detalle de"]').exists()).toBe(false)
+  expect(card().get('a').text()).toBe('Ver detalle')
 })

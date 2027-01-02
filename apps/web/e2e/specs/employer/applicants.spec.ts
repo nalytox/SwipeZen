@@ -10,6 +10,7 @@ import {
   offerWithApplicants,
   onCard,
   openDeck,
+  openDetail,
   pauseBetweenClicks,
   publishJob,
   simulateReview,
@@ -36,10 +37,14 @@ const SECOND = 'Antonia Núñez'
 const deckOf = (jobId: string) => `/empresa/ofertas/${jobId}/postulantes`
 const detailOf = (id: string) => `/empresa/postulaciones/${id}`
 
-const openDetail = (page: Page, name: string) =>
-  page.getByRole('link', { name: `Ver detalle de ${name}` })
+const panelOf = (page: Page, name: string) =>
+  page.getByRole('region', { name: `Detalle de ${name}`, exact: true })
+// The last one, because the detail next to the card is a section that has them all.
 const section = (page: Page, name: string) =>
-  page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name, exact: true }) })
+    .last()
 
 async function reviewSeedOffer(page: Page) {
   await openDeck(page, FULL_STACK)
@@ -98,6 +103,7 @@ test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha
 
 test('quien postula aparece en el mazo y en el detalle, con su carta y su CV, sin su contacto', async ({
   page,
+  isMobile,
   company,
   own,
 }) => {
@@ -138,9 +144,13 @@ test('quien postula aparece en el mazo y en el detalle, con su carta y su CV, si
   await expectNoContact()
   await expectCleanLayout(page)
 
-  await openDetail(page, 'Rocío Paredes').click()
-  await expect(heading(page)).toHaveText('Rocío Paredes')
-  await expect(page.getByRole('main')).toContainText(`Postuló a ${title} el `)
+  if (isMobile) {
+    await page.getByRole('link', { name: 'Ver detalle de Rocío Paredes' }).click()
+    await expect(heading(page)).toHaveText('Rocío Paredes')
+    await expect(page.getByRole('main')).toContainText(`Postuló a ${title} el `)
+  } else {
+    await expect(panelOf(page, 'Rocío Paredes')).toContainText('Postuló el ')
+  }
   await expect(section(page, 'Su carta')).toContainText(letter)
   await expect(page.getByRole('heading', { name: 'Lo que respondió' })).toHaveCount(0)
   await expect(section(page, 'Su perfil')).toContainText('No agregó una presentación.')
@@ -162,13 +172,15 @@ test('quien postula aparece en el mazo y en el detalle, con su carta y su CV, si
   await expect.poll(() => popup.url()).toMatch(/^blob:/)
   await popup.close()
 
-  await page.getByRole('link', { name: 'Volver a postulantes' }).click()
-  await expect(page).toHaveURL(deckOf(jobId))
-  await expect(onCard(page)).toHaveText('Rocío Paredes')
+  if (isMobile) {
+    await page.getByRole('link', { name: 'Volver a postulantes' }).click()
+    await expect(page).toHaveURL(deckOf(jobId))
+    await expect(onCard(page)).toHaveText('Rocío Paredes')
+  }
 
   const responses = await Promise.all(answered)
   expect(responses.some(({ url }) => url.includes(`/jobs/${jobId}/applications`))).toBe(true)
-  expect(responses.some(({ url }) => url.includes('/employer/applications/'))).toBe(true)
+  expect(responses.some(({ url }) => url.includes('/employer/applications/'))).toBe(isMobile)
   for (const { url, body } of responses) {
     for (const value of contact) expect(body, url).not.toContain(value)
   }
@@ -179,10 +191,9 @@ test('el detalle de una postulación pendiente trae todo y deja aceptar o rechaz
 }) => {
   await loginAs(page, SEED_EMPLOYER)
   await reviewSeedOffer(page)
-  await openDetail(page, FIRST).click()
+  await openDetail(page, FIRST, seedId(303))
   await expect(page).toHaveURL(detailOf(seedId(303)))
 
-  await expect(heading(page)).toHaveText(FIRST)
   const main = page.getByRole('main')
   await expect(main).toContainText('Santiago, Metropolitana, Chile')
   await expect(main).toContainText(`Postuló a ${FULL_STACK} el `)
@@ -427,3 +438,44 @@ for (const percent of [100, 200]) {
     await check()
   })
 }
+
+test('en escritorio el detalle va al lado, no empuja la tarjeta y sigue a quien está en ella', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'En el teléfono el detalle es otra pantalla')
+  const long = mockApplication(
+    FIRST_NAMES,
+    {
+      coverLetter: `Mi portafolio está en ${LONG_LINK}. `.repeat(40),
+      answers: [
+        { questionId: randomUUID(), questionText: `¿Conoces la ${LONG_WORD}?`, answer: true },
+      ],
+    },
+    LAST_NAME,
+  )
+  await page.route(LIST_REQUEST, (route) =>
+    route.fulfill({ json: { items: [long, mockApplication('Segunda')], nextCursor: null } }),
+  )
+  await simulateReview(page)
+  await loginAs(page, SEED_EMPLOYER)
+  await reviewSeedOffer(page)
+
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(panelOf(page, LONG_NAME)).toContainText(LONG_LINK)
+    await expect(panelOf(page, LONG_NAME)).toContainText(LONG_WORD)
+    await expect(page.getByRole('link', { name: /^Ver detalle/ })).toHaveCount(0)
+    for (const name of ['Rechazar', 'Aceptar']) {
+      const { y, height } = (await button(page, name).boundingBox())!
+      expect(y + height, `${name} a ${width} px`).toBeLessThanOrEqual(800)
+    }
+    await expectCleanLayout(page)
+    await expectNothingCut(page)
+  }
+
+  await button(page, 'Aceptar').click()
+  await expect(onCard(page)).toHaveText('Segunda Prueba')
+  await expect(panelOf(page, 'Segunda Prueba')).toBeVisible()
+  await expect(panelOf(page, LONG_NAME)).toHaveCount(0)
+})

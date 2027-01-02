@@ -8,6 +8,7 @@ import {
   offerWithApplicants,
   onCard,
   openDeck,
+  openDetail,
   pauseBetweenClicks,
   REVIEW_REQUEST,
   statusOf,
@@ -92,19 +93,13 @@ test('de punta a punta: la empresa decide en el mazo y cada persona ve su respue
 test('desde el detalle: aceptar y rechazar quedan guardados', async ({ page, company, own }) => {
   const { title, applicants } = await offerWithApplicants(page, company, own, [ELENA, BRUNO])
   const [elena, bruno] = applicants
-  const openDetail = async (name: string) => {
-    await page.getByRole('link', { name: `Ver detalle de ${name}` }).click()
-    await expect(heading(page)).toHaveText(name)
-    // Like the deck, the detail ignores clicks for a moment when the person shows up.
-    await pauseBetweenClicks(page)
-  }
   const expectNoButtons = async () => {
     await expect(button(page, 'Aceptar')).toHaveCount(0)
     await expect(button(page, 'Rechazar')).toHaveCount(0)
   }
 
   await openDeck(page, title)
-  await openDetail(elena!.name)
+  await openDetail(page, elena!.name, elena!.applicationId)
   // Held, to see the screen while it saves.
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -132,7 +127,7 @@ test('desde el detalle: aceptar y rechazar quedan guardados', async ({ page, com
   await page.getByRole('link', { name: 'Volver a postulantes' }).click()
   await expect(onCard(page)).toHaveText(bruno!.name)
   await pauseBetweenClicks(page)
-  await openDetail(bruno!.name)
+  await openDetail(page, bruno!.name, bruno!.applicationId)
   await expect(button(page, 'Ver su CV')).toBeVisible()
   await button(page, 'Rechazar').click()
 
@@ -158,9 +153,7 @@ test('desde el detalle: si no se guarda, lo dice y los botones siguen', async ({
   const { title, applicants } = await offerWithApplicants(page, company, own, [ELENA])
   const [elena] = applicants
   await openDeck(page, title)
-  await page.getByRole('link', { name: `Ver detalle de ${elena!.name}` }).click()
-  await expect(heading(page)).toHaveText(elena!.name)
-  await pauseBetweenClicks(page)
+  await openDetail(page, elena!.name, elena!.applicationId)
   await page.route(REVIEW_REQUEST, (route) => route.abort())
 
   await button(page, 'Aceptar').click()
@@ -310,9 +303,7 @@ test('si la persona se retira mientras la empresa la mira, lo dice', async ({
   await expect(onCard(page)).toHaveText(bruno!.name)
   await expect(card(page)).not.toHaveAttribute('data-pull')
 
-  await page.getByRole('link', { name: `Ver detalle de ${bruno!.name}` }).click()
-  await expect(heading(page)).toHaveText(bruno!.name)
-  await pauseBetweenClicks(page)
+  await openDetail(page, bruno!.name, bruno!.applicationId)
   await withdrawByApi(page, bruno!)
   await button(page, 'Aceptar').click()
 
