@@ -86,7 +86,7 @@ def pair(n, person, *texts):
     }
 
 
-def test_what_is_measured_is_not_trained(tmp_path):
+def test_what_is_measured_is_not_trained():
     parts = {
         "medicion": [pair(1, "a", "Inglés intermedio")],
         "validacion": [pair(2, "b", "SQL")],
@@ -104,3 +104,18 @@ def test_what_is_measured_is_not_trained(tmp_path):
     assert (first["id"], second["id"]) == ("3", "5")
     assert first["requirements"] == [{"text": "SQL", "desirable": False}]
     assert (first["marks"], first["quoted"]) == (["marca SQL"], ["cita SQL"])
+
+
+def test_what_is_measured_does_not_choose_the_cuts_either():
+    parts = {
+        "medicion": [pair(1, "a", "SQL")],
+        "validacion": [pair(2, "a", "SQL", "Excel"), pair(3, "a", "SQL")],
+        "entrenamiento": [pair(4, "a", "Excel", "Ventas")],
+    }
+    clean, removed = datos.drop_seen(parts)
+    assert removed == 3
+    texts = {
+        name: [[r["text"] for r in item["requirements"]] for item in items]
+        for name, items in clean.items()
+    }
+    assert texts == {"medicion": [["SQL"]], "validacion": [["Excel"]], "entrenamiento": [["Ventas"]]}

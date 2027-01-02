@@ -76,9 +76,10 @@ def test_the_rows_that_are_measured_are_taken_out_of_training(colab, capsys, off
     write_training(folder, offer, profile, one_person=True)
     play(NOTEBOOKS[0])
     play(NOTEBOOKS[1])
-    # "tok-b" se repite en medición, así que sale de las 16 ofertas de entrenamiento.
-    assert colab == [(16, 4)]
-    assert "repetir persona y requisito: 16" in capsys.readouterr().out
+    # "tok-b" se repite en medición, así que sale de las 16 ofertas de entrenamiento y de las 2 de
+    # validación.
+    assert colab == [(16, 2)]
+    assert "repetir persona y requisito: 18" in capsys.readouterr().out
 
 
 def test_the_exam_notebook_starts_switched_off(colab, capsys, offer, profile):

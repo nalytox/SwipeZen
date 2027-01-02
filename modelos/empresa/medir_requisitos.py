@@ -66,10 +66,11 @@ def _f1_macro(tables):
     return (2 * hits / np.maximum(size, 1)).mean(axis=-1)
 
 
-def _false_meets(table):
-    said = table[:, MARKS.index(MEETS)]
-    wrong = said.sum() - said[MARKS.index(MEETS)]
-    return float(wrong / said.sum()) if said.sum() else 0.0
+def _false_meets(tables):
+    """De los "cumple" que dijo el modelo, qué parte no lo era. 0 si no dijo ninguno."""
+    said = tables[..., MARKS.index(MEETS)]
+    total = said.sum(axis=-1)
+    return (total - said[..., MARKS.index(MEETS)]) / np.maximum(total, 1)
 
 
 def versus(items, before, after, seed, samples=SAMPLES):
@@ -85,7 +86,11 @@ def versus(items, before, after, seed, samples=SAMPLES):
     old, new = tables.sum(axis=1)
     drawn = np.random.default_rng(seed).integers(len(offers), size=(samples, len(offers)))
     resampled = tables[:, drawn].sum(axis=2)
-    low, high = np.percentile(_f1_macro(resampled[1]) - _f1_macro(resampled[0]), [2.5, 97.5])
+
+    def interval(measure):
+        return np.percentile(measure(resampled[1]) - measure(resampled[0]), [2.5, 97.5])
+
+    low, high = interval(_f1_macro)
     return {
         "offers": len(offers),
         "f1_before": float(_f1_macro(old)),
@@ -93,8 +98,9 @@ def versus(items, before, after, seed, samples=SAMPLES):
         "difference": float(_f1_macro(new) - _f1_macro(old)),
         "low": float(low),
         "high": float(high),
-        "false_meets_before": _false_meets(old),
-        "false_meets_after": _false_meets(new),
+        "false_meets_before": float(_false_meets(old)),
+        "false_meets_after": float(_false_meets(new)),
+        "false_meets_low": float(interval(_false_meets)[0]),
     }
 
 
@@ -105,11 +111,18 @@ def _decimal(value, sign=""):
 def verdict(result):
     """La diferencia y, en la última línea, si el nuevo le gana."""
     before, after = result["false_meets_before"], result["false_meets_after"]
-    if after > before:
+    if result["offers"] == 1:
+        last = "Se midió una sola oferta: no alcanza para decidir."
+    elif result["false_meets_low"] > 0:
         last = 'No le gana: los "cumple" falsos suben.'
-    elif result["offers"] > 1 and result["low"] > 0:
+    elif result["low"] > 0 and after > before:
+        last = (
+            'Le gana en F1 macro. Los "cumple" falsos suben, pero tan poco que puede ser azar: '
+            "léanlos antes de aceptarlo."
+        )
+    elif result["low"] > 0:
         last = 'Le gana: sube el F1 macro y los "cumple" falsos no suben.'
-    elif result["offers"] > 1 and result["high"] < 0:
+    elif result["high"] < 0:
         last = "No le gana: el F1 macro baja."
     else:
         last = "La diferencia es tan chica que puede ser azar."

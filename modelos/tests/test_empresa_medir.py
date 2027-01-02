@@ -132,7 +132,20 @@ def test_whole_offers_are_resampled():
     assert medir.versus(items, before, after, seed=1) == result
 
 
-def test_with_one_offer_it_cannot_be_told_from_chance():
+def test_one_offer_is_not_enough_to_decide():
     items = offers(1)
-    result = medir.versus(items, everyone(items, "no", "no", "no", "no"), everyone(items, *REAL), seed=1)
-    assert "azar" in last_line(result)
+    nothing, everything = everyone(items, "no", "no", "no", "no"), everyone(items, *REAL)
+    for before, after in ((nothing, everything), (everything, everyone(items, *["cumple"] * 4))):
+        assert "una sola oferta" in last_line(medir.versus(items, before, after, seed=1))
+
+
+def test_a_few_more_false_meets_can_be_chance_and_are_said():
+    items = offers(20)
+    before = everyone(items, "cumple", "no", "no", "no")
+    # Casi todo bien, y un solo "cumple" falso en una de las 20 ofertas.
+    after = [Found("cumple", "parecido", "cumple", "no"), *everyone(items[1:], *REAL)]
+    result = medir.versus(items, before, after, seed=1)
+    assert result["false_meets_after"] > result["false_meets_before"] == 0
+    assert result["low"] > 0 and result["false_meets_low"] == 0
+    text = last_line(result)
+    assert text.startswith("Le gana en F1 macro") and "cumple\" falsos suben" in text

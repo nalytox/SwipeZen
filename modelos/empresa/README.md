@@ -44,11 +44,11 @@ No arrastres la carpeta `modelos/` entera ni toques `datos/`. Drive puede dejar 
 
 ## Qué mide la nota y qué no
 
-- Decide el F1 macro por requisito, siempre que los "cumple" falsos (de los que el modelo marcó `cumple`, cuántos no lo eran) no suban. La diferencia entre los dos modelos lleva un intervalo del 95 %, sacando ofertas completas con reemplazo 1.000 veces. Si el intervalo pasa por cero, puede ser azar.
+- Decide el F1 macro por requisito, siempre que los "cumple" falsos (de los que el modelo marcó `cumple`, cuántos no lo eran) no suban. Las dos diferencias llevan un intervalo del 95 %, sacando ofertas completas con reemplazo 1.000 veces. Si un intervalo pasa por cero, esa diferencia puede ser azar.
 - Compara contra las etiquetas de Qwen, no contra personas. Solo el examen dice si acierta.
 - El nivel "real" se calcula de esas marcas con `employer_level`, la regla de la empresa. El `level` de las etiquetas es el del candidato.
 - El 10 % de las ofertas se aparta para medir y otro 10 % para validar. Ninguna de las que se miden sirvió para entrenar.
-- Las personas sí se repiten entre las partes, pero nunca con el mismo requisito entre lo que se entrena y lo que se mide o valida. Esas filas se sacan del entrenamiento y el cuaderno dice cuántas fueron.
+- Las personas sí se repiten entre las partes, pero nunca con el mismo requisito: esa fila se queda solo en lo que se mide, o en lo que se valida si no se mide. El cuaderno dice cuántas se sacaron.
 
 ## Cómo decide lo que las etiquetas no enseñan
 

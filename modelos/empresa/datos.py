@@ -78,21 +78,20 @@ def _asked(item, requirement):
 
 def drop_seen(parts):
     """(partes, filas sacadas): las personas se repiten entre ofertas, y un requisito común daría la
-    misma fila en entrenamiento y en lo que se mide o valida."""
-    seen = {
-        _asked(item, requirement)
-        for name in ("medicion", "validacion")
-        for item in parts[name]
-        for requirement in item["requirements"]
-    }
-    kept, removed = [], 0
-    for item in parts["entrenamiento"]:
-        rows = [n for n, r in enumerate(item["requirements"]) if _asked(item, r) not in seen]
-        removed += len(item["requirements"]) - len(rows)
-        if rows:
-            columns = ("requirements", "marks", "quoted")
-            kept.append({**item, **{name: [item[name][n] for n in rows] for name in columns}})
-    return {**parts, "entrenamiento": kept}, removed
+    misma fila en lo que se mide y en lo que entrena o valida. Gana la medición y después la
+    validación."""
+    seen, clean, removed = set(), {}, 0
+    for name in ("medicion", "validacion", "entrenamiento"):
+        kept = []
+        for item in parts[name]:
+            rows = [n for n, r in enumerate(item["requirements"]) if _asked(item, r) not in seen]
+            removed += len(item["requirements"]) - len(rows)
+            if rows:
+                columns = ("requirements", "marks", "quoted")
+                kept.append({**item, **{c: [item[c][n] for n in rows] for c in columns}})
+        clean[name] = kept
+        seen |= {_asked(item, r) for item in kept for r in item["requirements"]}
+    return clean, removed
 
 
 def sample(items, count, seed):

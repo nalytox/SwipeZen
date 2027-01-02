@@ -75,7 +75,7 @@ Contra `employerLevel`, con lo que imprime `3_examen.ipynb`. Las parejas sin niv
 
 ## Decisión
 
-Decide el F1 macro por requisito, siempre que los "cumple" falsos no suban. Los números los imprime la última celda de `2_entrenar.ipynb`.
+Decide el F1 macro por requisito, siempre que los "cumple" falsos no suban más de lo que puede ser azar. Los números los imprime la última celda de `2_entrenar.ipynb`.
 
 | Fecha | Diferencia de F1 macro | Intervalo del 95 % | Ofertas medidas | Lo que dice el cuaderno |
 |---|---|---|---|---|
