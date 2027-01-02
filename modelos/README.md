@@ -6,7 +6,7 @@ El código para armar los dos modelos de `docs/AFINIDAD.md`. No corre dentro de 
 |---|---|
 | `comun/CASOS.md` | 30 casos dudosos para resolver por separado |
 | `comun/medir.py` | Mide un modelo contra el examen |
-| `comun/1_inventar.ipynb` | Qwen3-8B inventa ofertas y perfiles desde ocupaciones de ESCO |
+| `comun/1_inventar.ipynb` | Qwen3-8B inventa ofertas y perfiles desde ocupaciones de ESCO. El examen lleva tres perfiles por ocupación |
 | `comun/2_etiquetar.ipynb` | Qwen3-8B marca los requisitos y el código calcula el nivel |
 | `comun/niveles.py` | Las reglas de los niveles |
 | `comun/esquema.py` | Los campos de `packages/shared`, en un solo lugar |
@@ -61,7 +61,7 @@ Colab es una página de Google que corre Python en un computador prestado. Se us
 
 La primera celda de cada cuaderno ya conecta Drive, entra a la carpeta e instala lo que falta.
 
-Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 680 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
+Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 760 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
 
 ### Probar primero con pocos
 

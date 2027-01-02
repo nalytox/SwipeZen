@@ -69,6 +69,28 @@ def test_prompt_and_saved_offer_share_the_drawn_conditions(offer):
         assert saved[field] in prompt
 
 
+def test_the_exam_has_three_different_profiles_per_occupation():
+    occupations = [OCCUPATION, {**OCCUPATION, "id": "2"}]
+    items = inventar.make_items(occupations, "examen", "perfil", seed=1)
+    assert [i["id"] for i in items[:3]] == [f"examen-perfil{n}-1" for n in (1, 2, 3)]
+    assert len({i["id"] for i in items}) == 6
+    situations = [
+        next(s for s in inventar.PROFILE_SITUATIONS if s in inventar.profile_messages(i)[-1]["content"])
+        for i in items[:3]
+    ]
+    assert len(set(situations)) == 3
+    assert inventar.make_items(occupations, "examen", "perfil", seed=1) == items
+
+
+def test_training_and_offers_keep_one_item_per_occupation():
+    assert [i["id"] for i in inventar.make_items([OCCUPATION], "entrenamiento", "perfil", 1)] == [
+        "entrenamiento-perfil-1"
+    ]
+    assert [i["id"] for i in inventar.make_items([OCCUPATION], "examen", "oferta", 1)] == [
+        "examen-oferta-1"
+    ]
+
+
 def test_invalid_answers_are_rejected(offer, profile):
     with pytest.raises(ValueError, match="faltan claves"):
         inventar.build_offer(item("oferta"), {"title": "tok"})
