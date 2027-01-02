@@ -338,3 +338,21 @@ describe('PUT /employer/jobs/:id', () => {
     expect(await storedJob(job.id)).toEqual(job)
   })
 })
+
+describe('límite de ofertas nuevas', () => {
+  it('la número 31 de una cuenta en 15 minutos da 429, sin afectar a otra cuenta', async () => {
+    const { headers, profileId } = await loginAs('EMPLOYER')
+    // Un formulario que no pasa la validación no gasta cupo.
+    await create({}).set(headers).expect(400)
+    for (let count = 0; count < 30; count++) await create(required).set(headers).expect(201)
+
+    const res = await create(required).set(headers)
+
+    expect(res.status).toBe(429)
+    expect(res.body.error.code).toBe('RATE_LIMITED')
+    expect(await testPrisma.jobOffer.count({ where: { employerId: profileId } })).toBe(30)
+    await create(required)
+      .set((await loginAs('EMPLOYER')).headers)
+      .expect(201)
+  })
+})

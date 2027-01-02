@@ -145,9 +145,11 @@ export async function reviewApplication(
     // applyTransition no revisa de quién es (C-01).
     const own = await tx.application.findFirst({
       where: { id, jobOffer: { employer: { userId } } },
-      select: { jobOffer: { select: { employerId: true } } },
+      select: { jobOfferId: true, jobOffer: { select: { employerId: true } } },
     })
     if (!own) throw new AppError('NOT_FOUND')
+    // Borrar la oferta también evalúa: sin esperarse, las dos transacciones quedan trabadas.
+    await tx.$queryRaw`SELECT 1 FROM job_offers WHERE id = ${own.jobOfferId}::uuid FOR SHARE`
     // Antes que la transición: a una ya evaluada le corresponde ALREADY_REVIEWED, no INVALID_TRANSITION.
     await tx.applicationReview
       .create({ data: { applicationId: id, employerId: own.jobOffer.employerId, decision } })

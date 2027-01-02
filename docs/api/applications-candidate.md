@@ -81,7 +81,7 @@ HTTP/1.1 400 Bad Request
 - Query: `ApplicationsQuery`. `status` es opcional: `PENDING`, `ACCEPTED`, `REJECTED`, `WITHDRAWN` o `MATCH`. Se manda una sola vez
 - 200: `ApplicationForCandidate[]`, solo las propias, de la más reciente a la más antigua y sin paginar. Sin perfil, lista vacía
 - Errores: 400 VALIDATION_ERROR (`status` vacío, repetido o que no existe) · 401 UNAUTHENTICATED · 403 FORBIDDEN
-- Incluye las de ofertas pausadas, cerradas o borradas.
+- Incluye las de ofertas pausadas, cerradas o borradas. Si la empresa borra la oferta, las que estaban en `PENDING` quedan en `REJECTED`.
 - Ejemplo:
 
 ```http

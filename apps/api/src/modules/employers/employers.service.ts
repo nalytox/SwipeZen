@@ -34,11 +34,25 @@ export async function saveOwnProfile(
   userId: string,
   input: EmployerProfileInput,
 ): Promise<EmployerProfile> {
-  return prisma.employerProfile.upsert({
-    where: { userId },
-    create: { ...input, userId },
-    update: input,
-    select: ownFields,
+  return prisma.$transaction(async (tx) => {
+    // Con el bloqueo, de dos guardados a la vez el segundo lee el nombre que dejó el primero.
+    const [previous] = await tx.$queryRaw<{ companyName: string }[]>`
+      SELECT company_name AS "companyName" FROM employer_profiles
+      WHERE user_id = ${userId}::uuid FOR NO KEY UPDATE`
+    const profile = await tx.employerProfile.upsert({
+      where: { userId },
+      create: { ...input, userId },
+      update: input,
+      select: ownFields,
+    })
+    // Una oferta copia el nombre al crearse. La que lleva otro a propósito lo conserva.
+    if (previous && previous.companyName !== profile.companyName) {
+      await tx.jobOffer.updateMany({
+        where: { employerId: profile.id, companyName: previous.companyName },
+        data: { companyName: profile.companyName },
+      })
+    }
+    return profile
   })
 }
 

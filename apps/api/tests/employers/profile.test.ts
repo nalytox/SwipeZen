@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { EmployerPublicSchema, type ImageShape } from '@swipzen/shared/common'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
+import type { Prisma } from '../../src/generated/prisma/client'
 import { testApp } from '../helpers/app'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
-import { createEmployer, createFile } from '../helpers/factories'
+import { createEmployer, createFile, createJobOffer } from '../helpers/factories'
 import { loginWithoutProfile, raceOnProfiles, type AuthHeaders } from './helpers'
 
 const app = testApp()
@@ -184,5 +185,63 @@ describe('GET /employers/:id', () => {
     const res = await getPublic(id)
     expect(res.status).toBe(404)
     expect(res.body.error.code).toBe('NOT_FOUND')
+  })
+})
+
+describe('al cambiar el nombre de la empresa', () => {
+  async function company(companyName = 'Tres Ornos') {
+    const { headers, profileId } = await loginAs('EMPLOYER')
+    await testPrisma.employerProfile.update({ where: { id: profileId }, data: { companyName } })
+    const offer = async (changes: Prisma.JobOfferUncheckedUpdateInput = {}) => {
+      const { id } = await createJobOffer(profileId)
+      await testPrisma.jobOffer.update({ where: { id }, data: { companyName, ...changes } })
+      return id
+    }
+    const save = (name: string) => putMe(headers, { companyName: name, ...contact }).expect(200)
+    return { profileId, offer, save }
+  }
+
+  async function nameOf(id: string) {
+    const job = await testPrisma.jobOffer.findUniqueOrThrow({ where: { id } })
+    return job.companyName
+  }
+
+  it('lo corrige en sus ofertas, también las cerradas y borradas, y no en las demás', async () => {
+    const { offer, save } = await company()
+    const active = await offer()
+    const closed = await offer({ status: 'CLOSED' })
+    const deleted = await offer({ status: 'CLOSED', deletedAt: new Date() })
+    const ownName = await offer({ companyName: 'Café Tres Hornos' })
+    const other = await company()
+    const foreign = await other.offer()
+
+    await save('Panadería Tres Hornos')
+
+    for (const id of [active, closed, deleted]) {
+      expect(await nameOf(id)).toBe('Panadería Tres Hornos')
+    }
+    expect(await nameOf(ownName)).toBe('Café Tres Hornos')
+    expect(await nameOf(foreign)).toBe('Tres Ornos')
+  })
+
+  it.each([
+    ['mayúsculas', 'TRES ORNOS', 'TRES ORNOS'],
+    ['espacios por dentro', 'Tres  Ornos', 'Tres  Ornos'],
+    ['espacios en las puntas', '  Tres Ornos  ', 'Tres Ornos'],
+  ])('un cambio solo de %s deja las ofertas igual que el perfil', async (_case, name, stored) => {
+    const { offer, save } = await company()
+    const id = await offer()
+    await save(name)
+    expect(await nameOf(id)).toBe(stored)
+  })
+
+  it('con dos guardados a la vez, las ofertas quedan con el nombre que quedó en el perfil', async () => {
+    const { profileId, offer, save } = await company()
+    const id = await offer()
+
+    await raceOnProfiles([save('Tres Hornos'), save('Panadería Tres Hornos')])
+
+    const profile = await testPrisma.employerProfile.findUniqueOrThrow({ where: { id: profileId } })
+    expect(await nameOf(id)).toBe(profile.companyName)
   })
 })
