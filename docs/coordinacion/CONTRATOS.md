@@ -173,6 +173,7 @@ export interface StorageProvider {
 - Si una ruta va en el menú, lleva `meta.nav = { label, icon, order }`. Los layouts arman el menú con eso; nadie edita un layout para agregar una entrada.
 - Si no va en el menú, lleva `meta.navParent` con el nombre de la ruta que queda encendida. El detalle de una oferta, por ejemplo, enciende Explorar.
 - Toda ruta con nombre lleva `meta.title`, el título de la pestaña del navegador. Una del menú usa su `label` y no lo necesita.
+- En cada cambio de pantalla, si nadie tiene el foco, va al `h1`, para que un lector de pantalla la anuncie. Una pantalla que cambia su `h1` al terminar de cargar lo vuelve a enfocar, solo si el foco estaba ahí.
 
 ---
 

@@ -58,8 +58,10 @@ export const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  // With only another query it is still the same screen.
-  scrollBehavior: (to, from) => (to.path === from.path ? false : { top: 0 }),
+  // With only another query it is still the same screen. The same address is its entry in the menu,
+  // pressed again to go back to the top.
+  scrollBehavior: (to, from) =>
+    to.path === from.path && to.fullPath !== from.fullPath ? false : { top: 0 },
 })
 
 warnLoadFailures(router)
