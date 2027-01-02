@@ -237,11 +237,13 @@ function receive(current: Page, job: JobOfferForEmployer): boolean {
   // which would take the focus from them.
   const isWritten = haveChanged(current.drafts, current.job?.questions ?? [])
   const isDifferent = haveChanged(current.drafts, job.questions)
+  // One added and left empty is no loss.
+  const filled = current.drafts.filter(({ text }) => text.trim())
+  const isLost = isWritten && job.areQuestionsLocked && haveChanged(filled, job.questions)
   if ((!isWritten || job.areQuestionsLocked) && isDifferent) {
     current.drafts = toDrafts(job.questions)
   }
   current.job = job
-  const isLost = isWritten && isDifferent && job.areQuestionsLocked
   if (isLost) toast.show(LOST_QUESTIONS, 'error')
   return isLost
 }

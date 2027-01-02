@@ -1325,13 +1325,25 @@ describe('preguntas', () => {
     expectSavedOnly(form)
   })
 
-  it('sin nada escrito en las preguntas, que lleguen bloqueadas no avisa', async () => {
+  it('sin nada escrito en las preguntas, que lleguen otras y bloqueadas no avisa', async () => {
     const form = await openJob({ status: 'ACTIVE', questions: SAVED })
+    stored = { ...lockedByNow(), questions: asSaved([{ text: '¿Sabes SQL?', isRequired: true }]) }
+
+    await form.click('Pausar')
+
+    expect(notices()).toEqual(['Pausamos la oferta.'])
+    expect(form.main.text()).toContain('¿Sabes SQL?')
+  })
+
+  it('una agregada y dejada en blanco no cuenta como escrita', async () => {
+    const form = await openJob({ status: 'ACTIVE', questions: SAVED })
+    await form.click('Agregar pregunta')
     lockedByNow()
 
     await form.click('Pausar')
 
     expect(notices()).toEqual(['Pausamos la oferta.'])
+    expectSavedOnly(form)
   })
 
   it.each([
