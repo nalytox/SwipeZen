@@ -1,7 +1,16 @@
 import { writeFileSync } from 'node:fs'
 import { expect, test, type AndroidDevice, type Page } from '@playwright/test'
 import { logout, menu, SEED_CANDIDATE, SEED_PASSWORD, submitLogin } from '../support/auth'
-import { adb, connect, currentActivity, killApp, openApp, pressBack, tapNative } from './phone'
+import {
+  adb,
+  connect,
+  currentActivity,
+  killApp,
+  killInBackground,
+  openApp,
+  pressBack,
+  tapNative,
+} from './phone'
 import { printReport, watchPage } from './report'
 
 const RESUME_NAME = 'cv-emulador.pdf'
@@ -152,7 +161,7 @@ test('la sesión sobrevive a cerrar y abrir la app', async () => {
   await expect(page.getByRole('heading', { name: interesting })).toBeVisible()
 })
 
-test('postula: preguntas, carta con el teclado abierto y envío', async () => {
+test('empieza a postular: preguntas y carta con el teclado abierto', async () => {
   await page.getByRole('button', { name: `Postular a ${interesting}` }).click()
   await expect(title()).toHaveText(/pregunta/)
   for (const yes of await page.getByRole('main').getByText('Sí', { exact: true }).all()) {
@@ -174,7 +183,17 @@ test('postula: preguntas, carta con el teclado abierto y envío', async () => {
   await pressBack()
   await expect.poll(windowHeight).toBe(height)
   await expect(title()).toHaveText('Carta de interés')
+})
 
+test('la carta sigue ahí si el sistema cierra la app en segundo plano, y se envía', async () => {
+  await killInBackground()
+  await openAndWatch()
+  await goTo('Por completar')
+  await page.getByRole('button', { name: `Postular a ${interesting}` }).click()
+  await expect(title()).toHaveText('Carta de interés')
+  await expect(page.getByLabel(/Cuenta por qué te interesa/)).toHaveValue(LETTER)
+
+  const next = page.getByRole('button', { name: 'Siguiente' })
   await next.click()
   await expect(title()).toHaveText('Resumen')
   await expect(page.getByRole('main')).toContainText(LETTER)

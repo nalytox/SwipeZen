@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app'
 import { watch } from 'vue'
 import type { Router } from 'vue-router'
+import { useApplyDraftStore } from '../features/candidate/applications/applyDraft'
 import { useAuthStore } from '../stores/auth'
 import { clearFiles } from './clearFiles'
 
@@ -20,6 +21,10 @@ export function startNativeApp(router: Router): void {
       if (!isAuthenticated) void clearFiles()
     },
   )
+  // Only when they ask for it: with a session that expired, the letter waits for them to sign in.
+  auth.$onAction(({ name, after }) => {
+    if (name === 'logout') after(() => useApplyDraftStore().clear())
+  })
 }
 
 function goBack(router: Router, canGoBack: boolean): void {
