@@ -31,3 +31,26 @@ export async function touchDrag(card: Locator, deltaX: number) {
   await touch('touchEnd')
   await client.detach()
 }
+
+// Two fingers that start together and move apart, as to zoom in.
+export async function pinchOpen(card: Locator, distance: number) {
+  const { x, y } = await centerOf(card)
+  const page = card.page()
+  const client = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', apart?: number) =>
+    client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        apart === undefined
+          ? []
+          : [
+              { x: x - 20 - apart, y, id: 1 },
+              { x: x + 20 + apart, y, id: 2 },
+            ],
+    })
+
+  await touch('touchStart', 0)
+  for (let step = 1; step <= 10; step++) await touch('touchMove', (distance * step) / 10)
+  await touch('touchEnd')
+  await client.detach()
+}

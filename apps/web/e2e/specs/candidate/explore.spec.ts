@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { expectNoHorizontalOverflow, menu } from '../../support/auth'
 import { decide, letCardSettle } from '../../support/deck'
-import { mouseDrag, touchDrag } from '../../support/drag'
+import { mouseDrag, pinchOpen, touchDrag } from '../../support/drag'
 import {
   COMPANY,
   OWN_DECK,
@@ -99,6 +99,33 @@ test('lo decidido con botones o arrastrando no vuelve al recargar', async ({
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Nada con estos filtros' })).toBeVisible()
+})
+
+test('ampliar la tarjeta con dos dedos, o moverla ampliada, no decide la oferta', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(!isMobile, 'Es un gesto del teléfono')
+  await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
+  await own.signUp()
+  await page.goto(OWN_DECK)
+  await expectTopCard(page, 'Tapicera')
+  await letCardSettle(page)
+  const decisions: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/swipe')) decisions.push(request.url())
+  })
+  const scale = () => page.evaluate(() => window.visualViewport!.scale)
+  const left = () => page.evaluate(() => window.visualViewport!.offsetLeft)
+
+  await pinchOpen(topCard(page), 120)
+  await expect.poll(scale).toBeGreaterThan(1.5)
+  const before = await left()
+  await touchDrag(topCard(page), -120)
+  await expect.poll(left).toBeGreaterThan(before)
+  await expectTopCard(page, 'Tapicera')
+  expect(decisions).toEqual([])
 })
 
 test('filtra por modalidad, área y sueldo, y los filtros se conservan', async ({
