@@ -4,7 +4,7 @@ import type {
   ApplicationStatus,
   ReviewDecision,
 } from '@swipzen/shared/common'
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { reviewApplication } from '../../../api/employer/applications'
 import { currentSession } from '../../../api/client'
@@ -71,6 +71,15 @@ function isFocusLost() {
   const active = document.activeElement
   return !active || active === document.body || active.matches(':disabled')
 }
+
+// The name comes in place of the loading title, which takes the focus away with it. This runs before
+// the screen changes, and without it a screen reader would not say who it is.
+watch(application, async () => {
+  const movesFocus = document.activeElement === root.value?.querySelector('h1')
+  if (!movesFocus) return
+  await nextTick()
+  root.value?.querySelector<HTMLElement>('h1')?.focus()
+})
 
 async function review(
   current: ApplicationForEmployer,

@@ -81,6 +81,22 @@ describe('detalle de postulación', () => {
     expect(vi.mocked(getApplication).mock.calls[0]![0]).toBe(MAIRA.id)
   })
 
+  it.each([
+    ['en el título, pasa al nombre', 'h1'],
+    ['en otra parte, no lo mueve', 'nav a'],
+  ])('si al cargar el foco está %s', async (_case, selector) => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(getApplication).mockReturnValueOnce(answer.promise)
+    const { wrapper, main } = await visit(MAIRA.id)
+    const focused = wrapper.get<HTMLElement>(selector).element
+    focused.focus()
+
+    answer.resolve(MAIRA)
+    await flushPromises()
+
+    expect(document.activeElement).toBe(selector === 'h1' ? main.get('h1').element : focused)
+  })
+
   it('muestra perfil, respuestas y carta, con el enlace a los postulantes', async () => {
     const { main } = await open()
 
