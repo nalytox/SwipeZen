@@ -31,7 +31,7 @@ Para seguir, ver "Por dónde seguir".
 | Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62, #75 y #79 |
 | API común y archivos | En revisión | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61, #70 y #83 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
-| Arreglos de la auditoría | En revisión | fix/… | #41, #53 a #56, #63, #65 a #67, #69, #72, #73, #74, #76 a #78, #80 a #82 y #84 a #89 |
+| Arreglos de la auditoría | En revisión | fix/… | #41, #53 a #56, #63, #65 a #67, #69, #72, #73, #74, #76 a #78, #80 a #82 y #84 a #91 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -45,6 +45,8 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 - El #42 va después del #36. Choca con él en `sample.ts`, que A4.2 borra, y con el #34 en `CONTRATOS.md` y `DECISIONES.md`: se conservan las filas de los dos.
 - En la app Android, la empresa no puede abrir el CV de un postulante: `employer/applications/useResume.ts` usa un enlace `blob:`, que el WebView no descarga. Con el #45 en `main`, basta con llamar a `shareFile` de `native/` cuando `isNative()`, como hace el perfil del candidato. Hace falta antes de repartir el APK a empresas.
 - #37: si una decisión sobre un postulante falla después de cerrar sesión y entrar con otra cuenta, el aviso sale en la cuenta nueva con el nombre del postulante (`ApplicantsDeckView.vue`, y por lectura también `review` en `ApplicationDetailView.vue`). Basta con comparar `currentSession()` antes de avisar, como en el mazo del candidato.
+- El detalle del postulante (`formatPeriod` en `ApplicationDetailView.vue`) muestra "mar 2028 – actualidad" si la experiencia aún no empieza. En Perfil ya dice "desde mar 2028" (#90).
+- La regla del teléfono (`packages/shared/src/employer/profile.ts`) rechaza un número pegado con marcas invisibles de dirección, que en pantalla se ve correcto. Es poco frecuente: bastaría quitar `\p{Cf}` antes de validar.
 - B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
   - En escritorio, `ToastHost` tapa el menú y bloquea sus clics mientras dura el aviso.
@@ -104,7 +106,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
 6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #37, #39 y B3.1.
-7. Auditoría: van catorce rondas. La API lleva tres seguidas sin fallos (quinta, sexta y novena). En la web, la novena encontró un texto equivocado en Matches (#84) y la décima, en navegador, los botones del mazo fuera de la pantalla en un portátil (#85). La undécima, que ampliar con dos dedos descartaba la oferta (#86, común) y unos botones de los filtros encimados a 1180 px (#85). La duodécima, que al reintentar una postulación ya guardada, si la empresa había borrado la oferta, parecía que no llegó (#87). La decimotercera, que en la app Android la carta se perdía si el sistema la cerraba en segundo plano (#88). La decimocuarta comparó los documentos con el código: dos textos que no decían todo (#89). Termina con dos seguidas sin nada nuevo.
+7. Auditoría: van quince rondas. La API lleva tres seguidas sin fallos (quinta, sexta y novena). En la web, la novena encontró un texto equivocado en Matches (#84) y la décima, en navegador, los botones del mazo fuera de la pantalla en un portátil (#85). La undécima, que ampliar con dos dedos descartaba la oferta (#86, común) y unos botones de los filtros encimados a 1180 px (#85). La duodécima, que al reintentar una postulación ya guardada, si la empresa había borrado la oferta, parecía que no llegó (#87). La decimotercera, que en la app Android la carta se perdía si el sistema la cerraba en segundo plano (#88). La decimocuarta comparó los documentos con el código: dos textos que no decían todo (#89). La decimoquinta no encontró fallos en los arreglos recientes, pero sí que el lector de pantalla no decía qué oferta viene tras decidir (#91, común) y una fecha futura mal descrita en Perfil (#90). Termina con dos seguidas sin nada nuevo.
 8. Modelo: multilingual-e5-small sin entrenar ya está medido, en `modelos/candidato/RESULTADOS.md` (#51). Sigue lo que corre Felipe en Colab.
 
 ## Notas
