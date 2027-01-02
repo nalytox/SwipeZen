@@ -73,7 +73,7 @@ Se eligió ese plugin entre los que se publican en npm:
 
 La app solo declara el de internet. El CV y las fotos se eligen con el selector del sistema, y la foto la toma la app de cámara del teléfono. Ninguno de los dos necesita un permiso.
 
-Al descargar un CV se abre el menú de compartir de Android, para guardarlo, abrirlo o enviarlo.
+Cuando el candidato descarga su CV, se abre el menú de compartir de Android, para guardarlo, abrirlo o enviarlo. Falta lo mismo para la empresa: en la app todavía no puede abrir el CV de un postulante.
 
 Las fotos que deja la cámara y los CV compartidos se borran del teléfono al abrir la app y al cerrar sesión. Un CV compartido hace menos de 10 minutos se queda hasta la próxima vez, porque la app que lo recibió puede estar leyéndolo.
 
