@@ -96,25 +96,21 @@ function toApplication({
   }
 }
 
-function afterCursor(cursor: string): Prisma.ApplicationWhereInput {
+function afterCursor(cursor: string, order: Prisma.SortOrder): Prisma.ApplicationWhereInput {
   const [submittedAt, id] = decodeCursor(cursor)
-  return { OR: [{ submittedAt: { gt: submittedAt } }, { submittedAt, id: { gt: id } }] }
+  const after = (value: string) => (order === 'asc' ? { gt: value } : { lt: value })
+  return { OR: [{ submittedAt: after(submittedAt) }, { submittedAt, id: after(id) }] }
 }
 
-export async function listApplicants(
-  userId: string,
-  jobOfferId: string,
+async function findPage(
+  where: Prisma.ApplicationWhereInput,
   { status, cursor }: ApplicantsQuery,
+  order: Prisma.SortOrder,
 ): Promise<Paginated<ApplicationForEmployer>> {
-  const job = await prisma.jobOffer.findFirst({
-    where: { id: jobOfferId, deletedAt: null, employer: { userId } },
-    select: { id: true },
-  })
-  if (!job) throw new AppError('NOT_FOUND')
   const rows = await prisma.application.findMany({
-    where: { jobOfferId, status, ...(cursor !== undefined && afterCursor(cursor)) },
+    where: { ...where, status, ...(cursor !== undefined && afterCursor(cursor, order)) },
     select: applicationFields,
-    orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+    orderBy: [{ submittedAt: order }, { id: order }],
     // Una de más para saber si queda otra página.
     take: PAGE_SIZE + 1,
   })
@@ -124,6 +120,27 @@ export async function listApplicants(
     items,
     nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last.submittedAt, last.id) : null,
   }
+}
+
+export async function listApplicants(
+  userId: string,
+  jobOfferId: string,
+  query: ApplicantsQuery,
+): Promise<Paginated<ApplicationForEmployer>> {
+  const job = await prisma.jobOffer.findFirst({
+    where: { id: jobOfferId, deletedAt: null, employer: { userId } },
+    select: { id: true },
+  })
+  if (!job) throw new AppError('NOT_FOUND')
+  return findPage({ jobOfferId }, query, 'asc')
+}
+
+// Sin mirar deletedAt: borrada la oferta, quien fue aceptado todavía puede confirmar.
+export async function listApplications(
+  userId: string,
+  query: ApplicantsQuery,
+): Promise<Paginated<ApplicationForEmployer>> {
+  return findPage({ jobOffer: { employer: { userId } } }, query, 'desc')
 }
 
 export async function getApplication(userId: string, id: string): Promise<ApplicationForEmployer> {

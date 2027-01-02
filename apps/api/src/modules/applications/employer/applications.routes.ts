@@ -13,6 +13,11 @@ employerApplicationsRouter.get(
   controller.listApplicants,
 )
 employerApplicationsRouter.get(
+  '/applications',
+  validate({ query: ApplicantsQuerySchema }),
+  controller.listApplications,
+)
+employerApplicationsRouter.get(
   '/applications/:id',
   validate({ params: idParams }),
   controller.getApplication,

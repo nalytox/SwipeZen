@@ -12,6 +12,14 @@ export async function listApplicants(
   res.json(await applicationsService.listApplicants(currentUser(req).id, req.params.id, query))
 }
 
+export async function listApplications(
+  req: Request,
+  res: Response<Paginated<ApplicationForEmployer>>,
+) {
+  const query: ApplicantsQuery = res.locals.query
+  res.json(await applicationsService.listApplications(currentUser(req).id, query))
+}
+
 export async function getApplication(
   req: Request<{ id: string }>,
   res: Response<ApplicationForEmployer>,

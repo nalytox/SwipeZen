@@ -17,6 +17,10 @@ function listApplicants(headers: AuthHeaders, jobId: string, query: object = {})
   return request(app).get(`/api/v1/employer/jobs/${jobId}/applications`).query(query).set(headers)
 }
 
+function listApplications(headers: AuthHeaders, query: object = {}) {
+  return request(app).get('/api/v1/employer/applications').query(query).set(headers)
+}
+
 function getApplication(headers: AuthHeaders, id: string) {
   return request(app).get(`/api/v1/employer/applications/${id}`).set(headers)
 }
@@ -259,6 +263,89 @@ describe('GET /employer/jobs/:id/applications', () => {
   })
 })
 
+describe('GET /employer/applications', () => {
+  it('trae la vista de empresa, sin correo ni teléfono', async () => {
+    const { headers, email, view } = await fullApplication()
+    const res = await listApplications(headers)
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ items: [view], nextCursor: null })
+    expect(res.text).not.toContain(email)
+    expect(res.text).not.toContain(PHONE)
+  })
+
+  it('junta las de todas sus ofertas, también las borradas, y ninguna de otra empresa', async () => {
+    const { headers, job } = await createOwnJob()
+    const deleted = await createJobOffer(job.employerId)
+    await testPrisma.jobOffer.update({
+      where: { id: deleted.id },
+      data: { status: 'CLOSED', deletedAt: new Date() },
+    })
+    const first = await applicant(job.id, { submittedAt: day(1) })
+    const second = await applicant(deleted.id, { submittedAt: day(2) })
+    await applicant((await createOwnJob()).job.id)
+    const { body } = await listApplications(headers).expect(200)
+    expect(ids(body.items)).toEqual([second.id, first.id])
+  })
+
+  it.each(ALL_STATUSES)('con ?status=%s trae solo esas', async (status) => {
+    const { headers, job } = await createOwnJob()
+    const applications = []
+    for (const each of ALL_STATUSES) {
+      applications.push(await applicant(job.id, { status: each }))
+    }
+    const { body } = await listApplications(headers, { status }).expect(200)
+    expect(ids(body.items)).toEqual(ids(applications.filter((row) => row.status === status)))
+  })
+
+  it('12 salen en dos páginas, de la más nueva a la más antigua, aunque una confirme entretanto', async () => {
+    const { headers, job } = await createOwnJob()
+    const applications = []
+    // De a dos con la misma fecha: el corte de página cae dentro de un empate.
+    for (let index = 0; index < 12; index++) {
+      const id = `00000000-0000-4000-8000-0000000002${String(index).padStart(2, '0')}`
+      const submittedAt = day(Math.floor((index + 1) / 2) + 1)
+      applications.unshift(await applicant(job.id, { id, submittedAt, status: 'ACCEPTED' }))
+    }
+    const query = { status: 'ACCEPTED' }
+    const first: Paginated<{ id: string }> = (await listApplications(headers, query).expect(200))
+      .body
+    expect(ids(first.items)).toEqual(ids(applications.slice(0, 10)))
+    await testPrisma.application.update({
+      where: { id: applications[9]!.id },
+      data: { status: 'MATCH' },
+    })
+    const { body } = await listApplications(headers, {
+      ...query,
+      cursor: first.nextCursor,
+    }).expect(200)
+    expect(ids(body.items)).toEqual(ids(applications.slice(10)))
+    expect(body.nextCursor).toBeNull()
+  })
+
+  it('sin ofertas, o sin haber llenado el perfil, da una lista vacía', async () => {
+    const { headers, userId } = await loginAs('EMPLOYER')
+    expect((await listApplications(headers).expect(200)).body).toEqual({
+      items: [],
+      nextCursor: null,
+    })
+    await testPrisma.employerProfile.deleteMany({ where: { userId } })
+    expect((await listApplications(headers).expect(200)).body.items).toEqual([])
+  })
+
+  it.each([
+    ['status', 'OTRO'],
+    ['cursor', 'basura'],
+  ])('un %s inválido da 400', async (field, value) => {
+    const { headers } = await loginAs('EMPLOYER')
+    const res = await listApplications(headers, { [field]: value })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: [{ path: field }],
+    })
+  })
+})
+
 describe('GET /employer/applications/:id', () => {
   it('trae la vista de empresa, sin correo ni teléfono', async () => {
     const { headers, application, email, view } = await fullApplication()
@@ -300,6 +387,7 @@ describe('GET /employer/applications/:id', () => {
 
 describe.each([
   ['GET /employer/jobs/:id/applications', listApplicants],
+  ['GET /employer/applications', (headers: AuthHeaders) => listApplications(headers)],
   ['GET /employer/applications/:id', getApplication],
 ])('%s sin permiso', (_name, call) => {
   it('sin sesión da 401 y a un candidato, 403', async () => {
