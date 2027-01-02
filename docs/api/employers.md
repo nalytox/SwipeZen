@@ -61,6 +61,7 @@ HTTP/1.1 200 OK
 - Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN
 - Reemplaza el perfil completo: un campo que no llega, o que llega vacío, queda en null.
 - No toca el logo ni la imagen. `logoFileId`, `imageFileId`, `imageShape` y cualquier otro campo que no sea del formulario se ignoran.
+- Si cambia `companyName`, también cambia en las ofertas que llevaban el anterior, incluidas las cerradas y borradas. Una oferta con otro nombre lo conserva.
 - Ejemplo:
 
 ```http
