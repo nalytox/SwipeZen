@@ -12,6 +12,8 @@ import {
 import { isNative } from '../native/platform'
 import { apiFetch, ApiRequestError } from './client'
 
+const LOGOUT_TIMEOUT_MS = 5_000
+
 // Apart, so that the browser never downloads the plugin.
 const secureStorage = () => import('../native/refreshToken')
 
@@ -28,7 +30,7 @@ async function openSession(path: string, body: LoginInput | RegisterInput): Prom
   if (!isNative()) return apiFetch(path, options)
 
   // The new session replaces the stored one, and without a cookie the API does not know which it is.
-  await logout()
+  await closeStoredSession()
   const { refreshToken, ...session } = await apiFetch(path, options)
   const { setRefreshToken } = await secureStorage()
   await setRefreshToken(refreshToken ?? null)
@@ -64,15 +66,30 @@ export async function refresh(): Promise<AuthResponse> {
   }
 }
 
+// In the app it never fails: someone leaving a borrowed phone must be able to, signal or not.
 export async function logout(): Promise<void> {
   if (!isNative()) return apiFetch<void>('/auth/logout', { method: 'POST' })
 
   const { getRefreshToken, setRefreshToken } = await secureStorage()
+  const refreshToken = await getRefreshToken().catch(() => null)
+  // Before asking the API, because the app can be closed while it waits.
+  await setRefreshToken(null)
+  if (refreshToken)
+    await revoke(refreshToken, AbortSignal.timeout(LOGOUT_TIMEOUT_MS)).catch(() => {})
+}
+
+// Keeps the token if the API does not answer: signing in without signal must not lose the session.
+async function closeStoredSession(): Promise<void> {
+  const { getRefreshToken, setRefreshToken } = await secureStorage()
   // If the phone cannot read it there is nothing to send, and it must not prevent signing in.
   const refreshToken = await getRefreshToken().catch(() => null)
   if (!refreshToken) return
-  await apiFetch<void>('/auth/logout', { method: 'POST', body: { refreshToken } })
+  await revoke(refreshToken)
   await setRefreshToken(null)
+}
+
+function revoke(refreshToken: string, signal?: AbortSignal): Promise<void> {
+  return apiFetch<void>('/auth/logout', { method: 'POST', body: { refreshToken }, signal })
 }
 
 export function me(): Promise<AuthUser> {

@@ -58,8 +58,9 @@ jobs:
       - run: npm ci
       - run: npm run android:sync -w @swipzen/web
         env:
-          # 10.0.2.2 es el computador visto desde el emulador.
-          VITE_API_URL: ${{ inputs.api_url || 'http://10.0.2.2:3000/api/v1' }}
+          # Con una IP, como 10.0.2.2, el WebView bloquea las imágenes http. localhost llega al
+          # computador con adb reverse.
+          VITE_API_URL: ${{ inputs.api_url || 'http://localhost:3000/api/v1' }}
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: apps/web/android
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -125,6 +126,7 @@ jobs:
           # Cada línea corre en su propio shell.
           script: |
             adb install -r apk/app-debug.apk
+            adb reverse tcp:3000 tcp:3000
             npm run test:android -w @swipzen/web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}

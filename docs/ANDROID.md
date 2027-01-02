@@ -4,7 +4,7 @@ La app es la misma web de `apps/web` dentro de Capacitor. El proyecto nativo est
 
 ## Conseguir un APK
 
-**Desde GitHub.** El workflow `Android` compila un APK de prueba y lo deja al final de cada corrida, en Artifacts, con el nombre `swipezen-debug`. Ese APK busca la API en `http://10.0.2.2:3000/api/v1`, que solo existe dentro del emulador. Para un teléfono, abre Actions, Android, Run workflow y escribe la dirección de la API. El botón aparece cuando el workflow está en `main`.
+**Desde GitHub.** El workflow `Android` compila un APK de prueba y lo deja al final de cada corrida, en Artifacts, con el nombre `swipezen-debug`. Ese APK busca la API en `http://localhost:3000/api/v1`: con `adb reverse tcp:3000 tcp:3000` llega a la de tu computador, desde el emulador o desde un teléfono por USB. Para un teléfono sin cable, abre Actions, Android, Run workflow y escribe la dirección de la API. El botón aparece cuando el workflow está en `main`.
 
 **En tu computador.** Necesitas Node 24, JDK 21 y el SDK de Android, que viene con Android Studio.
 
@@ -19,13 +19,12 @@ El APK queda en `apps/web/android/app/build/outputs/apk/debug/app-debug.apk`. Re
 
 Se fija al compilar, con `VITE_API_URL`. Sin la variable, usa la de tu `.env`.
 
-| Dónde corre la app         | `VITE_API_URL`                                |
-| -------------------------- | --------------------------------------------- |
-| Emulador                   | `http://10.0.2.2:3000/api/v1`                 |
-| Teléfono conectado por USB | `http://localhost:3000/api/v1` y `adb reverse` |
-| Demo o producción          | La dirección `https://` de la API             |
+| Dónde corre la app          | `VITE_API_URL`                                 |
+| --------------------------- | ---------------------------------------------- |
+| Emulador o teléfono por USB | `http://localhost:3000/api/v1` y `adb reverse` |
+| Demo o producción           | La dirección `https://` de la API              |
 
-[`10.0.2.2` es tu computador visto desde el emulador](https://developer.android.com/studio/run/emulator-networking-address). El APK de prueba acepta `http://` solo hacia esas dos direcciones. El de publicación solo acepta `https://`.
+`adb reverse tcp:3000 tcp:3000` hace que el `localhost:3000` del emulador o del teléfono sea el de tu computador. El emulador también llega por [`10.0.2.2`](https://developer.android.com/studio/run/emulator-networking-address), pero el WebView bloquea las imágenes `http://` que vienen de una IP. El APK de prueba acepta `http://` solo hacia `10.0.2.2` y `localhost`. El de publicación solo acepta `https://`.
 
 La API tiene que aceptar el origen de la app. Agrégalo a `WEB_ORIGIN` y deja primero el de la web, que es el que usan los correos:
 
@@ -60,6 +59,7 @@ Si dice que la app no se instaló o que la firma no coincide, desinstala la ante
 - Si la app se abre sin red, muestra el ingreso con un aviso y un botón Reintentar. También prueba sola cada 10 segundos y al volver a la app. Cuando la API responde, la persona entra a su inicio.
 - Si el almacenamiento seguro no contesta en 5 segundos, la persona entra igual. Si el teléfono no llega a guardar la sesión, al cerrar la app hay que ingresar de nuevo, o vuelve la cuenta anterior si tampoco se pudo borrar.
 - El registro de Capacitor está apagado porque escribe en el log del teléfono lo que recibe cada plugin, también el token.
+- Salir borra el token del teléfono aunque no haya red o la API falle. En ese caso la API no se entera y la sesión queda abierta allá hasta que vence.
 
 Se eligió ese plugin entre los que se publican en npm:
 
@@ -88,9 +88,10 @@ Usa Playwright, que ya está en el repo y se conecta al WebView por adb. Lo que 
 Para correrlo en tu computador, con un emulador abierto, Postgres arriba y la API apagada. Usa una base recién sembrada, porque la prueba decide sobre las ofertas de `candidato1`:
 
 ```bash
-VITE_API_URL=http://10.0.2.2:3000/api/v1 npm run android:sync -w @swipzen/web
+VITE_API_URL=http://localhost:3000/api/v1 npm run android:sync -w @swipzen/web
 (cd apps/web/android && ./gradlew assembleDebug)
 adb install -r apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+adb reverse tcp:3000 tcp:3000
 npm run test:android -w @swipzen/web
 ```
 

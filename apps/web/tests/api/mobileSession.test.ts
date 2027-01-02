@@ -123,10 +123,44 @@ describe('sesión en el teléfono (C-05)', () => {
     expect(disk.token).toBeNull()
   })
 
-  it('un logout que falla lo conserva, porque la sesión sigue abierta en la API', async () => {
+  it.each([
+    ['sin red', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+    ['con un 500', () => fetchMock.mockResolvedValueOnce(answer(500))],
+  ])('logout %s cierra igual la sesión y borra el token', async (_case, fail) => {
+    fetchMock.mockResolvedValueOnce(session('uno'))
+    const store = useAuthStore()
+    await store.login(CREDENTIALS)
+    fail()
+
+    await store.logout()
+    expect(store.isAuthenticated).toBe(false)
+    expect(disk.token).toBeNull()
+  })
+
+  it('logout no se queda esperando a una API que no contesta', async () => {
+    await signIn()
+    const limit = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal)
+    fetchMock.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    )
+
+    const leaving = logout()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    // Already gone, in case the app is closed while it waits.
+    expect(disk.token).toBeNull()
+    limit.abort()
+    await expect(leaving).resolves.toBeUndefined()
+    timeout.mockRestore()
+  })
+
+  it('ingresar sin red no bota la sesión anterior', async () => {
     await signIn()
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    await expect(logout()).rejects.toThrow()
+    await expect(login({ ...CREDENTIALS, email: BEA.email })).rejects.toThrow()
     expect(disk.token).toBe('uno')
   })
 
@@ -232,5 +266,13 @@ describe('sesión en el navegador', () => {
       { path: '/auth/logout', body: undefined, client: null, credentials: 'include' },
     ])
     expect(disk.token).toBeNull()
+  })
+
+  it.each([
+    ['sin red', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+    ['con un 500', () => fetchMock.mockResolvedValueOnce(answer(500))],
+  ])('logout %s avisa, porque la cookie solo la borra la API', async (_case, fail) => {
+    fail()
+    await expect(logout()).rejects.toThrow()
   })
 })
