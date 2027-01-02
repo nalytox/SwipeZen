@@ -14,7 +14,7 @@ def write_training(folder, offer, profile, offers=20, marks=("cumple", "no")):
         guardado.append(folder / "etiquetas.jsonl", {
             "id": f"p__o{n}", "offerId": f"o{n}", "profileId": "p",
             "marks": [{"mark": mark, "evidence": "tok-b"} for mark in marks],
-            "sameField": True, "years": 3.0, "level": 2, "undecided": None,
+            "sameField": True, "relevantExperiences": [1], "years": 3.0, "level": 2, "undecided": None,
         })
     guardado.append(folder / "perfiles.jsonl", {"id": "p", "split": "entrenamiento", "profile": profile})
 
@@ -25,6 +25,7 @@ def test_labels_are_joined_with_their_texts(tmp_path, offer, profile):
     assert item["marks"] == ["cumple", "no"] and item["quoted"] == ["tok-b", "tok-b"]
     assert item["offer"] == offer and item["profile"] == profile
     assert (item["years"], item["same_field"], item["offer_id"]) == (3.0, True, "o0")
+    assert item["relevant"] == [1]
 
 
 def test_missing_labels_say_what_to_run(tmp_path):

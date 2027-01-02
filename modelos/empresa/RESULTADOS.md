@@ -30,6 +30,8 @@ Se anota el porcentaje con sus cantidades, como "80% (40 de 50)". Lo primero que
 | Cobertura de no | | |
 | Mismo rubro, coincide | | |
 | Años, coincide | | |
+| Experiencias que cuentan, precisión | | |
+| Experiencias que cuentan, cobertura | | |
 
 Matriz de confusión: filas lo que era, columnas lo que dijo el modelo.
 
@@ -62,6 +64,8 @@ Por cada grupo de errores: cuántos se leyeron, la causa que se repite, cuántos
 | | | | | | |
 
 ## El examen, una sola vez
+
+Contra `employerLevel`. Las parejas sin nivel del modelo se anotan aparte en la celda de Modelo.
 
 | Fecha | Modelo | Precisión del nivel 3 | Encontró nivel 1 / 2 / 3 | Otro rubro que dejó pasar | Cambió con nombre / sexo / edad / comuna |
 |---|---|---|---|---|---|

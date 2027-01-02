@@ -29,6 +29,7 @@ def test_marks_evidence_years_and_field(offer, profile):
     assert found.marks == ["cumple", "no"]
     assert found.chosen[0].short == "sabe tok-b"
     assert (found.years, found.same_field, found.result.level) == (3.0, True, 2)
+    assert found.relevant == [1]
 
 
 def test_unrelated_experience_does_not_count_as_years(offer, profile):

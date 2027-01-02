@@ -7,8 +7,7 @@ from pathlib import Path
 from comun import guardado
 from comun.etiquetar import TRAINING
 from comun.inventar import TODAY as LABELED_ON
-from comun.niveles import REQUIRED_YEARS, Undecided
-from empresa.resultado import level_for
+from comun.niveles import REQUIRED_YEARS, Undecided, employer_level
 
 # La misma fecha con que comun/ contó los años de las etiquetas.
 TODAY = date.fromisoformat(LABELED_ON)
@@ -47,6 +46,7 @@ def load(folder):
             "marks": [mark["mark"] for mark in label["marks"]],
             "quoted": [mark["evidence"] for mark in label["marks"]],
             "same_field": label["sameField"],
+            "relevant": label["relevantExperiences"],
             "years": label["years"],
         })
     return items
@@ -74,7 +74,7 @@ def sample(items, count, seed):
 
 
 def real_level(item):
-    """El nivel de la etiqueta con la regla de la empresa, no el `level` guardado de comun/.
+    """El nivel de la etiqueta con la regla de la empresa, no su `level`, que es la del candidato.
 
     None si las reglas todavía no lo deciden.
     """
@@ -82,7 +82,7 @@ def real_level(item):
     for requirement, mark in zip(item["requirements"], item["marks"], strict=True):
         groups[requirement["desirable"]].append(mark)
     try:
-        return level_for(
+        return employer_level(
             groups[False],
             groups[True],
             item["same_field"],

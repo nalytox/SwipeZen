@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from comun.niveles import MEETS, MISSING, SIMILAR, Undecided, level_from_marks
+from comun.niveles import MEETS, MISSING, SIMILAR, Undecided, employer_level
 
 # Con más, la frase deja de ser corta.
 MAX_NAMED = 2
@@ -13,17 +13,6 @@ class Result:
     level: int | None
     sentence: str
     reason: str | None = None  # por qué no hay nivel
-
-
-def level_for(required, desirable, same_field, years, required_years):
-    """La regla de la empresa: el rubro solo se mira si faltan dos o más obligatorios."""
-    return level_from_marks(
-        required,
-        desirable,
-        same_field or required.count(MISSING) < 2,
-        years,
-        required_years,
-    )
 
 
 def _split(requirements, marks):
@@ -78,7 +67,7 @@ def resolve(requirements, marks, chosen, same_field, years, required_years):
     """Un caso que las reglas todavía no deciden sale sin nivel y con el motivo, sin error."""
     text = sentence(requirements, marks, chosen, years, required_years)
     try:
-        level = level_for(*_split(requirements, marks), same_field, years, required_years)
+        level = employer_level(*_split(requirements, marks), same_field, years, required_years)
     except Undecided as reason:
         return Result(None, text, str(reason))
     return Result(level, text)

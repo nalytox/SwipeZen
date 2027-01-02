@@ -11,8 +11,12 @@ FALSE_MEETS = "dijo cumple y era"
 
 
 def compare(items, predictions):
-    """Filas por requisito, niveles (real, del modelo) y cuánto coinciden rubro y años."""
+    """Filas por requisito, niveles (real, del modelo) y cuánto coinciden rubro, años y experiencias.
+
+    `experiences` son (las que acertó, las que dijo, las que había).
+    """
     rows, levels, same_field, years = [], [], 0, 0
+    hits, said, wanted = 0, 0, 0
     for item, found in zip(items, predictions, strict=True):
         for requirement, real, quoted, mark, evidence, value in zip(
             item["requirements"], item["marks"], item["quoted"],
@@ -30,7 +34,14 @@ def compare(items, predictions):
         levels.append((real_level(item), found.result.level))
         same_field += item["same_field"] == found.same_field
         years += abs(item["years"] - found.years) <= YEARS_TOLERANCE
-    extra = {"same_field": (same_field, len(items)), "years": (years, len(items))}
+        hits += len(set(item["relevant"]) & set(found.relevant))
+        said += len(found.relevant)
+        wanted += len(item["relevant"])
+    extra = {
+        "same_field": (same_field, len(items)),
+        "years": (years, len(items)),
+        "experiences": (hits, said, wanted),
+    }
     return rows, levels, extra
 
 
@@ -96,6 +107,11 @@ def full_report(items, predictions):
     lines = [report(measure(rows, levels))]
     for name, key in (("Mismo rubro", "same_field"), ("Años de experiencia", "years")):
         lines.append(f"{name}, coincide con la etiqueta: {_text(_share(*extra[key]))}")
+    hits, said, wanted = extra["experiences"]
+    lines.append(
+        f"Experiencias que cuentan: precisión {_text(_share(hits, said))}, "
+        f"cobertura {_text(_share(hits, wanted))}"
+    )
     return "\n".join(lines), rows
 
 

@@ -24,6 +24,7 @@ class Prediction:
     values: list  # la puntuación de esa evidencia
     years: float
     same_field: bool
+    relevant: list  # experiencias que contaron, numeradas desde 1 como en las etiquetas
     result: Result
 
 
@@ -71,7 +72,8 @@ def decide(item, reading, cuts, today):
     same_field = similar_enough(reading.field)
     required_years = REQUIRED_YEARS[item["offer"]["experienceLevel"]]
     result = resolve(item["requirements"], marks, chosen, same_field, years, required_years)
-    return Prediction(marks, chosen, values, years, same_field, result)
+    numbers = [number + 1 for number in relevant]
+    return Prediction(marks, chosen, values, years, same_field, numbers, result)
 
 
 def predict(items, score, cuts, today):
