@@ -22,7 +22,8 @@ const matches = shallowRef<MatchDetail[] | null>(null)
 const nextCursor = ref<string | null>(null)
 const loadError = ref<string | null>(null)
 const loadingMore = ref(false)
-const refreshing = ref(false)
+// How many: two can be confirmed almost at once.
+const refreshing = ref(0)
 
 const loading = new AbortController()
 const { signal } = loading
@@ -38,6 +39,7 @@ async function loadPage() {
   const ids = new Set(shown.map(({ id }) => id))
   matches.value = [...shown, ...page.items.filter(({ id }) => !ids.has(id))]
   nextCursor.value = page.nextCursor
+  if (matches.value.length > 0) loadError.value = null
 }
 
 async function load() {
@@ -46,13 +48,13 @@ async function load() {
     await loadPage()
   } catch (error) {
     // A refresh may have brought the list meanwhile.
-    if (!signal.aborted && !matches.value) loadError.value = apiErrorMessage(error)
+    if (!signal.aborted && !matches.value?.length) loadError.value = apiErrorMessage(error)
   }
 }
 
 // The newest ones go first, and the pages already on screen stay as they are.
 async function refresh() {
-  refreshing.value = true
+  refreshing.value++
   try {
     const page = await getMatches(undefined, signal)
     if (signal.aborted) return
@@ -67,16 +69,19 @@ async function refresh() {
     if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
   } catch (error) {
     if (!signal.aborted) {
-      toast.show(`No pudimos actualizar la lista. ${apiErrorMessage(error)}`, 'error')
+      const reason = apiErrorMessage(error)
+      // An empty list would say that there are none, and there may be one.
+      if (matches.value?.length) toast.show(`No pudimos actualizar la lista. ${reason}`, 'error')
+      else loadError.value = reason
     }
   }
-  refreshing.value = false
+  refreshing.value--
 }
 
 // One confirmed in Postulaciones just before coming here. Also after one that failed: the API may
 // have saved it without its answer arriving. With an error on screen, its own button loads the list.
 const confirming = computed(() => offersBeingSaved('MATCH'))
-const isFirstOnItsWay = computed(() => confirming.value.length > 0 || refreshing.value)
+const isFirstOnItsWay = computed(() => confirming.value.length > 0 || refreshing.value > 0)
 watch(confirming, (now, before) => {
   if (!loadError.value && before.some((id) => !now.includes(id))) void refresh()
 })
@@ -84,6 +89,7 @@ watch(confirming, (now, before) => {
 // The button is about to go, so the focus waits in the title.
 function retry() {
   root.value?.querySelector('h1')?.focus()
+  matches.value = null
   void load()
 }
 

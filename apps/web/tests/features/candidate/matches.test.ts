@@ -229,10 +229,10 @@ describe('con un Match confirmándose desde Postulaciones', () => {
   }
 
   // With the screen open, which is what starts the session.
-  function confirm() {
+  function confirm(application = accepted) {
     const answer = deferred<MatchDetail>()
     vi.mocked(confirmMatch).mockReturnValueOnce(answer.promise)
-    sendMatch(accepted).catch(() => {})
+    sendMatch(application).catch(() => {})
     return answer
   }
 
@@ -374,6 +374,72 @@ describe('con un Match confirmándose desde Postulaciones', () => {
     await flushPromises()
     expect(names(screen)).toEqual(['Empresa 1', 'Empresa 2'])
     expect(messages()).toEqual([`No pudimos actualizar la lista. ${OFFLINE.message}`])
+  })
+
+  it('si no se puede actualizar una lista vacía, muestra el error y deja reintentar', async () => {
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([])).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    expect(screen.main.text()).not.toContain('Aún no tienes Matches')
+    expect(screen.main.get('[role="alert"]').text()).toContain('No pudimos cargar tus Matches')
+    expect(messages()).toEqual([])
+
+    const again = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(again.promise)
+    await screen.click('Reintentar')
+    expect(screen.main.get('[role="status"]').text()).toBe('Buscando tus Matches')
+    again.resolve(pageOf([3]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
+  it('tampoco dice que no hay ninguno si la primera carga llega vacía después', async () => {
+    const first = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    first.resolve(pageOf([]))
+    await flushPromises()
+    expect(screen.main.find('[role="alert"]').exists()).toBe(true)
+
+    vi.mocked(getMatches).mockResolvedValueOnce(pageOf([3]))
+    await screen.click('Reintentar')
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
+  it('si la primera carga trae Matches después de no poder actualizar, los muestra', async () => {
+    const first = deferred<Page>()
+    vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockRejectedValueOnce(OFFLINE)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    first.resolve(pageOf([1]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 1'])
+  })
+
+  it('con dos confirmándose, el que no trae nada no corta la espera del otro', async () => {
+    const early = deferred<Page>()
+    const latest = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockResolvedValueOnce(pageOf([]))
+      .mockReturnValueOnce(early.promise)
+      .mockReturnValueOnce(latest.promise)
+    const screen = await open()
+    const first = confirm()
+    const second = confirm({ ...accepted, jobOffer: offerCard(4) })
+    first.reject(OFFLINE)
+    await flushPromises()
+    second.resolve(matchDetail(3))
+    await flushPromises()
+    early.resolve(pageOf([]))
+    await flushPromises()
+    expect(screen.main.get('[role="status"]').text()).toBe('Confirmando tu Match')
+    latest.resolve(pageOf([3]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
   })
 
   it('con el error en pantalla espera a «Reintentar»', async () => {
