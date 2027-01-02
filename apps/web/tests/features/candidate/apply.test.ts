@@ -451,6 +451,17 @@ describe('más tarde', () => {
     expect(messages()).toEqual([])
   })
 
+  it('si va a Explorar mientras se guarda, la oferta no aparece ahí', async () => {
+    vi.mocked(getFeed).mockResolvedValue(page([offerCard(1), offerCard(2)]))
+    vi.mocked(swipeOffer).mockReturnValueOnce(deferred<void>().promise)
+    const { click, router, wrapper } = await open()
+    await click('Más tarde')
+    await router.push('/candidato')
+    await flushPromises()
+
+    expect(wrapper.get('[data-swipe-card]').text()).toContain('Cargo 2')
+  })
+
   it('si ya estaba, va directo', async () => {
     vi.mocked(getPending).mockResolvedValue([{ offer: offerCard(1), isOpen: true }])
     const { click, router } = await open()
@@ -477,34 +488,67 @@ describe('más tarde', () => {
     const { click, router, titles } = await open()
     await click('Más tarde')
     expect(titles()).toEqual(['Tres preguntas'])
-    expect(messages()).toEqual(['No se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.'])
+    expect(messages()).toEqual([
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Inténtalo de nuevo.',
+    ])
 
     await click('Más tarde')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('candidate.pending'))
   })
 
-  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void]>([
-    ['se guarda', (pending) => pending.resolve([])],
-    ['falla', (pending) => pending.reject(OFFLINE)],
-  ])('si %s mientras se descarga otra pantalla, no la saca de esa', async (_name, settle) => {
-    const pending = deferred<[]>()
-    vi.mocked(getPending).mockReturnValueOnce(pending.promise)
-    const { click, router } = await open()
-    const push = vi.spyOn(router, 'push')
-    await click('Más tarde')
-    const download = holdDownload(router, 'candidate.matches')
-    const leaving = router.push('/candidato/matches')
-    await flushPromises()
+  it.each<[string, (pending: ReturnType<typeof deferred<[]>>) => void, string[]]>([
+    ['se guarda', (pending) => pending.resolve([]), []],
+    [
+      'falla antes de enviarla',
+      (pending) => pending.reject(OFFLINE),
+      [
+        'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+      ],
+    ],
+  ])(
+    'si %s mientras se descarga otra pantalla, no la saca de esa',
+    async (_name, settle, notices) => {
+      const pending = deferred<[]>()
+      vi.mocked(getPending).mockReturnValueOnce(pending.promise)
+      const { click, router } = await open()
+      const push = vi.spyOn(router, 'push')
+      await click('Más tarde')
+      const download = holdDownload(router, 'candidate.matches')
+      const leaving = router.push('/candidato/matches')
+      await flushPromises()
 
-    settle(pending)
-    await flushPromises()
-    download.resolve()
-    await leaving
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('candidate.matches')
-    expect(push).toHaveBeenCalledOnce()
-    expect(messages()).toEqual([])
-  })
+      settle(pending)
+      await flushPromises()
+      download.resolve()
+      await leaving
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+      expect(push).toHaveBeenCalledOnce()
+      expect(messages()).toEqual(notices)
+    },
+  )
+
+  it.each([
+    [
+      'sin respuesta',
+      OFFLINE,
+      'No sabemos si se guardó tu decisión sobre «Cargo 1». Si vuelve a aparecer, decide de nuevo.',
+    ],
+    ['porque cerró', JOB_NOT_OPEN, '«Cargo 1» ya no está disponible.'],
+  ])(
+    'si ya está en otra pantalla y falla %s, le avisa sin moverla',
+    async (_name, error, notice) => {
+      const saved = deferred<void>()
+      vi.mocked(swipeOffer).mockReturnValueOnce(saved.promise)
+      const { click, router } = await open()
+      await click('Más tarde')
+      await router.push('/candidato/matches')
+      saved.reject(error)
+      await flushPromises()
+      expect(messages()).toEqual([notice])
+      expect(router.currentRoute.value.name).toBe('candidate.matches')
+    },
+  )
 
   it('si siguió a otro paso mientras esperaba, se queda ahí y el botón sigue sirviendo', async () => {
     const pending = deferred<[]>()
@@ -651,6 +695,10 @@ describe('los cinco pasos', () => {
     expect(main.get('header').text()).toContain('Paso 5 de 5')
     expect(main.text()).toContain(
       'Nube Canela Software podrá ver tu perfil, tu CV, tus respuestas y tu carta.',
+    )
+    // The phone and the email are usually written in the CV.
+    expect(main.text()).toContain(
+      'El email y el teléfono de tu perfil solo se comparten si hay un Match, pero tu CV se ve completo.',
     )
     expect(apply).not.toHaveBeenCalled()
 
@@ -957,6 +1005,113 @@ describe('enviar', () => {
     expect(titles()).toEqual(['Postulación enviada'])
   })
 
+  // The API deletes the questions and creates them again: even one that did not change has a new id.
+  describe('si la empresa guarda de nuevo sus preguntas', () => {
+    const saved = (list: { text: string; isRequired: boolean }[]) =>
+      publicOffer(1, {
+        questions: list.map(({ text, isRequired }, index) => ({
+          id: `aaaaaaaa-aaaa-4aaa-8aaa-00000000000${index}`,
+          text,
+          isRequired,
+          position: index + 1,
+        })),
+      })
+    const SAME = QUESTIONS.toSorted((a, b) => a.position - b.position)
+
+    it('con una más, quedan las respuestas a las que no cambiaron', async () => {
+      const { main, toLastStep, submit, checked, titles } = await open()
+      await toLastStep()
+      vi.mocked(apply).mockRejectedValueOnce(failure(400, 'VALIDATION_ERROR'))
+      const offer = saved([...SAME, { text: '¿Conduces?', isRequired: false }])
+      vi.mocked(getOffer).mockResolvedValue(offer)
+      await submit()
+      expect(titles()).toEqual(['Cuatro preguntas'])
+      expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+      expect(checked()).toEqual(['Sí', 'No'])
+
+      for (let step = 1; step <= 5; step++) await submit()
+      expect(vi.mocked(apply).mock.calls[1]![0].answers).toEqual([
+        { questionId: offer.questions[0]!.id, answer: true },
+        { questionId: offer.questions[2]!.id, answer: false },
+      ])
+    })
+
+    it('en otro orden, el borrador sigue donde estaba y no avisa', async () => {
+      const first = await open()
+      await first.toLastStep()
+      first.wrapper.unmount()
+      vi.mocked(getOffer).mockResolvedValue(saved(SAME.toReversed()))
+
+      const { main, titles, submit } = await open()
+      expect(titles()).toEqual(['Confirma tu postulación'])
+      expect(main.find('[role="alert"]').exists()).toBe(false)
+      await submit()
+      expect(vi.mocked(apply).mock.calls[0]![0].answers.map(({ answer }) => answer)).toEqual([
+        false,
+        true,
+      ])
+    })
+
+    it('con dos del mismo texto no adivina: avisa y las vuelve a preguntar', async () => {
+      const TWICE = [
+        { text: '¿Viajas?', isRequired: false },
+        { text: '¿Viajas?', isRequired: false },
+      ]
+      vi.mocked(getOffer).mockResolvedValue(publicOffer(1, { questions: saved(TWICE).questions }))
+      const first = await open()
+      await first.answer('¿Viajas? (opcional)', 'Sí')
+      for (let step = 1; step < 5; step++) await first.submit()
+      first.wrapper.unmount()
+      const again = saved(TWICE).questions.map((question, index) => ({
+        ...question,
+        id: `bbbbbbbb-bbbb-4bbb-8bbb-00000000000${index}`,
+      }))
+      vi.mocked(getOffer).mockResolvedValue(publicOffer(1, { questions: again }))
+
+      const { main, titles, checked } = await open()
+      expect(titles()).toEqual(['Dos preguntas'])
+      expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+      expect(checked()).toEqual([])
+    })
+
+    it('si una sin responder pasa a obligatoria, lo avisa', async () => {
+      const first = await open()
+      await first.toLastStep()
+      first.wrapper.unmount()
+      vi.mocked(getOffer).mockResolvedValue(
+        saved(SAME.map((question) => ({ ...question, isRequired: true }))),
+      )
+
+      const { main, titles, checked } = await open()
+      expect(titles()).toEqual(['Tres preguntas'])
+      expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+      expect(checked()).toEqual(['Sí', 'No'])
+    })
+
+    it('si los textos cambian de id entre ellos, cada respuesta sigue a su texto', async () => {
+      const first = await open()
+      await first.toLastStep()
+      first.wrapper.unmount()
+      const [travel, portfolio, shifts] = SAME
+      vi.mocked(getOffer).mockResolvedValue(
+        publicOffer(1, {
+          questions: [
+            { ...travel!, text: shifts!.text },
+            portfolio!,
+            { ...shifts!, text: travel!.text },
+          ],
+        }),
+      )
+
+      const { submit } = await open()
+      await submit()
+      expect(vi.mocked(apply).mock.calls[0]![0].answers).toEqual([
+        { questionId: travel!.id, answer: false },
+        { questionId: shifts!.id, answer: true },
+      ])
+    })
+  })
+
   it('si la API la rechaza sin guardarla, dice que no se envió', async () => {
     vi.mocked(apply).mockRejectedValueOnce(failure(429, 'RATE_LIMITED'))
     const { main, toLastStep, submit } = await open()
@@ -966,6 +1121,20 @@ describe('enviar', () => {
       'No pudimos enviar tu postulación. Mensaje de la API.',
     )
     expect(draftKeys()).toEqual([OFFER.id])
+  })
+
+  it('si falla y la persona ya movió el foco, no se lo quita', async () => {
+    const answer = deferred<ApplicationForCandidate>()
+    vi.mocked(apply).mockReturnValueOnce(answer.promise)
+    const { wrapper, toLastStep, submit, main } = await open()
+    await toLastStep()
+    await submit()
+    const elsewhere = wrapper.get<HTMLElement>('nav a').element
+    elsewhere.focus()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(main.find('[role="alert"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(elsewhere)
   })
 
   it('si llegó sin que se supiera, reintentar dice que ya postuló', async () => {
@@ -1060,6 +1229,35 @@ describe('irse mientras se envía', () => {
     return { ...screen, response: answer, download, leaving }
   }
 
+  // The API saves it before its answer arrives, also when the answer gets lost.
+  it.each([
+    ['se envía', null],
+    ['se pierde la respuesta', OFFLINE],
+  ])('si %s con Postulaciones o Por completar abierta, se ponen al día', async (_name, error) => {
+    for (const path of ['/candidato/postulaciones', '/candidato/por-completar']) {
+      vi.mocked(getApplications).mockResolvedValue([])
+      vi.mocked(getPending).mockResolvedValue([{ offer: offerCard(1), isOpen: true }])
+      const response = deferred<ApplicationForCandidate>()
+      vi.mocked(apply).mockReturnValueOnce(response.promise)
+      const { main, router, submit, toLastStep, wrapper } = await open()
+      await toLastStep()
+      await submit()
+      await router.push(path)
+      await flushPromises()
+      expect(main.text()).not.toContain('Aún no postulas')
+
+      vi.mocked(getApplications).mockResolvedValue([APPLICATION])
+      vi.mocked(getPending).mockResolvedValue([])
+      if (error) response.reject(error)
+      else response.resolve(APPLICATION)
+      await flushPromises()
+      if (path.endsWith('postulaciones')) expect(main.get('li').text()).toContain('Cargo 1')
+      else expect(main.text()).toContain('Nada por completar')
+      wrapper.unmount()
+      sessionStorage.clear()
+    }
+  })
+
   it.each<[string, ApiRequestError | null, string, string[]]>([
     ['se envía', null, 'Enviamos tu postulación a «Cargo 1».', []],
     [
@@ -1115,6 +1313,62 @@ describe('irse mientras se envía', () => {
 
     expect(titles()).toEqual(['Postulación enviada'])
     expect(messages()).toEqual([])
+  })
+
+  describe('al volver con el envío en camino', () => {
+    async function comeBack() {
+      const { response, ...screen } = await leaveWhileSending()
+      await screen.router.push(PATH)
+      await flushPromises()
+      expect(screen.main.get('[role="status"]').text()).toBe('Enviando tu postulación')
+      expect(screen.main.find('form').exists()).toBe(false)
+      return { ...screen, response }
+    }
+
+    it('espera, y si se envió lo dice aunque la lista no cargue', async () => {
+      const { response, titles } = await comeBack()
+      vi.mocked(getApplications).mockRejectedValueOnce(OFFLINE)
+      response.resolve(APPLICATION)
+      await flushPromises()
+      expect(titles()).toEqual(['Postulación enviada'])
+    })
+
+    it('si se envió pero se perdió la respuesta, dice que ya postuló', async () => {
+      const { response, titles } = await comeBack()
+      vi.mocked(getApplications).mockResolvedValueOnce([APPLICATION])
+      response.reject(OFFLINE)
+      await flushPromises()
+      expect(titles()).toEqual(['Ya postulaste'])
+    })
+
+    it.each<[string, ApiRequestError, string]>([
+      ['la oferta cerró', JOB_NOT_OPEN, 'Ya no está disponible'],
+      ['ya había postulado', failure(409, 'APPLICATION_DUPLICATE'), 'Ya postulaste'],
+    ])(
+      'si se rechaza porque %s, lo dice en vez de empezar de nuevo',
+      async (_name, error, title) => {
+        const { response, titles } = await comeBack()
+        response.reject(error)
+        await flushPromises()
+        expect(titles()).toEqual([title])
+      },
+    )
+
+    it('si no se envió, sigue donde iba', async () => {
+      const { response, titles } = await comeBack()
+      response.reject(OFFLINE)
+      await flushPromises()
+      expect(titles()).toEqual(['Confirma tu postulación'])
+    })
+
+    it('si pasa a otra oferta mientras espera, no le muestra el resultado de esta', async () => {
+      const { response, router, titles } = await comeBack()
+      await router.push(pathOf(OTHER))
+      await flushPromises()
+      response.resolve(APPLICATION)
+      await flushPromises()
+      expect(titles()).toEqual(['Tres preguntas'])
+    })
   })
 
   it('con otra cuenta adentro no le cuenta nada', async () => {

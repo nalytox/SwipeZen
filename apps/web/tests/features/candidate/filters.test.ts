@@ -1,11 +1,21 @@
+import type { ApplicationForCandidate } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countFeed, getFeed, swipeOffer } from '../../../src/api/candidate/feed'
+import { withdrawApplication } from '../../../src/api/candidate/applications'
+import { confirmMatch } from '../../../src/api/candidate/matches'
+import { countFeed, discardPending, getFeed, swipeOffer } from '../../../src/api/candidate/feed'
 import { getOwnProfile } from '../../../src/api/candidate/profile'
+import {
+  discardOffer,
+  saveDecision,
+  sendMatch,
+  sendWithdrawal,
+} from '../../../src/features/candidate/deck/decisions'
 import { deferred } from '../../deferred'
 import {
   ALREADY_SWIPED,
   JOB_NOT_OPEN,
+  matchDetail,
   mountExplore,
   NOT_FOUND,
   offerCard,
@@ -14,9 +24,18 @@ import {
   stubScreen,
 } from './mountExplore'
 
+vi.mock('../../../src/api/candidate/applications')
 vi.mock('../../../src/api/candidate/feed')
+vi.mock('../../../src/api/candidate/matches')
 vi.mock('../../../src/api/candidate/profile')
 
+const application: ApplicationForCandidate = {
+  id: '5d19b1f7-12c5-4533-83cf-9508df22dec9',
+  status: 'ACCEPTED',
+  submittedAt: '2026-12-27T12:00:00.000Z',
+  decidedAt: null,
+  jobOffer: offerCard(1),
+}
 const OPEN = '/candidato?filtros=1'
 
 beforeEach(() => {
@@ -51,6 +70,29 @@ describe('panel de filtros', () => {
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/candidato')
     expect(document.activeElement?.textContent?.trim()).toBe('Filtros')
+  })
+
+  it('en escritorio su título va bajo el de Explorar, y al cambiar el ancho guarda el foco', async () => {
+    let isWide = false
+    const changes: (() => void)[] = []
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return isWide
+      },
+      addEventListener: (_type: string, listener: () => void) => changes.push(listener),
+      removeEventListener: vi.fn(),
+    }))
+    const { follow } = await mountExplore()
+    await follow('Filtros')
+    const title = document.activeElement!
+    expect(title.textContent!.trim()).toBe('Filtros')
+    expect(title.getAttribute('aria-level')).toBeNull()
+
+    isWide = true
+    for (const change of changes) change()
+    await flushPromises()
+    expect(document.activeElement).toBe(title)
+    expect(title.getAttribute('aria-level')).toBe('2')
   })
 
   it('el botón Atrás lo cierra y sigue en Explorar', async () => {
@@ -455,10 +497,35 @@ describe('el botón dice cuántas ofertas hay', () => {
     expect(button(label)!.attributes('disabled')).toBeUndefined()
   })
 
-  it('con cero queda deshabilitado', async () => {
+  it.each([
+    ['con filtros', `${OPEN}&area=Salud`, 'Ninguna oferta con estos filtros'],
+    ['sin filtros', OPEN, 'Por ahora no hay ofertas'],
+  ])('con cero lo dice y no cierra, %s', async (_name, path, label) => {
     vi.mocked(countFeed).mockResolvedValue(0)
-    const { button } = await mountExplore(OPEN)
-    expect(button('Ninguna oferta con estos filtros')!.attributes('disabled')).toBeDefined()
+    const { button } = await mountExplore(path)
+    expect(button(label)!.attributes('aria-disabled')).toBe('true')
+  })
+
+  it('con cero no cierra, pero se llega con Tab y se anuncia', async () => {
+    const { main, button, click, titles } = await mountExplore(OPEN)
+    const live = () => main.findAll('[aria-live]').map((region) => region.text())
+    expect(live().join()).not.toContain('Ninguna oferta')
+    const counted = deferred<number>()
+    vi.mocked(countFeed).mockReturnValue(counted.promise)
+    await click('Remoto')
+    const waiting = button('Ver ofertas')!.element as HTMLElement
+    waiting.focus()
+    counted.resolve(0)
+    await flushPromises()
+
+    const empty = button('Ninguna oferta con estos filtros')!
+    expect(empty.attributes('aria-disabled')).toBe('true')
+    // A disabled button would lose the focus and Tab would skip it.
+    expect(empty.attributes('disabled')).toBeUndefined()
+    expect(document.activeElement).toBe(empty.element)
+    expect(live()).toContain('Ninguna oferta con estos filtros')
+    await empty.trigger('click')
+    expect(titles()).toContain('Filtros')
   })
 
   it('mientras cuenta no muestra el número anterior, y descarta un conteo viejo', async () => {
@@ -474,6 +541,44 @@ describe('el botón dice cuántas ofertas hay', () => {
     slow.resolve(9)
     await flushPromises()
     expect(button('Ver 5 ofertas')).toBeDefined()
+  })
+
+  it('cuenta de nuevo al guardarse una decisión que venía de otra pantalla', async () => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    const { router, wrapper } = await mountExplore('/candidato/matches')
+    void saveDecision(offerCard(1).id, 'LEFT')
+    await router.push(OPEN)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Ver 2 ofertas')
+
+    vi.mocked(countFeed).mockResolvedValue(1)
+    answer.resolve()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Ver 1 oferta')
+  })
+
+  it.each<[string, (id: string) => Promise<unknown>, Error | null]>([
+    ['una decisión que falla', (id) => saveDecision(id, 'LEFT'), OFFLINE],
+    ['un descarte de Por completar', discardOffer, null],
+    ['un retiro', () => sendWithdrawal(application), null],
+    ['un Match', () => sendMatch(application), null],
+  ])('no cuenta de nuevo al terminar %s', async (_name, send, error) => {
+    const answer = deferred<void>()
+    vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
+    vi.mocked(discardPending).mockReturnValueOnce(answer.promise)
+    vi.mocked(withdrawApplication).mockImplementationOnce(() =>
+      answer.promise.then(() => application),
+    )
+    vi.mocked(confirmMatch).mockImplementationOnce(() => answer.promise.then(() => matchDetail(1)))
+    const { router } = await mountExplore('/candidato/matches')
+    void send(offerCard(1).id).catch(() => {})
+    await router.push(OPEN)
+    await flushPromises()
+    if (error) answer.reject(error)
+    else answer.resolve()
+    await flushPromises()
+    expect(countFeed).toHaveBeenCalledOnce()
   })
 
   it('si el conteo falla sigue sirviendo', async () => {

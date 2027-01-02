@@ -2,6 +2,7 @@ import request from 'supertest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger } from '../../src/lib/logger'
 import { storage } from '../../src/storage'
+import { cleanImage } from '../../src/storage/cleanImage'
 import { testApp } from '../helpers/app'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
@@ -61,7 +62,7 @@ describe('POST /employers/me/logo', () => {
     const logo = await getFile(res.body.logoFileId)
     expect(logo.status).toBe(200)
     expect(logo.headers['content-type']).toBe('image/png')
-    expect(logo.body).toEqual(png)
+    expect(logo.body).toEqual(await cleanImage(png))
   })
 
   it('reemplazar el logo borra el anterior', async () => {
@@ -81,8 +82,8 @@ describe('POST /employers/me/logo', () => {
     await expectOnlyCurrentLogo(userId)
   })
 
-  it('si el cambio falla en la base, el logo anterior se sigue viendo', async () => {
-    const { profileId, headers } = await loginAs('EMPLOYER')
+  it('si el cambio falla en la base, sigue el logo anterior y no sobra el nuevo', async () => {
+    const { userId, profileId, headers } = await loginAs('EMPLOYER')
     const previous = (await sendLogo(headers)).body.logoFileId
     // Un archivo que usa una oferta no se puede borrar: la transacción falla en su último paso.
     const job = await createJobOffer(profileId)
@@ -91,6 +92,7 @@ describe('POST /employers/me/logo', () => {
     expect((await getFile(previous)).status).toBe(200)
     const profile = await request(app).get(`/api/v1/employers/${profileId}`)
     expect(profile.body.logoFileId).toBe(previous)
+    await expectOnlyCurrentLogo(userId)
   })
 
   it('si el archivo anterior no se puede borrar, da 200 igual y queda en el log', async () => {

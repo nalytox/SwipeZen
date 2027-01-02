@@ -1,4 +1,4 @@
-import { InstantSchema, type FeedFilters, type FeedQuery } from '@swipzen/shared/candidate'
+import type { FeedFilters, FeedQuery } from '@swipzen/shared/candidate'
 import {
   comunasWithin,
   type JobOfferCard,
@@ -7,8 +7,8 @@ import {
   type Paginated,
   type SwipeDirection,
 } from '@swipzen/shared/common'
-import { z } from 'zod'
 import { Prisma } from '../../generated/prisma/client'
+import { decodeCursor, encodeCursor } from '../../lib/cursor'
 import { AppError } from '../../lib/errors'
 import { prisma } from '../../lib/prisma'
 
@@ -123,9 +123,15 @@ async function feedWhere(userId: string, filters: FeedFilters): Promise<Prisma.J
   if (filters.hideCurrentEmployer) {
     and.push({ companyName: { notIn: await currentEmployerNames(userId) } })
   }
+  // Con el id a mano Postgres sabe cuántos swipes hay y no compara cada oferta con cada uno.
+  const candidate = await prisma.candidateProfile.findUnique({
+    where: { userId },
+    select: { id: true },
+  })
   return {
     ...openJob,
-    swipes: { none: { candidate: { userId } } },
+    // Sin perfil no hay swipes; un id undefined contaría los de todas las personas.
+    swipes: candidate ? { none: { candidateId: candidate.id } } : undefined,
     modality: { in: filters.modality },
     category: filters.category,
     workSchedule: filters.workSchedule,
@@ -138,27 +144,8 @@ async function feedWhere(userId: string, filters: FeedFilters): Promise<Prisma.J
   }
 }
 
-const CursorSchema = z.tuple([InstantSchema, z.uuid()])
-
-// Guarda los valores y no solo el id: al pedir la página siguiente, esa oferta puede no existir.
-function encodeCursor({ publishedAt, id }: JobOfferCard): string {
-  return Buffer.from(JSON.stringify([publishedAt, id])).toString('base64url')
-}
-
-function decodeCursor(cursor: string) {
-  try {
-    const json: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString())
-    const [publishedAt, id] = CursorSchema.parse(json)
-    return { publishedAt, id }
-  } catch {
-    throw new AppError('VALIDATION_ERROR', {
-      details: [{ path: 'cursor', message: 'El cursor no es válido.' }],
-    })
-  }
-}
-
 function afterCursor(cursor: string): Prisma.JobOfferWhereInput {
-  const { publishedAt, id } = decodeCursor(cursor)
+  const [publishedAt, id] = decodeCursor(cursor)
   return { OR: [{ publishedAt: { lt: publishedAt } }, { publishedAt, id: { lt: id } }] }
 }
 
@@ -176,7 +163,12 @@ export async function listJobs(
   })
   const items = rows.slice(0, PAGE_SIZE).map(toCard)
   const last = items.at(-1)
-  return { items, nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last) : null }
+  return {
+    items,
+    // El tipo admite null, pero una oferta abierta siempre tiene fecha de publicación.
+    nextCursor:
+      last?.publishedAt && rows.length > PAGE_SIZE ? encodeCursor(last.publishedAt, last.id) : null,
+  }
 }
 
 export async function countJobs(userId: string, filters: FeedFilters): Promise<number> {

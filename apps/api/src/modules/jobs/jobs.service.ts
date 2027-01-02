@@ -4,6 +4,7 @@ import {
   type JobOfferForEmployer,
   type JobOfferInput,
   type JobOfferSummary,
+  type JobQuestionsInput,
 } from '@swipzen/shared/employer'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
@@ -35,12 +36,22 @@ const jobFields = {
   sectionBenefits: true,
   status: true,
   publishedAt: true,
-} satisfies Record<keyof JobOfferForEmployer, true>
+  questions: {
+    orderBy: { position: 'asc' },
+    select: { id: true, text: true, position: true, isRequired: true },
+  },
+  _count: { select: { applications: true } },
+} satisfies Record<Exclude<keyof JobOfferForEmployer, 'areQuestionsLocked'> | '_count', unknown> &
+  Prisma.JobOfferSelect
 
 type JobRow = Prisma.JobOfferGetPayload<{ select: typeof jobFields }>
 
-function toJobOffer({ publishedAt, ...job }: JobRow): JobOfferForEmployer {
-  return { ...job, publishedAt: publishedAt?.toISOString() ?? null }
+function toJobOffer({ publishedAt, _count, ...job }: JobRow): JobOfferForEmployer {
+  return {
+    ...job,
+    publishedAt: publishedAt?.toISOString() ?? null,
+    areQuestionsLocked: _count.applications > 0,
+  }
 }
 
 function ownJobs(userId: string): Prisma.JobOfferWhereInput {
@@ -56,6 +67,18 @@ function findEmployer(userId: string) {
   return prisma.employerProfile.findUnique({
     where: { userId },
     select: { id: true, companyName: true },
+  })
+}
+
+// updateMany no devuelve las preguntas: se lee en la misma transacción, con la fila aún tomada.
+function updateAndRead(
+  id: string,
+  where: Prisma.JobOfferWhereInput,
+  data: Prisma.JobOfferUpdateManyMutationInput,
+): Promise<JobRow | null> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.jobOffer.updateMany({ where, data })
+    return count ? tx.jobOffer.findUniqueOrThrow({ where: { id }, select: jobFields }) : null
   })
 }
 
@@ -114,10 +137,9 @@ export async function updateJob(
 ): Promise<JobOfferForEmployer> {
   const employer = await findEmployer(userId)
   if (!employer) throw new AppError('NOT_FOUND')
-  const [job] = await prisma.jobOffer.updateManyAndReturn({
-    where: ownJob(userId, id),
-    data: { ...input, companyName: input.companyName ?? employer.companyName },
-    select: jobFields,
+  const job = await updateAndRead(id, ownJob(userId, id), {
+    ...input,
+    companyName: input.companyName ?? employer.companyName,
   })
   if (!job) throw new AppError('NOT_FOUND')
   return toJobOffer(job)
@@ -136,27 +158,51 @@ export async function changeJobStatus(
   if (!current) throw new AppError('NOT_FOUND')
   if (!canChangeJobStatus(current.status, status)) throw new AppError('INVALID_JOB_STATUS')
   const isFirstPublication = status === 'ACTIVE' && !current.publishedAt
-  const [job] = await prisma.jobOffer.updateManyAndReturn({
+  const job = await updateAndRead(
+    id,
     // Con el estado leído en el where, de dos cambios a la vez solo uno encuentra la fila.
-    where: { ...where, status: current.status },
-    data: { status, publishedAt: isFirstPublication ? new Date() : undefined },
-    select: jobFields,
-  })
+    { ...where, status: current.status },
+    { status, publishedAt: isFirstPublication ? new Date() : undefined },
+  )
   if (!job) throw new AppError('INVALID_JOB_STATUS')
   return toJobOffer(job)
 }
 
+// Toma la oferta hasta el final de la transacción y cuenta sus postulaciones. Espera a quien esté
+// postulando: sin el bloqueo no se cuenta esa postulación.
+async function lockOwnJob(tx: Prisma.TransactionClient, userId: string, id: string) {
+  const [job] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM job_offers
+    WHERE id = ${id} AND deleted_at IS NULL
+      AND employer_id = (SELECT id FROM employer_profiles WHERE user_id = ${userId})
+    FOR UPDATE`
+  if (!job) throw new AppError('NOT_FOUND')
+  return tx.application.count({ where: { jobOfferId: id } })
+}
+
+export function replaceQuestions(
+  userId: string,
+  id: string,
+  { questions }: JobQuestionsInput,
+): Promise<JobOfferForEmployer> {
+  return prisma.$transaction(async (tx) => {
+    if ((await lockOwnJob(tx, userId, id)) > 0) throw new AppError('QUESTIONS_LOCKED')
+    await tx.jobQuestion.deleteMany({ where: { jobOfferId: id } })
+    await tx.jobQuestion.createMany({
+      data: questions.map((question, index) => ({
+        ...question,
+        jobOfferId: id,
+        position: index + 1,
+      })),
+    })
+    return toJobOffer(await tx.jobOffer.findUniqueOrThrow({ where: { id }, select: jobFields }))
+  })
+}
+
 export async function deleteJob(userId: string, id: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    // Espera a quien esté postulando: sin el bloqueo no lo cuenta, y la clave foránea da un 500.
-    const [job] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM job_offers
-      WHERE id = ${id} AND deleted_at IS NULL
-        AND employer_id = (SELECT id FROM employer_profiles WHERE user_id = ${userId})
-      FOR UPDATE`
-    if (!job) throw new AppError('NOT_FOUND')
-    const applications = await tx.application.count({ where: { jobOfferId: id } })
-    if (applications === 0) {
+    // Borrar una oferta con postulaciones daría un 500 por la clave foránea.
+    if ((await lockOwnJob(tx, userId, id)) === 0) {
       await tx.jobOffer.delete({ where: { id } })
     } else {
       await tx.jobOffer.update({ where: { id }, data: { status: 'CLOSED', deletedAt: new Date() } })

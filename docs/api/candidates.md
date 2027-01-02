@@ -30,7 +30,7 @@ Una cuenta que aún no llena su perfil recibe 404 con el mensaje "Completa tu pe
 | `company`, `position` | `institution`, `degree` | Sí | Hasta 120 caracteres cada uno |
 | `description` | | No | Hasta 2000 caracteres |
 | | `field` | No | Hasta 120 caracteres |
-| `startDate` | `startDate` | Sí | `AAAA-MM-DD`, desde 1900 |
+| `startDate` | `startDate` | Sí | `AAAA-MM-DD`, desde 1900 y hasta diez años después del actual |
 | `endDate` | `endDate` | No | Igual, y no anterior a `startDate`. En null, sigue en curso |
 
 Las listas van de `startDate` más reciente a más antigua y, si empatan, primero la última que se creó. El perfil las trae en ese mismo orden.
@@ -355,7 +355,7 @@ HTTP/1.1 204 No Content
 - Rol: CANDIDATE
 - Body: `multipart/form-data` con la imagen en `file`: JPG, PNG o WebP de hasta 3 MB
 - 200: `CandidateProfile`, con el `photoFileId` nuevo
-- Errores: 400 VALIDATION_ERROR (sin archivo) · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE
+- Errores: 400 VALIDATION_ERROR (sin archivo, o una imagen dañada o con demasiados píxeles) · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 429 RATE_LIMITED
 - Ejemplo:
 
 ```http
@@ -377,7 +377,7 @@ La respuesta es la misma del `GET /candidates/me`, con `photoFileId`.
 - Rol: CANDIDATE
 - Body: `multipart/form-data` con el CV en `file`: PDF de hasta 5 MB
 - 201: `Resume`, ya vigente
-- Errores: 400 VALIDATION_ERROR (sin archivo) · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE
+- Errores: 400 VALIDATION_ERROR (sin archivo) · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 429 RATE_LIMITED
 - Ejemplo:
 
 ```http

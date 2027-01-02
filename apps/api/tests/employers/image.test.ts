@@ -2,10 +2,11 @@ import type { ImageShape } from '@swipzen/shared/common'
 import { EmployerProfileSchema } from '@swipzen/shared/employer'
 import request from 'supertest'
 import { describe, expect, it } from 'vitest'
+import { cleanImage } from '../../src/storage/cleanImage'
 import { testApp } from '../helpers/app'
 import { loginAs } from '../helpers/auth'
 import { testPrisma } from '../helpers/db'
-import { sampleFile } from '../helpers/factories'
+import { createJobOffer, sampleFile } from '../helpers/factories'
 import { loginWithoutProfile, raceOnProfiles, trackNewFiles, type AuthHeaders } from './helpers'
 
 const MB = 1024 * 1024
@@ -56,7 +57,7 @@ describe('POST /employers/me/image', () => {
       const image = await getFile(imageFileId)
       expect(image.status).toBe(200)
       expect(image.headers['content-type']).toBe('image/png')
-      expect(image.body).toEqual(png)
+      expect(image.body).toEqual(await cleanImage(png))
       const { kind } = await testPrisma.file.findUniqueOrThrow({ where: { id: imageFileId } })
       expect(kind).toBe('COMPANY_IMAGE')
     },
@@ -77,6 +78,18 @@ describe('POST /employers/me/image', () => {
     const { userId, headers } = await loginAs('EMPLOYER')
     const results = await raceOnProfiles([sendImage(headers), sendImage(headers)])
     expect(results.map((res) => res.status)).toEqual([200, 200])
+    await expectOnlyCurrentImage(userId)
+  })
+
+  it('si el cambio falla en la base, sigue la imagen anterior y no sobra la nueva', async () => {
+    const { userId, profileId, headers } = await loginAs('EMPLOYER')
+    const { imageFileId } = (await sendImage(headers, 'WIDE')).body
+    // Un archivo que usa una oferta no se puede borrar: la transacción falla en su último paso.
+    const job = await createJobOffer(profileId)
+    await testPrisma.jobOffer.update({ where: { id: job.id }, data: { imageFileId } })
+    expect((await sendImage(headers, 'SQUARE')).status).toBe(500)
+    const profile = await request(app).get(`/api/v1/employers/${profileId}`)
+    expect(profile.body).toMatchObject({ imageFileId, imageShape: 'WIDE' })
     await expectOnlyCurrentImage(userId)
   })
 

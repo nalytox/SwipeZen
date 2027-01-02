@@ -1,5 +1,6 @@
 export * from './application'
 export * from './job-offer'
+export * from './job-questions'
 export * from './job-status'
 export * from './match'
 export * from './profile'

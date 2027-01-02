@@ -1,21 +1,36 @@
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getApplicants } from '../../../src/api/employer/applications'
-import { getJob } from '../../../src/api/employer/jobs'
-import { ApiRequestError } from '../../../src/api/client'
+import {
+  getApplicants,
+  getApplication,
+  reviewApplication,
+} from '../../../src/api/employer/applications'
+import { getJob, getJobs } from '../../../src/api/employer/jobs'
+import { getMatches } from '../../../src/api/employer/matches'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
+import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import { mountEmployer } from './mountEmployer'
 import { SAMPLE_APPLICANTS } from './sampleApplicants'
 
 vi.mock('../../../src/api/employer/applications')
 vi.mock('../../../src/api/employer/jobs')
+vi.mock('../../../src/api/employer/matches')
 
 type Page = Paginated<ApplicationForEmployer>
 
 const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
-const NOT_SAVED = 'Tus decisiones aún no se guardan.'
+const ALREADY_REVIEWED = new ApiRequestError(409, 'ALREADY_REVIEWED', 'Ya fue evaluada.')
+const notSaved = (number: number) =>
+  `No sabemos si se guardó tu decisión sobre Persona ${number} Solbrisa. Si su tarjeta vuelve a aparecer, decide de nuevo.`
+
+const { toasts, dismiss } = useToast()
+const messages = () => toasts.value.map(({ kind, message }) => [kind, message])
+
+// Stands in for performance.now: a click right after a decision does not count.
+let now = 0
 const JOB = SAMPLE_APPLICANTS[0]!.jobOffer
 const OTHER_JOB = { id: 'e51bfb9d-9cf9-4867-aaa3-b0a2f774bd4f', title: 'Soporte' }
 const pathOf = (jobId: string) => `/empresa/ofertas/${jobId}/postulantes`
@@ -40,25 +55,31 @@ async function open(jobId = JOB.id) {
   const main = wrapper.get('main')
   const card = () => main.get('[data-swipe-card]')
   const name = () => card().get('h2').text()
-  const click = async (text: string) => {
+  const clickNow = async (text: string) => {
     await main
       .findAll('button')
       .find((button) => button.text() === text)!
       .trigger('click')
     await flushPromises()
   }
+  const click = async (text: string) => {
+    now += 500
+    await clickNow(text)
+  }
   const deckLabel = () => main.get('section').attributes('aria-label')
-  return { wrapper, router, main, card, name, click, deckLabel }
+  return { wrapper, router, main, card, name, click, clickNow, deckLabel }
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
   // Reduced motion: the deck changes card at once.
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
-  // Half a second between clicks: one that comes sooner does not count.
-  let now = 0
-  vi.spyOn(performance, 'now').mockImplementation(() => (now += 500))
   vi.mocked(getApplicants).mockResolvedValue(page([1, 2]))
+  // Some tests leave the deck for Matches.
+  vi.mocked(getMatches).mockResolvedValue({ items: [], nextCursor: null })
+  vi.mocked(getJobs).mockResolvedValue([])
 })
 
 enableAutoUnmount(afterEach)
@@ -66,6 +87,7 @@ enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  for (const { id } of [...toasts.value]) dismiss(id)
 })
 
 describe('mazo de postulantes', () => {
@@ -108,10 +130,10 @@ describe('mazo de postulantes', () => {
     expect(deckLabel()).toBe(`Postulantes de ${JOB.title}`)
   })
 
-  it('dice que las decisiones aún no se guardan', async () => {
+  it('ya no avisa que las decisiones no se guardan', async () => {
     const { main } = await open()
 
-    expect(main.get('[role="note"]').text()).toBe(NOT_SAVED)
+    expect(main.find('[role="note"]').exists()).toBe(false)
   })
 
   it('pide la página siguiente con el cursor cuando quedan tres, una sola vez', async () => {
@@ -236,5 +258,270 @@ describe('mazo de postulantes', () => {
     await flushPromises()
 
     expect(signal.aborted).toBe(true)
+  })
+})
+
+describe('decidir en el mazo', () => {
+  it.each([
+    ['Aceptar', 'ACCEPT'],
+    ['Rechazar', 'REJECT'],
+  ])('%s guarda la decisión y la tarjeta sale sin esperar', async (button, decision) => {
+    vi.mocked(reviewApplication).mockReturnValue(deferred<ApplicationForEmployer>().promise)
+    const { name, click } = await open()
+
+    await click(button)
+
+    expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(applicant(1).id, decision)
+    expect(name()).toBe('Persona 2 Solbrisa')
+    expect(messages()).toEqual([])
+  })
+
+  it.each([
+    ['ArrowRight', 'ACCEPT'],
+    ['ArrowLeft', 'REJECT'],
+  ])('la flecha %s también guarda', async (key, decision) => {
+    const { card } = await open()
+
+    await card().trigger('keydown', { key })
+    await flushPromises()
+
+    expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(applicant(1).id, decision)
+  })
+
+  it('si no se sabe si se guardó, la tarjeta vuelve detrás de la que está a la vista', async () => {
+    vi.mocked(getApplicants).mockResolvedValue(page([1, 2, 3]))
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { name, click } = await open()
+    await click('Aceptar')
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(name()).toBe('Persona 2 Solbrisa')
+    expect(messages()).toEqual([['error', notSaved(1)]])
+
+    await click('Aceptar')
+    expect(name()).toBe('Persona 1 Solbrisa')
+    await click('Rechazar')
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(1).id, 'REJECT')
+    expect(name()).toBe('Persona 3 Solbrisa')
+  })
+
+  it('si no quedaba ninguna a la vista, la que vuelve aparece', async () => {
+    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+    vi.mocked(reviewApplication).mockRejectedValue(OFFLINE)
+    const { name, click } = await open()
+
+    await click('Aceptar')
+
+    expect(name()).toBe('Persona 1 Solbrisa')
+  })
+
+  it('si ya estaba resuelta avisa y no vuelve', async () => {
+    vi.mocked(reviewApplication).mockRejectedValue(ALREADY_REVIEWED)
+    const { name, click } = await open()
+
+    await click('Aceptar')
+
+    expect(name()).toBe('Persona 2 Solbrisa')
+    expect(messages()).toEqual([['info', 'Ya habías respondido a Persona 1 Solbrisa.']])
+  })
+
+  it('de dos decisiones seguidas solo vuelve la que falla', async () => {
+    const first = deferred<ApplicationForEmployer>()
+    const second = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    const { main, name, click } = await open()
+    await click('Aceptar')
+    await click('Rechazar')
+
+    second.resolve(applicant(2))
+    first.reject(OFFLINE)
+    await flushPromises()
+
+    expect(name()).toBe('Persona 1 Solbrisa')
+    expect(messages()).toEqual([['error', notSaved(1)]])
+    await click('Aceptar')
+    expect(main.find('[data-swipe-card]').exists()).toBe(false)
+  })
+
+  it('al cambiar de oferta y volver no olvida la decisión en camino', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { router, name, click } = await open()
+    await click('Aceptar')
+
+    vi.mocked(getApplicants).mockResolvedValueOnce({
+      items: [applicant(9, OTHER_JOB)],
+      nextCursor: null,
+    })
+    await router.push(pathOf(OTHER_JOB.id))
+    await flushPromises()
+    await router.push(pathOf(JOB.id))
+    await flushPromises()
+    expect(name()).toBe('Persona 2 Solbrisa')
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(name()).toBe('Persona 2 Solbrisa')
+    await click('Aceptar')
+    expect(name()).toBe('Persona 1 Solbrisa')
+  })
+
+  it('si la persona ya salió, el aviso aparece igual', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { router, click } = await open()
+    await click('Aceptar')
+
+    vi.mocked(getJob).mockRejectedValue(OFFLINE)
+    await router.push('/empresa/matches')
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(messages()).toEqual([['error', notSaved(1)]])
+  })
+})
+
+describe('clics seguidos en el mazo', () => {
+  it('un segundo clic antes de medio segundo no decide sobre la persona siguiente', async () => {
+    const { name, click, clickNow } = await open()
+    await click('Aceptar')
+
+    now += 499
+    await clickNow('Aceptar')
+    await clickNow('Rechazar')
+    expect(reviewApplication).toHaveBeenCalledOnce()
+    expect(name()).toBe('Persona 2 Solbrisa')
+
+    now += 1
+    await clickNow('Rechazar')
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(2).id, 'REJECT')
+  })
+
+  it.each([
+    ['tampoco abre el detalle de la persona siguiente', [1, 2]],
+    ['con la última persona, tampoco sale de la pantalla', [1]],
+  ])('%s ni recarga la página', async (_, people) => {
+    vi.mocked(getApplicants).mockResolvedValue(page(people))
+    const { router, main, click } = await open()
+    await click('Aceptar')
+    const push = vi.spyOn(router, 'push')
+
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    main.get('section a').element.dispatchEvent(event)
+
+    expect(push).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('un clic que venía en camino no decide sobre la tarjeta que acaba de volver', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+    const { name, click, clickNow } = await open()
+    await click('Aceptar')
+
+    now += 5000
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(name()).toBe('Persona 1 Solbrisa')
+    await clickNow('Rechazar')
+    expect(reviewApplication).toHaveBeenCalledOnce()
+
+    await click('Rechazar')
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(1).id, 'REJECT')
+  })
+
+  it('si la tarjeta vuelve detrás de otra, un clic sobre la que está a la vista sí cuenta', async () => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { click, clickNow } = await open()
+    await click('Aceptar')
+
+    now += 5000
+    answer.reject(OFFLINE)
+    await flushPromises()
+    await clickNow('Rechazar')
+
+    expect(reviewApplication).toHaveBeenLastCalledWith(applicant(2).id, 'REJECT')
+  })
+
+  it('las flechas no esperan', async () => {
+    const { card, click } = await open()
+    await click('Aceptar')
+
+    await card().trigger('keydown', { key: 'ArrowRight' })
+
+    expect(reviewApplication).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('una postulación que ya estaba respondida', () => {
+  it.each([
+    ['ACCEPTED', 'Ya habías aceptado a'],
+    ['MATCH', 'Ya habías aceptado a'],
+    ['REJECTED', 'Ya habías rechazado a'],
+    ['WITHDRAWN', 'Ya habías respondido a'],
+  ] as const)('con %s el aviso dice la respuesta que vale', async (status, notice) => {
+    vi.mocked(reviewApplication)
+      .mockRejectedValueOnce(OFFLINE)
+      .mockRejectedValueOnce(ALREADY_REVIEWED)
+    vi.mocked(getApplication).mockResolvedValue({ ...applicant(1), status })
+    vi.mocked(getApplicants).mockResolvedValue(page([1]))
+    const { main, click } = await open()
+    await click('Aceptar')
+    for (const { id } of [...toasts.value]) dismiss(id)
+
+    await click('Rechazar')
+
+    expect(vi.mocked(getApplication).mock.calls[0]![0]).toBe(applicant(1).id)
+    expect(messages()).toEqual([['info', `${notice} Persona 1 Solbrisa.`]])
+    expect(main.find('[data-swipe-card]').exists()).toBe(false)
+  })
+
+  it('si no se puede saber, lo dice igual', async () => {
+    vi.mocked(reviewApplication).mockRejectedValue(ALREADY_REVIEWED)
+    vi.mocked(getApplication).mockRejectedValue(OFFLINE)
+    const { click } = await open()
+
+    await click('Aceptar')
+
+    expect(messages()).toEqual([['info', 'Ya habías respondido a Persona 1 Solbrisa.']])
+  })
+})
+
+describe('si entretanto entra otra cuenta', () => {
+  it.each([
+    ['no se sabe si se guardó', OFFLINE],
+    ['ya estaba respondida', ALREADY_REVIEWED],
+  ])('una decisión que falla porque %s no avisa ahí', async (_case, failure) => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { click } = await open()
+    await click('Aceptar')
+
+    startNewSession()
+    answer.reject(failure)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
+    expect(getApplication).not.toHaveBeenCalled()
+  })
+
+  it('tampoco si entra mientras se averigua la respuesta que vale', async () => {
+    const standing = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockRejectedValueOnce(ALREADY_REVIEWED)
+    vi.mocked(getApplication).mockReturnValueOnce(standing.promise)
+    const { click } = await open()
+    await click('Aceptar')
+
+    startNewSession()
+    standing.resolve({ ...applicant(1), status: 'ACCEPTED' })
+    await flushPromises()
+
+    expect(messages()).toEqual([])
   })
 })

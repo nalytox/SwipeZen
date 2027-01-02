@@ -9,10 +9,13 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import * as authApi from '../api/auth'
 import { ApiRequestError, configureAuth, startNewSession } from '../api/client'
+import { isNative } from '../native/platform'
 import { LOGIN_PATH } from '../router/guards'
 
 function isUnauthorized(error: unknown): boolean {
-  return error instanceof ApiRequestError && error.status === 401
+  if (!(error instanceof ApiRequestError) || error.status !== 401) return false
+  // The app still has its token after the 401 of a proxy on the way, so the session goes on.
+  return !isNative() || error.code === 'UNAUTHENTICATED'
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -20,21 +23,27 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const user = ref<AuthUser | null>(null)
 
+  // The session may still be alive, but the API could not be asked. The app offers to try again.
+  const restoreFailed = ref(false)
+
   const isAuthenticated = computed(() => accessToken.value !== null && user.value !== null)
   const role = computed<Role | null>(() => user.value?.role ?? null)
 
   let sessionEpoch = 0
   let refreshInFlight: Promise<boolean> | null = null
   let restorePromise: Promise<boolean> | null = null
+  let signInsRunning = 0
 
   function setSession(session: AuthResponse): void {
     accessToken.value = session.accessToken
     user.value = session.user
+    restoreFailed.value = false
   }
 
   function clearSession(): void {
     accessToken.value = null
     user.value = null
+    restoreFailed.value = false
   }
 
   // A refresh still running belongs to the previous session: its answer must not touch this one.
@@ -46,16 +55,30 @@ export const useAuthStore = defineStore('auth', () => {
     else clearSession()
   }
 
-  async function login(input: LoginInput): Promise<void> {
-    changeSession(await authApi.login(input))
+  // Whoever is signing in is not asking for the previous session: one that is on its way back must
+  // not open now, nor try again until this ends.
+  async function signIn(request: () => Promise<AuthResponse>): Promise<void> {
+    sessionEpoch++
+    refreshInFlight = null
+    restorePromise = null
+    signInsRunning++
+    try {
+      changeSession(await request())
+    } finally {
+      signInsRunning--
+    }
   }
 
-  async function register(input: RegisterInput): Promise<void> {
-    changeSession(await authApi.register(input))
+  function login(input: LoginInput): Promise<void> {
+    return signIn(() => authApi.login(input))
   }
 
-  // Rejects and keeps the session if the API did not close it: the cookie would still be alive, so
-  // a reload would bring back a session the user believes closed.
+  function register(input: RegisterInput): Promise<void> {
+    return signIn(() => authApi.register(input))
+  }
+
+  // On the web it rejects and keeps the session if the API did not close it: the cookie would still
+  // be alive, so a reload would bring back a session the user believes closed.
   async function logout(): Promise<void> {
     try {
       await authApi.logout()
@@ -96,7 +119,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function restore(): Promise<boolean> {
-    restorePromise ??= refresh()
+    if (signInsRunning > 0) return Promise.resolve(isAuthenticated.value)
+    const epoch = sessionEpoch
+    restorePromise ??= refresh().catch((error: unknown) => {
+      if (epoch === sessionEpoch) {
+        restorePromise = null
+        restoreFailed.value = !isAuthenticated.value
+      }
+      throw error
+    })
     return restorePromise
   }
 
@@ -125,6 +156,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     isAuthenticated,
     role,
+    restoreFailed,
     login,
     register,
     logout,

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { simulateReview } from '../../pages/employer/applications'
 import { loginAs, menu, SEED_EMPLOYER } from '../../support/auth'
 import { setTextSize } from '../../support/textSize'
 
@@ -15,6 +16,7 @@ async function openDeck(page: Page, width: number, height: number) {
 test('en un celular chico los botones del mazo quedan sobre el menú, sin bajar la página', async ({
   page,
 }) => {
+  await simulateReview(page)
   await openDeck(page, 320, 568)
 
   const nav = (await menu(page, 'Empresa').boundingBox())!
@@ -24,8 +26,11 @@ test('en un celular chico los botones del mazo quedan sobre el menú, sin bajar 
     expect(button.y + button.height, name).toBeLessThanOrEqual(nav.y)
   }
 
+  const onCard = page.getByRole('heading', { level: 2 })
+  const first = await onCard.textContent()
   await page.getByRole('button', { name: 'Aceptar' }).click()
-  await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
+  await expect(onCard).not.toHaveText(first!)
+  await expect(onCard).toBeVisible()
 })
 
 for (const [percent, width, height] of [

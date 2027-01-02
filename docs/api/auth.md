@@ -21,6 +21,7 @@ El access token dura 15 minutos y va en `Authorization: Bearer <token>`. El refr
 - Iniciar sesión o registrarse cierra la sesión de la cookie que llegue, porque la nueva la reemplaza. El móvil no manda cookie: si en ese momento ya tiene un refresh token guardado, llama antes a logout con él.
 - Un 401 no toca la cookie.
 - Cerrar sesión, cambiar la contraseña o detectar un token repetido no anula los access tokens ya entregados. Sirven hasta que vencen, así que el cliente tiene que descartarlos.
+- Las sesiones y los enlaces vencidos se borran solos: las sesiones, cuando alguien entra o se registra; los enlaces, cuando alguien pide uno.
 - La cookie lleva `HttpOnly`, `SameSite=Lax`, `Path=/api/v1/auth`, `Max-Age` de 30 días y, en producción, `Secure`.
 
 ## Límite de intentos
@@ -59,7 +60,7 @@ Set-Cookie: swipzen_refresh=pR0x...; Max-Age=2592000; Path=/api/v1/auth; Expires
 - Body: `LoginInput`
 - 200: `AuthResponse`
 - Errores: 400 VALIDATION_ERROR · 401 INVALID_CREDENTIALS · 429 RATE_LIMITED
-- El 401 es el mismo si la contraseña no coincide o si la cuenta no existe.
+- El 401 es el mismo si la contraseña no coincide, si la cuenta no existe o si la contraseña cambió mientras se revisaba.
 - Ejemplo, en modo móvil:
 
 ```http
@@ -127,6 +128,7 @@ HTTP/1.1 204 No Content
 - 204, exista o no la cuenta
 - Errores: 400 VALIDATION_ERROR · 429 RATE_LIMITED
 - Si la cuenta existe, le llega un correo con el enlace `<primer origen de WEB_ORIGIN>/recuperar?token=<token>`. Dura 1 hora y sirve una vez.
+- A cada cuenta le llegan a lo más 3 enlaces cada 15 minutos, sin importar desde qué IP se pidan. Pasado el tope también responde 204, y los enlaces anteriores siguen sirviendo.
 - Responde antes de mandar el correo: si el envío falla, queda en el log de la API y aquí no se nota.
 - Ejemplo:
 
@@ -144,7 +146,7 @@ HTTP/1.1 204 No Content
 ### POST /auth/reset-password
 - Rol: público, con el token del correo
 - Body: `ResetPasswordInput`
-- 204. Cambia la contraseña, anula los demás enlaces y cierra todas las sesiones de la cuenta
+- 204. Cambia la contraseña, anula los demás enlaces y cierra todas las sesiones de la cuenta, también la de un login con la contraseña anterior que venía en camino
 - Errores: 400 VALIDATION_ERROR · 400 TOKEN_INVALID (usado, vencido o inexistente) · 429 RATE_LIMITED
 - Un VALIDATION_ERROR no gasta el token. Un 204 no abre sesión: después toca iniciar sesión con la contraseña nueva.
 - Ejemplo:

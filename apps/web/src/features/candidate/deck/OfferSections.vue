@@ -29,7 +29,7 @@ const place = computed(() =>
         <p class="mt-2 leading-[1.55] whitespace-pre-line">{{ section.text }}</p>
       </section>
     </div>
-    <AppCard v-if="offer.questions.length > 0" as="section">
+    <AppCard v-if="offer.questions.length > 0" as="section" class="px-[24px]!">
       <h2 class="text-lg font-semibold">Te van a preguntar</h2>
       <ul class="mt-3 flex flex-col gap-3">
         <li v-for="question in offer.questions" :key="question.id">{{ question.text }}</li>

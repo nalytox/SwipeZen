@@ -2,7 +2,7 @@ import type { CandidateProfile } from '@swipzen/shared/candidate'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { routes } from '../../../src/router'
 import { useAuthStore } from '../../../src/stores/auth'
 
@@ -53,9 +53,14 @@ export const PROFILE: CandidateProfile = {
 export const NOT_FOUND = new ApiRequestError(404, 'NOT_FOUND', 'No encontramos lo que buscas.')
 export const OFFLINE = new ApiRequestError(0, 'INTERNAL', 'No pudimos conectar con el servidor.')
 
+// The API answered, so it is certain that it did not save.
+export const REFUSED = new ApiRequestError(429, 'RATE_LIMITED', 'Demasiados intentos.')
+
 export async function mountProfile(path = '/candidato/perfil') {
   const pinia = createPinia()
   setActivePinia(pinia)
+  // As a login does: what another test left running belongs to another session.
+  startNewSession()
   useAuthStore().user = {
     id: '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13',
     email: 'rocio@example.com',
@@ -97,6 +102,7 @@ export async function mountProfile(path = '/candidato/perfil') {
   }
   return {
     main,
+    router,
     leave: () => wrapper.unmount(),
     dialog,
     button,

@@ -2,6 +2,7 @@
 import type { JobStatus } from '@swipzen/shared/common'
 import type { JobOfferSummary } from '@swipzen/shared/employer'
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getJobs } from '../../../api/employer/jobs'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppCard from '../../../components/ui/AppCard.vue'
@@ -16,28 +17,39 @@ import { apiErrorMessage } from '../../auth/formErrors'
 import { describeJob } from '../format'
 import JobToReview from './JobToReview.vue'
 
-const FILTERS: { value: JobStatus; label: string }[] = [
-  { value: 'ACTIVE', label: 'Activas' },
-  { value: 'PAUSED', label: 'Pausadas' },
-  { value: 'DRAFT', label: 'Borradores' },
-  { value: 'CLOSED', label: 'Cerradas' },
+// `slug` is how it is written in the address.
+const FILTERS: { value: JobStatus; label: string; slug: string }[] = [
+  { value: 'ACTIVE', label: 'Activas', slug: 'activas' },
+  { value: 'PAUSED', label: 'Pausadas', slug: 'pausadas' },
+  { value: 'DRAFT', label: 'Borradores', slug: 'borradores' },
+  { value: 'CLOSED', label: 'Cerradas', slug: 'cerradas' },
 ]
 // Up to this many, all of them are found at a glance.
 const MAX_UNFILTERED = 6
 
+const route = useRoute()
+const router = useRouter()
 const root = useTemplateRef<HTMLElement>('root')
 // null until the API answers.
 const jobs = ref<JobOfferSummary[] | null>(null)
 const loadError = ref<string | null>(null)
-// Not '', which AppSelect keeps for its disabled placeholder.
-const filter = ref('ALL')
-
 const presentFilters = computed(() =>
   FILTERS.filter(({ value }) => jobs.value?.some(({ status }) => status === value)),
 )
 const canFilter = computed(
   () => (jobs.value?.length ?? 0) > MAX_UNFILTERED && presentFilters.value.length > 1,
 )
+// It lives in the address, to still be there after going back or reloading. Without a selector on
+// the screen there would be no way to remove it. Not '', which AppSelect keeps for its placeholder.
+const filter = computed(() => {
+  const asked = presentFilters.value.find(({ slug }) => slug === route.query.estado)
+  return canFilter.value && asked ? asked.value : 'ALL'
+})
+
+function changeFilter(value: string) {
+  const slug = FILTERS.find((option) => option.value === value)?.slug
+  void router.replace({ query: slug ? { estado: slug } : {} })
+}
 const shown = computed(
   () => jobs.value?.filter(({ status }) => filter.value === 'ALL' || filter.value === status) ?? [],
 )
@@ -93,9 +105,10 @@ void load()
     <template v-else>
       <SplitCard v-if="canFilter" tone="fields" class="mb-3.5 lg:mb-5 lg:max-w-80">
         <AppSelect
-          v-model="filter"
+          :model-value="filter"
           label="Mostrar"
           :options="[{ value: 'ALL', label: 'Todas' }, ...presentFilters]"
+          @update:model-value="changeFilter"
         />
       </SplitCard>
 

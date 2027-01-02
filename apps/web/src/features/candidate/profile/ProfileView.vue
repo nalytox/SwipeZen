@@ -4,6 +4,7 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { z } from 'zod'
 import { getOwnProfile } from '../../../api/candidate/profile'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import ErrorState from '../../../components/ui/ErrorState.vue'
@@ -21,6 +22,9 @@ import ProfileForm from './ProfileForm.vue'
 import { isNotFound } from './profileItems'
 import { describeMissing } from './requirements'
 import ResumeSection from './ResumeSection.vue'
+import { forgetLostAnswer, hasLostAnswer, waitForSaves } from './runningSaves'
+
+const STILL_SAVING = 'Tus últimos cambios aún se están guardando. Espera un momento y reintenta.'
 
 const profile = ref<CandidateProfile | null>(null)
 // Apart from the profile, so that an answer about its data that left before the upload does not bring
@@ -45,10 +49,11 @@ const photoFileId = computed({
 
 const fullName = computed(() => `${profile.value?.firstName} ${profile.value?.lastName}`)
 
-// As in EmptyState, only as big as the longest word fits: 6.2 em for 11 letters.
+// As in EmptyState, only as big as the longest word fits: 6.2 em for 11 letters. A word too long even
+// for that breaks before it gets too small to read.
 const nameSize = computed(() => {
   const longest = Math.max(...fullName.value.split(/[\s-]+/).map((word) => word.length))
-  return `min(var(--text-3xl), (100cqw - 3rem) / ${Math.max(6.2, longest * 0.6)})`
+  return `max(0.75rem, min(var(--text-3xl), (100cqw - 3rem) / ${Math.max(6.2, longest * 0.6)}))`
 })
 
 const toComplete = computed(() => describeMissing(profile.value, resumes.value))
@@ -77,8 +82,17 @@ const facts = computed(() => [
 async function load() {
   loading.value = true
   loadError.value = null
-  const photoBefore = uploadedPhoto.value
+  const session = currentSession()
   try {
+    // With what was there before, saving again would undo the save that is on its way.
+    const isSaved = await waitForSaves()
+    if (session !== currentSession()) return
+    if (!isSaved) {
+      loadError.value = STILL_SAVING
+      return
+    }
+    forgetLostAnswer()
+    const photoBefore = uploadedPhoto.value
     profile.value = await getOwnProfile()
     // This answer already knows that photo, unless it was uploaded while the answer was on its way.
     if (uploadedPhoto.value === photoBefore) uploadedPhoto.value = null
@@ -87,8 +101,38 @@ async function load() {
     if (isNotFound(error)) profile.value = null
     else loadError.value = apiErrorMessage(error)
   } finally {
-    loading.value = false
+    // If the session ended, the empty form would show up while the login page arrives.
+    if (session === currentSession()) loading.value = false
   }
+}
+
+// The button is about to go, so the focus waits in the title.
+async function reload() {
+  root.value?.querySelector('h1')?.focus()
+  await load()
+}
+
+// Closing a form or a dialog, whatever it did.
+async function onClosed() {
+  if (hasLostAnswer()) await replacePage()
+}
+
+async function replacePage() {
+  void load()
+  await nextTick()
+  // Everything else on the page is about to be replaced.
+  root.value?.querySelector('h1')?.focus()
+}
+
+// Saving replaces the whole profile: starting from old data would undo what another tab saved.
+async function edit() {
+  editing.value = true
+  await reload()
+  // Nobody is waiting for the form if they left or the session ended.
+  if (!loadError.value || !root.value || !auth.user) return
+  toast.show(`No pudimos abrir tu perfil. ${loadError.value}`, 'error')
+  loadError.value = null
+  await closeForm()
 }
 
 async function closeForm() {
@@ -97,17 +141,20 @@ async function closeForm() {
   root.value?.querySelector<HTMLElement>('[data-edit-profile]')?.focus()
 }
 
+async function onCancel() {
+  await closeForm()
+  await onClosed()
+}
+
 function onSaved(saved: CandidateProfile) {
   profile.value = saved
+  forgetLostAnswer()
   void closeForm()
 }
 
 async function onGone() {
   toast.show('Eso ya no existe. Actualizamos tu perfil.', 'error')
-  void load()
-  await nextTick()
-  // Everything else on the page is about to be replaced.
-  root.value?.querySelector('h1')?.focus()
+  await replacePage()
 }
 
 void load()
@@ -130,22 +177,27 @@ void load()
       class="max-w-3xl"
       title="No pudimos cargar tu perfil"
       :description="loadError"
-      @retry="load"
+      @retry="reload"
     />
     <ProfileForm
       v-else-if="!profile || editing"
       class="max-w-3xl"
       :profile="profile"
       @saved="onSaved"
-      @cancel="closeForm"
+      @cancel="onCancel"
     />
     <!-- Hidden and not removed while editing or loading again: an upload still running in the photo or
          the CV has to end up here. On a phone the facts go before them: they have nothing to focus, so
-         the keyboard keeps the order of the screen. -->
+         the keyboard keeps the order of the screen. With the button that is fixed below, room for it,
+         or it covers the control that Tab reaches. -->
     <div
       v-if="profile"
       v-show="isSheetShown"
       class="flex flex-col gap-3.5 lg:grid lg:grid-cols-[28.5rem_minmax(0,1fr)] lg:items-start lg:gap-20"
+      :class="
+        canContinue &&
+        'max-lg:tall:[&_:is(button,input)]:scroll-mb-[calc(var(--spacing-menu)+8rem)]'
+      "
     >
       <div class="contents flex-col gap-3.5 lg:flex">
         <template v-if="isSheetShown">
@@ -161,7 +213,7 @@ void load()
             </p>
             <template #actions>
               <!-- The focus comes here after saving, and the margin brings the title into view. -->
-              <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="editing = true">
+              <AppButton data-edit-profile class="scroll-mt-[50dvh]" @click="edit">
                 <span>Editar<span class="sr-only"> perfil</span></span>
               </AppButton>
             </template>
@@ -205,8 +257,18 @@ void load()
           </div>
         </dl>
 
-        <ExperienceSection v-model="profile.experiences" class="max-lg:order-2" @gone="onGone" />
-        <EducationSection v-model="profile.educations" class="max-lg:order-2" @gone="onGone" />
+        <ExperienceSection
+          v-model="profile.experiences"
+          class="max-lg:order-2"
+          @gone="onGone"
+          @closed="onClosed"
+        />
+        <EducationSection
+          v-model="profile.educations"
+          class="max-lg:order-2"
+          @gone="onGone"
+          @closed="onClosed"
+        />
       </div>
     </div>
     <!-- Always in sight, because the CV is far from the top of the page. White, because the page

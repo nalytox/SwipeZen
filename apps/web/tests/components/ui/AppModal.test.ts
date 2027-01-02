@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import AppButton from '../../../src/components/ui/AppButton.vue'
 import AppModal from '../../../src/components/ui/AppModal.vue'
+import { useToast } from '../../../src/composables/useToast'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -33,10 +34,10 @@ describe('AppModal', () => {
     wrapper.unmount()
   })
 
-  it('emite update:open con false con el botón Cerrar', () => {
+  it('emite update:open con false con el botón Volver', () => {
     const wrapper = mountModal()
     const buttons = Array.from(document.body.querySelectorAll('button'))
-    buttons.find((button) => button.textContent.trim() === 'Cerrar')?.click()
+    buttons.find((button) => button.textContent.trim() === 'Volver')?.click()
     expect(wrapper.emitted('update:open')).toEqual([[false]])
     wrapper.unmount()
   })
@@ -46,6 +47,18 @@ describe('AppModal', () => {
     const backdrop = document.body.querySelector<HTMLElement>('[data-modal-backdrop]')
     backdrop?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(wrapper.emitted('update:open')).toEqual([[false]])
+    wrapper.unmount()
+  })
+
+  it('al abrirse cierra los avisos anteriores, que en un teléfono lo tapan', async () => {
+    const { toasts, show } = useToast()
+    const wrapper = mountModal(false)
+    show('Guardado')
+    expect(toasts.value).toHaveLength(1)
+    await wrapper.setProps({ open: true })
+    expect(toasts.value).toHaveLength(0)
+    show('No pudimos guardar', 'error')
+    expect(toasts.value).toHaveLength(1)
     wrapper.unmount()
   })
 
@@ -127,7 +140,7 @@ describe('AppModal', () => {
         new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
       )
 
-      expect(document.activeElement?.textContent?.trim()).toBe('Cerrar')
+      expect(document.activeElement?.textContent?.trim()).toBe('Volver')
       wrapper.unmount()
     })
   })

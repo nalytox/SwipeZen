@@ -1,8 +1,10 @@
 import type { FeedFilters } from '@swipzen/shared/candidate'
-import type { JobOfferCard } from '@swipzen/shared/common'
+import type { JobOfferCard, SwipeDirection } from '@swipzen/shared/common'
 import { computed, onScopeDispose, readonly, ref, shallowRef, watch, type Ref } from 'vue'
 import { getFeed } from '../../../api/candidate/feed'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { decisionsInFlight, saveDecision } from './decisions'
+import { swipeFailure } from './swipeFailure'
 
 const NEXT_PAGE_AT = 3
 
@@ -15,6 +17,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
   // Kept when the filters change: the API may build the new list before saving a decision that is
   // still on its way, and if that one fails, its offer has to come back.
   const decided = ref(new Set<string>())
+  const settledDecisions = ref(0)
   let controller = new AbortController()
 
   const remaining = computed(() => offers.value.filter(({ id }) => !decided.value.has(id)))
@@ -34,6 +37,41 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     } finally {
       if (!signal.aborted) loading.value = false
     }
+  }
+
+  // Behind the card in view: on top of it, a tap already on its way would decide on another offer.
+  function restore(id: string) {
+    const shown = remaining.value[0]
+    const returning = offers.value.find((offer) => offer.id === id)
+    decided.value.delete(id)
+    if (!shown || !returning) return
+    const others = offers.value.filter((offer) => offer !== returning)
+    others.splice(others.indexOf(shown) + 1, 0, returning)
+    offers.value = others
+  }
+
+  async function follow(id: string, request: Promise<unknown>) {
+    decided.value.add(id)
+    try {
+      await request
+    } catch (cause) {
+      const { kind } = swipeFailure(cause, '', false)
+      if (kind === 'profile' || kind === 'unsaved') {
+        restore(id)
+        return
+      }
+    }
+    settledDecisions.value++
+  }
+  // Decided on another screen, which already tells the person if it fails.
+  for (const { id, request } of decisionsInFlight('LEFT', 'RIGHT', 'APPLY')) {
+    void follow(id, request)
+  }
+
+  function decide(id: string, direction: SwipeDirection) {
+    const request = saveDecision(id, direction)
+    void follow(id, request)
+    return request
   }
 
   function restart() {
@@ -62,7 +100,7 @@ export function useFeed(filters: Readonly<Ref<FeedFilters>>) {
     error: readonly(error),
     top: computed(() => remaining.value[0]),
     retry: load,
-    markDecided: (id: string) => decided.value.add(id),
-    restore: (id: string) => decided.value.delete(id),
+    decide,
+    settledDecisions: readonly(settledDecisions),
   }
 }

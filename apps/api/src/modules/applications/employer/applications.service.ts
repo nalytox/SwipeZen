@@ -1,10 +1,10 @@
-import { InstantSchema } from '@swipzen/shared/candidate'
 import type { ApplicationForEmployer, Paginated } from '@swipzen/shared/common'
-import type { ApplicantsQuery } from '@swipzen/shared/employer'
-import { z } from 'zod'
-import type { Prisma } from '../../../generated/prisma/client'
+import type { ApplicantsQuery, ReviewInput } from '@swipzen/shared/employer'
+import { Prisma } from '../../../generated/prisma/client'
+import { decodeCursor, encodeCursor } from '../../../lib/cursor'
 import { AppError } from '../../../lib/errors'
 import { prisma } from '../../../lib/prisma'
+import { applyTransition } from '../application-status'
 
 const PAGE_SIZE = 10
 
@@ -96,23 +96,9 @@ function toApplication({
   }
 }
 
-const CursorSchema = z.tuple([InstantSchema, z.uuid()])
-
-// Guarda los valores y no la posición: la última de la página puede cambiar de estado entre medio.
-function encodeCursor({ submittedAt, id }: ApplicationForEmployer): string {
-  return Buffer.from(JSON.stringify([submittedAt, id])).toString('base64url')
-}
-
 function afterCursor(cursor: string): Prisma.ApplicationWhereInput {
-  try {
-    const json: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString())
-    const [submittedAt, id] = CursorSchema.parse(json)
-    return { OR: [{ submittedAt: { gt: submittedAt } }, { submittedAt, id: { gt: id } }] }
-  } catch {
-    throw new AppError('VALIDATION_ERROR', {
-      details: [{ path: 'cursor', message: 'El cursor no es válido.' }],
-    })
-  }
+  const [submittedAt, id] = decodeCursor(cursor)
+  return { OR: [{ submittedAt: { gt: submittedAt } }, { submittedAt, id: { gt: id } }] }
 }
 
 export async function listApplicants(
@@ -134,7 +120,10 @@ export async function listApplicants(
   })
   const items = rows.slice(0, PAGE_SIZE).map(toApplication)
   const last = items.at(-1)
-  return { items, nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last) : null }
+  return {
+    items,
+    nextCursor: last && rows.length > PAGE_SIZE ? encodeCursor(last.submittedAt, last.id) : null,
+  }
 }
 
 export async function getApplication(userId: string, id: string): Promise<ApplicationForEmployer> {
@@ -145,4 +134,30 @@ export async function getApplication(userId: string, id: string): Promise<Applic
   })
   if (!application) throw new AppError('NOT_FOUND')
   return toApplication(application)
+}
+
+export async function reviewApplication(
+  userId: string,
+  id: string,
+  { decision }: ReviewInput,
+): Promise<ApplicationForEmployer> {
+  await prisma.$transaction(async (tx) => {
+    // applyTransition no revisa de quién es (C-01).
+    const own = await tx.application.findFirst({
+      where: { id, jobOffer: { employer: { userId } } },
+      select: { jobOffer: { select: { employerId: true } } },
+    })
+    if (!own) throw new AppError('NOT_FOUND')
+    // Antes que la transición: a una ya evaluada le corresponde ALREADY_REVIEWED, no INVALID_TRANSITION.
+    await tx.applicationReview
+      .create({ data: { applicationId: id, employerId: own.jobOffer.employerId, decision } })
+      .catch((err: unknown) => {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new AppError('ALREADY_REVIEWED')
+        }
+        throw err
+      })
+    await applyTransition(tx, id, decision)
+  })
+  return getApplication(userId, id)
 }

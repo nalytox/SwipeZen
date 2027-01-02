@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { describePlace, formatSalary } from '../../../src/features/candidate/format'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describePlace, formatSalary, formatPeriod } from '../../../src/features/candidate/format'
 
 describe('formatSalary', () => {
   it.each([
@@ -22,5 +22,20 @@ describe('describePlace', () => {
     ['REMOTE', 'remoto', 'remoto'],
   ] as const)('%s en «%s»', (modality, location, expected) => {
     expect(describePlace({ modality, location })).toBe(expected)
+  })
+})
+
+describe('formatPeriod', () => {
+  beforeEach(() => vi.useFakeTimers({ now: new Date('2027-01-02T15:00:00Z') }))
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['2024-03-01', '2025-06-30', /^mar\.? (de )?2024 – jun\.? (de )?2025$/],
+    ['2024-03-01', null, /^mar\.? (de )?2024 – actualidad$/],
+    ['2027-01-02', null, /^ene\.? (de )?2027 – actualidad$/],
+    // Someone who already signed and starts later.
+    ['2027-03-01', null, /^desde mar\.? (de )?2027$/],
+  ])('%s a %s', (start, end, expected) => {
+    expect(formatPeriod(start, end)).toMatch(expected)
   })
 })

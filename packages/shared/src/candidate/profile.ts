@@ -48,6 +48,8 @@ export type CandidateProfileInput = z.infer<typeof CandidateProfileInputSchema>
 const date = z.iso
   .date({ error: 'Escribe una fecha válida.', abort: true })
   .refine((value) => value >= '1900-01-01', 'Escribe una fecha desde 1900.')
+  // No se compara con hoy: hay quien ya firmó y parte el mes siguiente.
+  .refine((value) => Number(value.slice(0, 4)) <= new Date().getFullYear() + 10, 'Revisa el año.')
 
 const period = { startDate: date, endDate: optional(date) }
 

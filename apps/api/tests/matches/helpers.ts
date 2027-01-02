@@ -1,5 +1,5 @@
 import request from 'supertest'
-import type { ApplicationStatus } from '../../src/generated/prisma/client'
+import type { ApplicationStatus, JobOffer } from '../../src/generated/prisma/client'
 import type { AuthHeaders } from '../candidates/helpers'
 import { testApp } from '../helpers/app'
 import { loginAs } from '../helpers/auth'
@@ -67,8 +67,9 @@ export async function applicationFor(
   person: Person,
   company: Company,
   status: ApplicationStatus = 'ACCEPTED',
+  offer?: JobOffer,
 ) {
-  const job = await createJobOffer(company.profileId)
+  const job = offer ?? (await createJobOffer(company.profileId))
   const application = await createApplication({
     candidateId: person.profileId,
     jobOfferId: job.id,
@@ -88,8 +89,9 @@ export async function createMatch(
   person: Person,
   company: Company,
   data: { id?: string; createdAt?: Date } = {},
+  offer?: JobOffer,
 ) {
-  const { application, job } = await applicationFor(person, company, 'MATCH')
+  const { application, job } = await applicationFor(person, company, 'MATCH', offer)
   const match = await testPrisma.match.create({
     data: {
       ...data,

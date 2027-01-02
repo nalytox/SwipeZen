@@ -2,11 +2,11 @@
 
 Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archivo, dentro de los PRs de sus tarjetas.
 
-**Última actualización:** 2026-12-28, con todo hasta el #30 en `main`.
+**Última actualización:** 2027-01-02.
 
 ## Etapa actual
 
-Etapa 4. En revisión están el panel con datos reales (B2.3, lo último de la etapa 2) y los postulantes (B4.1), que va encima. Siguen decidir (B4.2) y los Matches (B4.3 y B4.4). B4.3 es la más urgente: con el #30 en `main`, el candidato ya ve "Confirmar Match" y la API todavía no lo recibe.
+Etapa 4 terminada. Todo lo que estaba abierto en los dos carriles entró junto, con el [#93](https://github.com/nalytox/SwipeZen/pull/93): cada PR se revisó por separado, y el conjunto pasó lint, tipos, tests, los E2E de los dos tamaños y el emulador de Android. Abajo, cada tarjeta nombra el PR donde está su detalle.
 
 ## Tarjetas
 
@@ -16,11 +16,15 @@ Etapa 4. En revisión están el panel con datos reales (B2.3, lo último de la e
 | E1.1 | Fusionada | feat/e1.1-api-base | [#4](https://github.com/nalytox/SwipZen/pull/4) |
 | B2.1 | Fusionada | feat/b2.1-api-perfil-empresa, feat/b2.1-pantalla-perfil, feat/b2.1-imagen-empresa | [#8](https://github.com/nalytox/SwipZen/pull/8), [#17](https://github.com/nalytox/SwipeZen/pull/17), [#25](https://github.com/nalytox/SwipeZen/pull/25) |
 | B2.2 | Fusionada | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
-| B2.3 | En revisión (PR abierto) | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
-| B4.1 | En revisión (PR abierto), encima de B2.3 | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
-| B4.2 | Lista cuando se fusione B4.1 | | |
-| B4.3 | Bloqueada por B4.2 | | |
-| B4.4 | Bloqueada por B4.3 | | |
+| B2.3 | Fusionada | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
+| B4.1 | Fusionada | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
+| B4.2 | Fusionada | feat/b4.2-decidir | [#37](https://github.com/nalytox/SwipeZen/pull/37) |
+| B4.3 | Fusionada, también el contacto en la lista (D-032) | feat/b4.3-matches, feat/b4.3-contacto-lista | [#33](https://github.com/nalytox/SwipeZen/pull/33), [#38](https://github.com/nalytox/SwipeZen/pull/38) |
+| B4.4 | Fusionada, con el enlace a la postulación | feat/b4.4-matches-empresa, feat/b4.4-enlace-postulacion | [#39](https://github.com/nalytox/SwipeZen/pull/39), [#43](https://github.com/nalytox/SwipeZen/pull/43) |
+| B3.1 | Fusionada | feat/b3.1-preguntas | [#97](https://github.com/nalytox/SwipeZen/pull/97) |
+| X4.1 | Fusionada: la prueba y los E2E en CI | feat/x4.1-flujo-completo, chore/shared-e2e-en-ci | [#98](https://github.com/nalytox/SwipeZen/pull/98), [#92](https://github.com/nalytox/SwipeZen/pull/92) |
+| Arreglos del carril | Fusionados | fix/empresa-filtros-y-avisos | [#103](https://github.com/nalytox/SwipeZen/pull/103) |
+| Modelo de la empresa | Fusionado el código. Sin datos todavía, así que sin ninguna nota | feat/modelos-empresa | [#102](https://github.com/nalytox/SwipeZen/pull/102) |
 
 Fuera de tarjeta, cada uno en su `chore(shared)`:
 
@@ -34,6 +38,12 @@ Fuera de tarjeta, cada uno en su `chore(shared)`:
 | Datos para filtros e imagen de la empresa (D-028) | Fusionado | [#18](https://github.com/nalytox/SwipeZen/pull/18) |
 | Niveles de afinidad (D-029) y contacto de la empresa (D-030) | Fusionado. Solo documentos | [#21](https://github.com/nalytox/SwipeZen/pull/21) |
 | Reglas de los niveles (D-031) | Fusionado. Solo documentos | [#29](https://github.com/nalytox/SwipeZen/pull/29) |
+| El Match trae el id de su postulación (D-033) | Fusionado | [#42](https://github.com/nalytox/SwipeZen/pull/42) |
+| El menú vuelve arriba y el foco en un título se nota (C-07) | Fusionado | [#95](https://github.com/nalytox/SwipeZen/pull/95) |
+| Salir sin señal en la app, e imágenes en el APK de prueba | Fusionado | [#96](https://github.com/nalytox/SwipeZen/pull/96) |
+| Tope por lado en las imágenes (C-06) | Fusionado | [#99](https://github.com/nalytox/SwipeZen/pull/99) |
+| Límites de la demo en la guía y descargas canceladas | Fusionado | [#100](https://github.com/nalytox/SwipeZen/pull/100) |
+| La planilla del examen y arreglos antes de generar | Fusionado | [#101](https://github.com/nalytox/SwipeZen/pull/101) |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -43,7 +53,7 @@ Ninguno.
 
 ## Solicitudes al carril A
 
-Ninguna.
+- Poner al día `estado-dev-a.md` con lo que entró en el #93.
 
 ## Respuesta a los pedidos de A para E1.1
 
@@ -57,24 +67,31 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 ## Respuesta a los pedidos recientes de A
 
-- En B4.3, `GET /matches/:id` va a responder 404 con un id mal formado.
-- En B3.1, cambiar las preguntas va a bloquear la oferta con `FOR UPDATE`, como `deleteJob`.
-- Los detalles del kit y mover `employer/fields.ts` a `common` van en otro `chore(shared)`, que espera el OK de Arnaldo. A la lista de A se suman estos: en `AppModal`, que el botón que descarta diga "Volver" (en "Cerrar oferta", hoy hay dos que dicen "Cerrar"); llevar `comunas.ts` y `MODALITY_LABELS` a una zona común, porque las usan los dos carriles; y decidir un solo control para elegir comuna (hoy el candidato usa una lista y la empresa escribe con sugerencias). También va `wordWidth`: fuera de la tarjeta del mazo se queda corto en un 2 %, y con la letra al 200 % algunos títulos ("Coordinador") botan la última letra. La usan pantallas de los dos carriles.
+- **Avisos que cruzan de cuenta, la experiencia que aún no empieza y el teléfono con marcas invisibles:** en el #103.
+- **El CV en la app de Android:** sigue pendiente. `useResume.ts` tiene que llamar a `shareFile` de `native/`.
+- **B3.1:** cambiar las preguntas bloquea la oferta con `FOR UPDATE`.
+
+## Por dónde seguir
+
+1. En cada copia del repo: traer `main`, `npm ci` y `npm run db:migrate`. Hay dependencias nuevas y una migración (#52).
+2. Llevar a una zona común lo que quedó repetido entre los carriles (ver Notas).
+3. La empresa en la app de Android (ver Notas).
+4. Los modelos: correr los cuadernos de `modelos/comun`, una sola persona, y compartir `datos/`.
+5. La demo en línea, con `docs/DESPLIEGUE.md`.
 
 ## Notas
 
+- **De alguien aceptado que todavía no confirma, la empresa no puede volver al CV ni a la carta.** Sale de postulantes al decidir y aparece en Matches recién cuando confirma. Falta una entrada para los aceptados, que la lámina tampoco dibuja: lo decide Arnaldo.
+- **La empresa en la app de Android** necesita su tarjeta: abrir un CV, y que el botón Atrás pregunte antes de botar lo escrito en una oferta o en el perfil.
+- **La comuna en el formulario de ofertas** pasó de escribir con sugerencias a una lista de 346 opciones (#50). En el teléfono, la lista no trae buscador. Arnaldo puede pedir que vuelva.
+- Si la red se corta justo al crear una oferta y sí llegó a guardarse, reintentar crea otra (B2.2).
+- En la postulación abierta desde un Match, el menú sigue marcando Ofertas, porque depende de la ruta. Cambiarlo pide tocar `RoleLayout`, que es común.
+- Al releer una oferta que otra pestaña cambió, el aviso podría salir en otra cuenta si el cambio de cuenta cae en ese instante (`reload`, en `JobFormView.vue`). Muy poco probable.
+- Matches de la empresa y del candidato son la misma pantalla con otros textos, salvo el enlace del nombre. Conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas, `isFocusLost`, `fetchFile` y `formatPeriod`. En ese mismo cambio se borra `SampleNotice`, que ya no usa nadie.
+- Si una empresa escribe dos teléfonos en el mismo campo, el enlace para llamar los junta.
+- Si la persona sale mientras sube el logo o la imagen y vuelve antes de que termine, no se ve hasta recargar, igual que el CV en A2.2.
+- Un email inválido responde "Inválido dirección de correo electrónico", que es el texto de Zod.
 - B2.3 es solo el panel. `POST /employer/jobs/:id/image` no se hizo: la tarjeta muestra la imagen de la empresa (D-028).
-- Límites conocidos de la imagen y el logo: si la persona sale mientras sube y vuelve antes de que termine, no se ve hasta recargar (igual que el CV en A2.2). Si la base falla justo después de guardar el archivo nuevo, ese archivo queda huérfano; A2.2 lo resolvió con `discardUpload`, que se puede llevar a `storage/`.
-- Propuesta de `chore(shared)`, de lo que apareció en B2.1: un nombre de archivo con un carácter nulo da 500 en cualquier subida; un email inválido responde "Inválido dirección de correo electrónico" (texto de Zod); las subidas no tienen límite por cuenta; y las imágenes públicas conservan sus metadatos (una foto de celular puede traer la ubicación) y no tienen tope de píxeles.
-- Propuesta de `chore(shared)`: al rechazar un archivo, `useUpload` dice lo mismo para el CV y para el logo, y el aviso por tamaño llega recién cuando terminó de subir. Con los límites de cada tipo en `common`, la web puede avisar antes y con el texto que corresponde.
-- Propuesta de `chore(shared)`: índice único en `token_hash` de `password_reset_tokens` y borrar las filas vencidas de las dos tablas de tokens. Con pocos usuarios no se nota. El refresh ya busca por clave primaria (D-024).
-- Propuesta de `chore(shared)`, de lo que apareció en B4.1: llevar a `lib/` el cursor por fecha e id, que hoy está en `feed.service.ts` y en los postulantes, antes de que B4.3 sea la tercera copia; llevar `fetchFile` a una zona común, porque la empresa ya la usa; y un mínimo de 16 px para el título de `CardFace`, que con un apellido largo y la letra al 200 % queda en 12.
 - Tras un rechazo o un retiro, la empresa sigue viendo el perfil y la carta: D-008 solo corta el CV y la foto.
-- Pendiente de E1.1: un login con la contraseña antigua que se cruza con restablecerla deja una sesión abierta, y D-023 promete cerrarlas todas. Hay que crear la sesión solo si la contraseña no cambió entre medio.
 - Cada worktree puede tener su base de test con `DATABASE_URL_TEST` en su `.env`: si no existe, se crea sola. Los tests de la API se corren desde `apps/api` o con `npm test`.
-- Antes de desplegar:
-  - Web y API en el mismo dominio (`app.` y `api.` de uno mismo sirven). En dominios distintos, `SameSite=Lax` no deja pasar la cookie y cada recarga cierra la sesión.
-  - `NODE_ENV=production`. Sin eso la cookie sale sin `Secure`. Con eso, la API exige un `JWT_ACCESS_SECRET` propio.
-  - `trust proxy`, para que el límite por IP no cuente a todos como uno.
-  - Usuario y clave para el SMTP.
 - Para M4b.3: `WEB_ORIGIN` solo acepta http y https, y la app de iOS usa `capacitor://localhost`.

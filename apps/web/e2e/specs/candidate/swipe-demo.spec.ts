@@ -156,6 +156,9 @@ test('hacia la izquierda, «Descartar» se subraya cuando soltar ya decide', asy
 const LONG_TITLE =
   'Encargada o encargado de coordinación territorial y seguimiento de proyectos comunitarios de la zona sur y centro sur...'
 
+const LONG_COMPANY = 'Cooperativa Agrícola y Vitivinícola del Valle de Colchagua Limitada'
+const LONG_PLACE = 'San Vicente de Tagua Tagua, Región del Libertador General Bernardo O’Higgins'
+
 // What the person would see wrong: a broken word, a line cut in half or text over the half circle.
 function problemsIn(page: Page) {
   return topCard(page).evaluate((card) => {
@@ -186,11 +189,16 @@ for (const [width, height] of [
   [360, 640],
   [320, 568],
 ] as const) {
-  test(`en ${width}×${height} ningún cargo empuja los botones ni se corta`, async ({ page }) => {
+  test(`en ${width}×${height} ningún cargo ni lugar empuja los botones o se corta`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height })
     await page.route('**/demoOffers.ts*', async (route) => {
       const response = await route.fetch()
-      const body = (await response.text()).replace(TITLES[1]!, LONG_TITLE)
+      const body = (await response.text())
+        .replace(TITLES[1]!, LONG_TITLE)
+        .replace('Faro Austral Logística', LONG_COMPANY)
+        .replace('Puerto Lumen', LONG_PLACE)
       await route.fulfill({ response, body })
     })
     await page.goto('/demo/explorar')
@@ -244,6 +252,59 @@ test('en un teléfono bajo el cargo baja solo hasta donde cabe', async ({ page }
 
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(title).toHaveCSS('font-size', '46px')
+})
+
+for (const percent of [150, 200]) {
+  for (const [width, height] of [
+    [375, 812],
+    [360, 640],
+    [320, 568],
+  ] as const) {
+    test(`en ${width}×${height} con la letra al ${percent} % los dos botones están siempre a la vista`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== 'mobile', 'Es la medida de un teléfono')
+      await page.setViewportSize({ width, height })
+      await setTextSize(page, percent)
+      await page.goto('/demo/explorar')
+      await expectTopCard(page, TITLES[0]!)
+
+      let top: number = height
+      for (const name of ['Descartar', 'Me interesa'] as const) {
+        const box = (await button(page, name).boundingBox())!
+        expect(box.y + box.height, name).toBeLessThanOrEqual(height - 78)
+        top = Math.min(top, box.y)
+      }
+      // They leave at least half of the screen to read.
+      expect(top).toBeGreaterThan(height / 2)
+    })
+  }
+}
+
+test('un apellido o cargo de una sola palabra larguísima no baja de 16 px', async ({ page }) => {
+  const title = 'Otorrinolaringólogo-Fonoaudiólogo'
+  await page.setViewportSize({ width: 320, height: 568 })
+  await setTextSize(page, 200)
+  await page.route('**/demoOffers.ts*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, body: (await response.text()).replace(TITLES[0]!, title) })
+  })
+  await page.goto('/demo/explorar')
+  await expectTopCard(page, title)
+
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCSS('font-size', '16px')
+  await expectNoHorizontalOverflow(page)
+})
+
+test('con el foco, los botones pasan sobre el menú, que cortaría su contorno', async ({ page }) => {
+  await page.goto('/demo/explorar')
+  await expectTopCard(page, TITLES[0]!)
+  await button(page, 'Descartar').focus()
+  await page.keyboard.press('Tab')
+
+  await expect(button(page, 'Me interesa')).toBeFocused()
+  // The menu has z-30.
+  await expect(button(page, 'Me interesa').locator('..')).toHaveCSS('z-index', '40')
 })
 
 for (const percent of [150, 200]) {

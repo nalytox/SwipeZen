@@ -1,15 +1,18 @@
 <script setup lang="ts" generic="T">
 import type { ZodType } from 'zod'
-import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue'
 import { currentSession } from '../../../api/client'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
+import { shrinkPhoto } from '../../../native/shrinkPhoto'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage } from '../../auth/formErrors'
+import { mayHaveArrived, saveFailure } from './saveFailure'
 
 const props = defineProps<{
   label: string
+  // Only for photos in the app: adds the camera, and shrinks what is too big for the API.
+  cameraLabel?: string
   path: string
   schema: ZodType<T>
   types: string[]
@@ -19,14 +22,16 @@ const props = defineProps<{
   sizeError: string
   progressLabel: string
   success: string
-  failure: string
+  unsure: string
+  refused: string
 }>()
-const emit = defineEmits<{ uploaded: [answer: T] }>()
+const emit = defineEmits<{ uploaded: [answer: T]; answerLost: [] }>()
 
 const toast = useToast()
 const { progress, uploading, upload } = useUpload()
 const error = ref<string | null>(null)
 
+const picker = useTemplateRef<HTMLInputElement>('picker')
 const id = useId()
 const errorId = `${id}-error`
 const hintId = `${id}-hint`
@@ -37,10 +42,14 @@ onBeforeUnmount(() => {
   hasLeft = true
 })
 
+function isTooBig(file: File): boolean {
+  return file.size > props.maxMegabytes * 1024 * 1024
+}
+
 function check(file: File): string | null {
   // Some systems do not know the type of a file and leave it empty: the API looks inside it.
   if (file.type && !props.types.includes(file.type)) return props.typeError
-  if (file.size > props.maxMegabytes * 1024 * 1024) return props.sizeError
+  if (isTooBig(file)) return props.sizeError
   return null
 }
 
@@ -49,26 +58,34 @@ function onClick(event: MouseEvent) {
   if (uploading.value) event.preventDefault()
 }
 
-async function onChange(event: Event) {
+async function onChange(event: Event, isFromCamera = false) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
+  const chosen = input.files?.[0]
   // Otherwise choosing the same file again, after an error, would not fire `change`.
   input.value = ''
-  if (!file || uploading.value) return
+  if (!chosen || uploading.value) return
 
+  const session = currentSession()
+  const mustShrink = isFromCamera || (props.cameraLabel !== undefined && isTooBig(chosen))
+  const file = mustShrink ? await shrinkPhoto(chosen) : chosen
+  // Meanwhile the person can leave, sign out or choose another file.
+  if (mustShrink && (hasLeft || uploading.value || session !== currentSession())) return
   error.value = check(file)
   if (error.value) return
-  const session = currentSession()
+  // The camera goes away while it uploads, and it would take the focus with it.
+  if (isFromCamera && document.activeElement === input) picker.value?.focus()
   try {
     const answer = await upload(props.path, file, { schema: props.schema })
     // Whoever signed in meanwhile did not upload anything.
     if (session === currentSession()) toast.show(props.success, 'success')
     emit('uploaded', answer)
   } catch (caught) {
-    const message = apiErrorMessage(caught)
-    if (!hasLeft) error.value = message
+    if (!hasLeft) error.value = saveFailure(caught, props.unsure)
     // Nobody sees this card anymore.
-    else if (session === currentSession()) toast.show(`${props.failure} ${message}`, 'error')
+    else if (session === currentSession()) {
+      toast.show(saveFailure(caught, props.unsure, props.refused), 'error')
+    }
+    if (mayHaveArrived(caught)) emit('answerLost')
   }
 }
 </script>
@@ -83,6 +100,7 @@ async function onChange(event: Event) {
       >
         {{ uploading ? `Subiendo, ${progress} %` : label }}
         <input
+          ref="picker"
           type="file"
           class="sr-only"
           :accept="types.join()"
@@ -90,9 +108,25 @@ async function onChange(event: Event) {
           :aria-invalid="error ? true : undefined"
           :aria-describedby="describedBy"
           @click="onClick"
-          @change="onChange"
+          @change="onChange($event)"
         />
       </label>
+      <div v-if="cameraLabel && !uploading" class="mt-5.5">
+        <label
+          class="link has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ink"
+        >
+          {{ cameraLabel }}
+          <!-- Not the types of the card: only `image/*` opens the camera in the WebView. -->
+          <input
+            type="file"
+            class="sr-only"
+            accept="image/*"
+            capture="user"
+            :aria-describedby="describedBy"
+            @change="onChange($event, true)"
+          />
+        </label>
+      </div>
       <div
         v-if="uploading"
         role="progressbar"

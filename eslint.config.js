@@ -15,6 +15,7 @@ export default defineConfig([
       '.claude/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      'apps/web/android/**',
     ],
   },
   js.configs.recommended,

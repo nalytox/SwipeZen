@@ -1,5 +1,11 @@
 import { onBeforeUnmount } from 'vue'
-import { onBeforeRouteLeave, useRouter, type RouteLocationNormalized } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  onBeforeRouteLeave,
+  useRouter,
+  type RouteLocationNormalized,
+} from 'vue-router'
 
 // Whether the person is still on this screen, for an answer that arrives late. The next screen may
 // take a while to download, or fail to: then it waits to know if they left.
@@ -10,9 +16,7 @@ export function useStillHere(): () => Promise<boolean> {
   let leavingTo: RouteLocationNormalized | null = null
   let waiting: (() => void)[] = []
 
-  function settle(to: RouteLocationNormalized) {
-    // Another destination replaced it, and that one is still on its way.
-    if (to !== leavingTo) return
+  function settle() {
     leavingTo = null
     for (const resolve of waiting) resolve()
     waiting = []
@@ -21,11 +25,20 @@ export function useStillHere(): () => Promise<boolean> {
   onBeforeRouteLeave((to) => {
     leavingTo = to
   })
-  const stops = [router.afterEach((to) => settle(to)), router.onError((_error, to) => settle(to))]
+  // Unless another destination replaced the one that ends, and that one is still on its way.
+  const stops = [
+    router.afterEach((to, _from, failure) => {
+      const isLatest = !failure || isNavigationFailure(failure, NavigationFailureType.duplicated)
+      if (isLatest || to === leavingTo) settle()
+    }),
+    router.onError((_error, to) => {
+      if (to === leavingTo) settle()
+    }),
+  ]
   onBeforeUnmount(() => {
     isUnmounted = true
     // Nobody will listen when that navigation ends.
-    if (leavingTo) settle(leavingTo)
+    settle()
     for (const stop of stops) stop()
   })
 

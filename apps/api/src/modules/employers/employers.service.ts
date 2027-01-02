@@ -1,10 +1,10 @@
 import type { EmployerPublic, ImageShape } from '@swipzen/shared/common'
 import type { EmployerProfile, EmployerProfileInput } from '@swipzen/shared/employer'
-import type { Prisma } from '../../generated/prisma/client'
+import type { File, Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
 import { logger } from '../../lib/logger'
 import { prisma } from '../../lib/prisma'
-import { saveUpload, storage } from '../../storage'
+import { discardUpload, saveUpload, storage } from '../../storage'
 
 const publicFields = {
   id: true,
@@ -46,11 +46,10 @@ async function saveFile(
   userId: string,
   kind: 'LOGO' | 'COMPANY_IMAGE',
   { buffer, mimetype: mime, originalname: originalName }: Express.Multer.File,
-): Promise<string> {
+): Promise<File> {
   // Antes de guardar el archivo: sin perfil quedaría huérfano.
   await getOwnProfile(userId)
-  const { id } = await saveUpload({ ownerUserId: userId, kind, buffer, mime, originalName })
-  return id
+  return saveUpload({ ownerUserId: userId, kind, buffer, mime, originalName })
 }
 
 async function changeFile(
@@ -78,12 +77,26 @@ async function changeFile(
   return profile
 }
 
+async function attachFile(
+  userId: string,
+  uploaded: File,
+  relation: 'logoFile' | 'imageFile',
+  data: Prisma.EmployerProfileUncheckedUpdateInput,
+): Promise<EmployerProfile> {
+  try {
+    return await changeFile(userId, relation, data)
+  } catch (err) {
+    await discardUpload(uploaded)
+    throw err
+  }
+}
+
 export async function replaceLogo(
   userId: string,
   file: Express.Multer.File,
 ): Promise<EmployerProfile> {
-  const logoFileId = await saveFile(userId, 'LOGO', file)
-  return changeFile(userId, 'logoFile', { logoFileId })
+  const logo = await saveFile(userId, 'LOGO', file)
+  return attachFile(userId, logo, 'logoFile', { logoFileId: logo.id })
 }
 
 export async function replaceImage(
@@ -91,8 +104,8 @@ export async function replaceImage(
   file: Express.Multer.File,
   imageShape: ImageShape,
 ): Promise<EmployerProfile> {
-  const imageFileId = await saveFile(userId, 'COMPANY_IMAGE', file)
-  return changeFile(userId, 'imageFile', { imageFileId, imageShape })
+  const image = await saveFile(userId, 'COMPANY_IMAGE', file)
+  return attachFile(userId, image, 'imageFile', { imageFileId: image.id, imageShape })
 }
 
 export async function removeImage(userId: string): Promise<EmployerProfile> {

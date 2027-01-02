@@ -8,8 +8,7 @@ import {
   type RouteLocationNormalized,
   type RouteLocationRaw,
 } from 'vue-router'
-import { apply } from '../../../api/candidate/applications'
-import { getPending, swipeOffer } from '../../../api/candidate/feed'
+import { getPending } from '../../../api/candidate/feed'
 import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppCard from '../../../components/ui/AppCard.vue'
@@ -20,7 +19,9 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast, type ToastKind } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { saveDecision, sendApplication } from '../deck/decisions'
 import { swipeFailure } from '../deck/swipeFailure'
+import { isFocusLost } from '../isFocusLost'
 import { LAST_STEP, useApplyDraftStore } from './applyDraft'
 import { applyFailure, mayHaveArrived, type ApplyFailure } from './applyFailure'
 import { useStillHere } from './useStillHere'
@@ -61,19 +62,36 @@ const draft = useApplyDraftStore().open(props.offer.id)
 
 const texts = Object.fromEntries(props.offer.questions.map(({ id, text }) => [id, text]))
 const answeredTexts = draft.initial?.questions ?? texts
-const haveTextsChanged = [...new Set([...Object.keys(texts), ...Object.keys(answeredTexts)])].some(
-  (id) => texts[id] !== answeredTexts[id],
-)
+const sorted = (list: Record<string, string>) => JSON.stringify(Object.values(list).toSorted())
+const isOnlyOnce = (text: string, list: Record<string, string>) =>
+  Object.values(list).filter((other) => other === text).length === 1
 
-// An answer to another text says nothing about this one, even if the question kept its id.
-const answers = ref<Record<string, boolean>>(
-  Object.fromEntries(
-    Object.entries(draft.initial?.answers ?? {}).filter(([id]) => texts[id] === answeredTexts[id]),
-  ),
+// By text when the id is not the same one: each time the company saves its questions, all of them
+// get a new id. An answer to another text says nothing about this one, even if the id is the same,
+// and between two with the same text there is no way to know which one was answered.
+function savedAnswer(id: string, text: string) {
+  const saved = draft.initial?.answers ?? {}
+  if (answeredTexts[id] === text) return saved[id]
+  if (!isOnlyOnce(text, texts) || !isOnlyOnce(text, answeredTexts)) return undefined
+  return Object.entries(saved).find(([answeredId]) => answeredTexts[answeredId] === text)?.[1]
+}
+const answers = ref<Record<string, boolean>>({})
+for (const [id, text] of Object.entries(texts)) {
+  const answer = savedAnswer(id, text)
+  if (answer !== undefined) answers.value[id] = answer
+}
+
+// Nobody gets past the questions without the required ones, so one that is missing is new.
+const lacksRequired = props.offer.questions.some(
+  ({ id, isRequired }) => isRequired && answers.value[id] === undefined,
 )
+const haveChanged =
+  sorted(texts) !== sorted(answeredTexts) ||
+  Object.keys(answers.value).length < Object.keys(draft.initial?.answers ?? {}).length ||
+  ((draft.initial?.step ?? 0) > 0 && lacksRequired)
 const coverLetter = shallowRef(draft.initial?.coverLetter ?? '')
 const showMissing = shallowRef(false)
-const showChanged = shallowRef(props.questionsChanged || haveTextsChanged)
+const showChanged = shallowRef(props.questionsChanged || haveChanged)
 const sending = shallowRef(false)
 const sendError = shallowRef<string | null>(null)
 let isLeaving = false
@@ -97,9 +115,7 @@ const questions = computed(() =>
 const missingCount = computed(() => questions.value.filter(({ isMissing }) => isMissing).length)
 
 // The company may have changed the questions since the draft was saved.
-const stepIndex = shallowRef(
-  haveTextsChanged || missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0),
-)
+const stepIndex = shallowRef(haveChanged || missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0))
 const step = computed(() => STEPS[stepIndex.value]!)
 const isLastStep = computed(() => stepIndex.value === LAST_STEP)
 
@@ -190,10 +206,11 @@ async function later() {
     const pending = await getPending()
     // It would be saved for whoever signed in meanwhile.
     if (session !== currentSession()) return
-    if (!pending.some(({ offer }) => offer.id === id)) await swipeOffer(id, 'RIGHT')
+    if (!pending.some(({ offer }) => offer.id === id)) await saveDecision(id, 'RIGHT')
   } catch (error) {
-    if (!(await isStillHere()) || session !== currentSession()) return
-    const { kind, notice } = swipeFailure(error, title)
+    const isHere = await isStillHere()
+    if (session !== currentSession()) return
+    const { kind, notice } = swipeFailure(error, title, isHere)
     toast.show(notice, kind === 'decided' ? 'info' : 'error')
     if (kind === 'unsaved') {
       isLeaving = false
@@ -234,7 +251,7 @@ async function send() {
   sendError.value = null
   try {
     // Built from the questions of the offer: the draft may answer one that is no longer there.
-    await apply({
+    await sendApplication({
       jobOfferId: props.offer.id,
       answers: questions.value.flatMap(({ id, answer }) =>
         answer === undefined ? [] : [{ questionId: id, answer }],
@@ -258,13 +275,14 @@ async function onFailure(error: unknown) {
     return
   }
   if (failure === 'unsent') {
+    // Before the button is enabled again.
+    const movesFocus = isFocusLost()
     sending.value = false
     const notice = mayHaveArrived(error)
       ? 'No sabemos si se envió tu postulación.'
       : 'No pudimos enviar tu postulación.'
     sendError.value = `${notice} ${apiErrorMessage(error)}`
-    // The button lost the focus while it was disabled.
-    await focus('[type="submit"]')
+    if (movesFocus) await focus('[type="submit"]')
     return
   }
   if (failure === 'questions') {
@@ -387,8 +405,8 @@ function notifyFailure(failure: ApplyFailure, isUncertain: boolean) {
       </AppCard>
 
       <AppCard v-else as="p" class="px-[24px]!">
-        Al confirmar, {{ offer.companyName }} podrá ver {{ shared }}. Tu email y tu teléfono solo se
-        comparten si hay un Match.
+        Al confirmar, {{ offer.companyName }} podrá ver {{ shared }}. El email y el teléfono de tu
+        perfil solo se comparten si hay un Match, pero tu CV se ve completo.
       </AppCard>
 
       <FormAlert v-if="sendError" class="rounded-block px-[24px]!" :message="sendError" />

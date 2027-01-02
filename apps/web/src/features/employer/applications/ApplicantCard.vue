@@ -2,12 +2,12 @@
 import type { ApplicationForEmployer } from '@swipzen/shared/common'
 import { computed } from 'vue'
 import CardFace from '../../../components/swipe/CardFace.vue'
-import { formatPlace } from '../format'
+import { formatName, formatPlace } from '../format'
 
 const props = defineProps<{ application: ApplicationForEmployer }>()
 
 const candidate = computed(() => props.application.candidate)
-const name = computed(() => `${candidate.value.firstName} ${candidate.value.lastName}`)
+const name = computed(() => formatName(candidate.value))
 const place = computed(() => formatPlace(candidate.value.city, candidate.value.country))
 </script>
 

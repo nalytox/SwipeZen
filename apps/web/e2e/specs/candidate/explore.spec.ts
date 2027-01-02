@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { expectNoHorizontalOverflow, menu } from '../../support/auth'
 import { decide, letCardSettle } from '../../support/deck'
-import { mouseDrag, touchDrag } from '../../support/drag'
+import { mouseDrag, pinchOpen, touchDrag } from '../../support/drag'
 import {
   COMPANY,
   OWN_DECK,
@@ -99,6 +99,33 @@ test('lo decidido con botones o arrastrando no vuelve al recargar', async ({
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Nada con estos filtros' })).toBeVisible()
+})
+
+test('ampliar la tarjeta con dos dedos, o moverla ampliada, no decide la oferta', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(!isMobile, 'Es un gesto del teléfono')
+  await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
+  await own.signUp()
+  await page.goto(OWN_DECK)
+  await expectTopCard(page, 'Tapicera')
+  await letCardSettle(page)
+  const decisions: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/swipe')) decisions.push(request.url())
+  })
+  const scale = () => page.evaluate(() => window.visualViewport!.scale)
+  const left = () => page.evaluate(() => window.visualViewport!.offsetLeft)
+
+  await pinchOpen(topCard(page), 120)
+  await expect.poll(scale).toBeGreaterThan(1.5)
+  const before = await left()
+  await touchDrag(topCard(page), -120)
+  await expect.poll(left).toBeGreaterThan(before)
+  await expectTopCard(page, 'Tapicera')
+  expect(decisions).toEqual([])
 })
 
 test('filtra por modalidad, área y sueldo, y los filtros se conservan', async ({
@@ -321,40 +348,44 @@ test('con la red cortada la tarjeta vuelve con un aviso, y reintentar la guarda'
   isMobile,
   own,
 }) => {
-  const [, last] = await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
+  const [first] = await own.createOffers([{ title: 'Tapicera' }, { title: 'Barnizador' }])
   await own.signUp()
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
   const notice = (title: string) =>
-    page.getByText(`No se guardó tu decisión sobre «${title}». Inténtalo de nuevo.`)
+    page.getByText(`No sabemos si se guardó tu decisión sobre «${title}».`)
 
   let cut = await holdThenAbort(page)
   await decide(page, 'Me interesa')
   await expectTopCard(page, 'Barnizador')
   cut()
   await expect(notice('Tapicera')).toBeVisible()
+  // Behind the one in view, not on top of it.
+  await expectTopCard(page, 'Barnizador')
+
+  await page.unroute(SWIPE)
+  await decideAndSave(page, () => decide(page, 'Descartar'))
   await expectTopCard(page, 'Tapicera')
   await expect(topCard(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
   await expect(topCard(page)).toBeInViewport()
 
-  await page.unroute(SWIPE)
-  await decideAndSave(page, () => decide(page, 'Me interesa'))
-  await expectTopCard(page, 'Barnizador')
+  // The next notice says the same, so this one has to be gone to tell them apart.
+  await expect(notice('Tapicera')).toHaveCount(0)
 
   // The last one leaves the deck empty for a moment, and still has to come back.
   cut = await holdThenAbort(page)
   await decide(page, 'Descartar')
   await expect(page.getByRole('heading', { name: 'Por ahora es todo' })).toBeVisible()
   cut()
-  await expect(notice('Barnizador')).toBeVisible()
-  await expectTopCard(page, 'Barnizador')
+  await expect(notice('Tapicera')).toBeVisible()
+  await expectTopCard(page, 'Tapicera')
 
   await letCardSettle(page)
-  await openDetail(page, last!, isMobile)
-  await expect(notice('Barnizador')).toHaveCount(0)
+  await openDetail(page, first!, isMobile)
+  await expect(notice('Tapicera')).toHaveCount(0)
   await decide(page, 'Descartar')
-  await expect(notice('Barnizador')).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Barnizador')
+  await expect(notice('Tapicera')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tapicera')
   await expect(decision(page, 'Descartar')).toBeFocused()
 
   await page.unroute(SWIPE)
@@ -417,7 +448,8 @@ test('con el teclado se decide y se abren y cierran los filtros sin perder el fo
   await page.goto(OWN_DECK)
   await expectTopCard(page, 'Tapicera')
 
-  const title = page.getByRole('heading', { level: 1, name: 'Filtros' })
+  // Without the level: Playwright takes it from the tag, and not from its aria-level.
+  const title = page.getByRole('heading', { name: 'Filtros' })
   await filtersLink(page, '1 filtro').focus()
   await page.keyboard.press('Enter')
   await expect(title).toBeFocused()
@@ -506,6 +538,65 @@ test('en escritorio el detalle sigue a la tarjeta y los filtros la cambian al mo
   await expectNoHorizontalOverflow(page)
 })
 
+test('en un portátil los botones quedan a la vista y no se mueven al llegar el detalle', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(isMobile, 'En el teléfono el detalle y los filtros ocupan la pantalla')
+  await page.setViewportSize({ width: 1366, height: 650 })
+  const [first] = await own.createOffers([
+    { title: 'Tapicera', benefits: 'Colación, movilización y seguro de salud. '.repeat(40) },
+  ])
+  await own.signUp()
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(`**/api/v1/jobs/${first!.id}`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(OWN_DECK)
+  await expectTopCard(page, 'Tapicera')
+  const button = decision(page, 'Me interesa')
+  await expect(button).toBeInViewport({ ratio: 1 })
+  const place = await button.boundingBox()
+
+  arrive()
+  await expect(offerPanel(page)).toContainText('Colación')
+  expect(await button.boundingBox()).toEqual(place)
+
+  await filtersLink(page, '1 filtro').click()
+  await expect(filtersPanel(page)).toBeVisible()
+  expect(await button.boundingBox()).toEqual(place)
+  // What sticks out below the screen can still be reached.
+  await filtersPanel(page).getByRole('button', { name: /^Ver/ }).scrollIntoViewIfNeeded()
+  await expect(filtersPanel(page).getByRole('button', { name: /^Ver/ })).toBeInViewport({
+    ratio: 1,
+  })
+})
+
+test('en un computador angosto los botones de Modalidad no tapan los de Distancia', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(isMobile, 'En el teléfono van uno debajo del otro')
+  await own.signUp()
+  await page.goto(`${OWN_DECK}&filtros=1`)
+  const modality = filtersPanel(page).getByRole('group', { name: 'Modalidad' })
+  const last = modality.getByRole('button').last()
+  // Around the width where the two halves go side by side.
+  for (const width of [1160, 1176, 1180, 1192, 1210, 1223, 1224, 1240]) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect
+      .poll(async () => {
+        const [half, button] = await Promise.all([modality.boundingBox(), last.boundingBox()])
+        return Math.round(button!.x + button!.width - half!.x - half!.width)
+      }, `a ${width} px`)
+      .toBe(0)
+  }
+})
+
 test('en escritorio, una decisión que falla después de cambiar un filtro avisa y la oferta vuelve', async ({
   page,
   isMobile,
@@ -533,14 +624,30 @@ test('en escritorio, una decisión que falla después de cambiar un filtro avisa
 
   cut()
   await expect(
-    page.getByText('No se guardó tu decisión sobre «Tapicera». Inténtalo de nuevo.'),
+    page.getByText(
+      'No sabemos si se guardó tu decisión sobre «Tapicera». Si vuelve a aparecer, decide de nuevo.',
+    ),
   ).toBeVisible()
-  await expectTopCard(page, 'Tapicera')
+  await expectTopCard(page, 'Vendedora de tienda')
   await expect(filtersPanel(page).getByRole('button', { name: 'Ver 2 ofertas' })).toBeVisible()
 
   await page.unroute(SWIPE)
   await decideAndSave(page, () => decide(page, 'Descartar'))
-  await expectTopCard(page, 'Vendedora de tienda')
+  await expectTopCard(page, 'Tapicera')
   await page.reload()
-  await expectTopCard(page, 'Vendedora de tienda')
+  await expectTopCard(page, 'Tapicera')
+})
+
+test('al recargar con los filtros abiertos, su título tiene el foco sin contorno', async ({
+  page,
+  own,
+}) => {
+  await own.createOffers([{ title: 'Tapicera' }])
+  await own.signUp()
+  await page.goto(`${OWN_DECK}&filtros=1`)
+  const title = page.getByRole('heading', { name: 'Filtros' })
+  await expect(title).toBeFocused()
+  await page.reload()
+  await expect(title).toBeFocused()
+  await expect(title).toHaveCSS('outline-style', 'none')
 })

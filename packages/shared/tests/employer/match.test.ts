@@ -14,11 +14,20 @@ describe('CreateMatchSchema', () => {
 })
 
 describe('MatchesQuerySchema', () => {
-  it.each([{}, { cursor: ID }])('acepta %o', (query) => {
-    expect(MatchesQuerySchema.parse(query)).toEqual(query)
-  })
+  it.each([{}, { cursor: ID }, { jobOfferId: ID }, { cursor: ID, jobOfferId: ID }])(
+    'acepta %o',
+    (query) => {
+      expect(MatchesQuerySchema.parse(query)).toEqual(query)
+    },
+  )
 
-  it.each([{ cursor: '' }, { cursor: 'abc' }, { cursor: [ID, ID] }])('rechaza %o', (query) => {
+  it.each([
+    { cursor: '' },
+    { cursor: 'abc' },
+    { cursor: [ID, ID] },
+    { jobOfferId: '' },
+    { jobOfferId: 'abc' },
+  ])('rechaza %o', (query) => {
     expect(MatchesQuerySchema.safeParse(query).success).toBe(false)
   })
 })

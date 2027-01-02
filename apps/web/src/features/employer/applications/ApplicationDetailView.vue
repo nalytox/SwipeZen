@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import type { ApplicationForEmployer, ApplicationStatus } from '@swipzen/shared/common'
-import { computed, nextTick, useTemplateRef } from 'vue'
+import type {
+  ApplicationForEmployer,
+  ApplicationStatus,
+  ReviewDecision,
+} from '@swipzen/shared/common'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { reviewApplication } from '../../../api/employer/applications'
+import { currentSession } from '../../../api/client'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -11,7 +18,8 @@ import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import StatusLine from '../../../components/ui/StatusLine.vue'
 import { useToast } from '../../../composables/useToast'
-import { formatDay, formatPlace } from '../format'
+import { formatDay, formatName, formatPlace } from '../format'
+import { reviewFailure } from './reviewFailure'
 import { useApplication } from './useApplication'
 import { useResume } from './useResume'
 
@@ -21,20 +29,28 @@ const RESUME_STATUSES: ApplicationStatus[] = ['PENDING', 'ACCEPTED', 'MATCH']
 const props = defineProps<{ id: string }>()
 
 const { show } = useToast()
+const route = useRoute()
 
-const { application, notFound, error, load } = useApplication(() => props.id)
+const { application, notFound, error, load, replace } = useApplication(() => props.id)
 const { isOpening, open: openFile } = useResume(() => props.id)
 const root = useTemplateRef<HTMLElement>('root')
-const name = computed(() => {
-  const candidate = application.value?.candidate
-  return candidate ? `${candidate.firstName} ${candidate.lastName}` : ''
-})
+const name = computed(() => (application.value ? formatName(application.value.candidate) : ''))
+
+// By application: the person may move to another one while a decision is on its way.
+const saving = ref(new Map<string, ReviewDecision>())
+const savingDecision = computed(() => saving.value.get(props.id))
 
 // On a narrow screen or with a large text, only as big as its longest word fits. One that would get
 // too small to read breaks instead.
 const nameStyle = computed(() => ({
   fontSize: `max(16px, min(2.625rem, (100cqw - 3rem) / ${wordWidth(name.value)}))`,
 }))
+
+// With the offer that was chosen there, which is the one of this application.
+const matchesLocation = computed(() => {
+  const id = application.value?.jobOffer.id
+  return { name: 'employer.matches', query: route.query.oferta === id ? { oferta: id } : {} }
+})
 
 // The button is about to go, so the focus waits here.
 function retry() {
@@ -50,6 +66,63 @@ async function openResume(current: ApplicationForEmployer, event: MouseEvent) {
   if (document.activeElement === document.body) button.focus({ preventScroll: true })
 }
 
+// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
+function isFocusLost() {
+  const active = document.activeElement
+  return !active || active === document.body || active.matches(':disabled')
+}
+
+// The name comes in place of the loading title, which takes the focus away with it. This runs before
+// the screen changes, and without it a screen reader would not say who it is.
+watch(application, async () => {
+  const movesFocus = document.activeElement === root.value?.querySelector('h1')
+  if (!movesFocus) return
+  await nextTick()
+  root.value?.querySelector<HTMLElement>('h1')?.focus()
+})
+
+async function review(
+  current: ApplicationForEmployer,
+  decision: ReviewDecision,
+  event: MouseEvent,
+) {
+  const { id } = current
+  if (saving.value.has(id)) return
+  const button = event.currentTarget as HTMLElement
+  saving.value.set(id, decision)
+  // A notice about this person must not show up for whoever signs in meanwhile.
+  const session = currentSession()
+  try {
+    const updated = await reviewApplication(id, decision)
+    if (session !== currentSession()) return
+    const movesFocus = props.id === id && isFocusLost()
+    replace(updated)
+    const verb = decision === 'ACCEPT' ? 'Aceptaste' : 'Rechazaste'
+    show(`${verb} a ${formatName(current.candidate)}.`, 'success')
+    await nextTick()
+    // The buttons are gone.
+    if (movesFocus) root.value?.querySelector<HTMLElement>('h1')?.focus()
+  } catch (cause) {
+    if (session !== currentSession()) return
+    const { isSettled, notice } = reviewFailure(cause, formatName(current.candidate))
+    const isInView = root.value && props.id === id
+    if (isSettled) show(notice, 'info')
+    else show(isInView ? `${notice} Inténtalo de nuevo.` : notice, 'error')
+    if (!isInView) return
+    const movesFocus = isFocusLost()
+    if (isSettled) {
+      if (movesFocus) root.value.focus()
+      await load()
+    } else {
+      saving.value.delete(id)
+      await nextTick()
+      if (movesFocus) button.focus()
+    }
+  } finally {
+    saving.value.delete(id)
+  }
+}
+
 // Plain dates have no time zone: without UTC, the first day of a month shows as the previous one.
 const monthFormat = new Intl.DateTimeFormat('es-419', {
   month: 'short',
@@ -59,6 +132,7 @@ const monthFormat = new Intl.DateTimeFormat('es-419', {
 
 function formatPeriod(start: string, end: string | null) {
   const format = (date: string) => monthFormat.format(new Date(date))
+  if (!end && new Date(start) > new Date()) return `desde ${format(start)}`
   return `${format(start)} – ${end ? format(end) : 'actualidad'}`
 }
 </script>
@@ -67,7 +141,12 @@ function formatPeriod(start: string, end: string | null) {
   <div ref="root" tabindex="-1" class="pb-8 focus:outline-none">
     <template v-if="application">
       <p class="px-2 pt-6.5 pb-4.5 lg:px-0 lg:pb-7.5">
+        <!-- The deck only has who is still to be reviewed. -->
+        <RouterLink v-if="application.status === 'MATCH'" :to="matchesLocation" class="link">
+          Volver a Matches
+        </RouterLink>
         <RouterLink
+          v-else
           :to="{ name: 'employer.applicants', params: { id: application.jobOffer.id } }"
           class="link"
         >
@@ -82,6 +161,7 @@ function formatPeriod(start: string, end: string | null) {
               {{ application.candidate.profession }}
             </p>
             <h1
+              tabindex="-1"
               class="mt-3 mb-3.5 text-3xl/[0.98] font-bold tracking-[-0.027em]"
               :style="nameStyle"
             >
@@ -109,8 +189,21 @@ function formatPeriod(start: string, end: string | null) {
               </AppButton>
             </p>
             <template v-if="application.status === 'PENDING'" #actions>
-              <AppButton variant="secondary" @click="show('Disponible pronto')">Rechazar</AppButton>
-              <AppButton @click="show('Disponible pronto')">Aceptar</AppButton>
+              <AppButton
+                variant="secondary"
+                :loading="savingDecision === 'REJECT'"
+                :disabled="savingDecision !== undefined"
+                @click="review(application, 'REJECT', $event)"
+              >
+                Rechazar
+              </AppButton>
+              <AppButton
+                :loading="savingDecision === 'ACCEPT'"
+                :disabled="savingDecision !== undefined"
+                @click="review(application, 'ACCEPT', $event)"
+              >
+                Aceptar
+              </AppButton>
             </template>
           </SplitCard>
           <StatusLine

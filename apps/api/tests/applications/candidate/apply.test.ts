@@ -134,6 +134,30 @@ describe('POST /applications', () => {
     },
   )
 
+  it('dos personas pueden postular a la misma oferta', async () => {
+    const first = await setup()
+    const second = await setup()
+    await apply(first.headers, first.input).expect(201)
+    await apply(second.headers, first.input).expect(201)
+    const { applications } = await stored(first.jobOfferId)
+    expect(applications.map(({ candidateId }) => candidateId).sort()).toEqual(
+      [first.profileId, second.profileId].sort(),
+    )
+  })
+
+  it('acepta las respuestas de 10 preguntas, el máximo de una oferta (D-011), y no 11', async () => {
+    const { headers, input, jobOfferId } = await setup()
+    await testPrisma.jobQuestion.deleteMany({ where: { jobOfferId } })
+    const questions = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => createQuestion(jobOfferId, index + 1)),
+    )
+    const answers = questions.map(({ id }) => ({ questionId: id, answer: true }))
+    const tooMany = [...answers, { questionId: randomUUID(), answer: true }]
+    const res = await apply(headers, { ...input, answers: tooMany }).expect(400)
+    expect(res.body.error.details).toMatchObject([{ path: 'answers' }])
+    await apply(headers, { ...input, answers }).expect(201)
+  })
+
   it('de dos envíos a la vez queda uno y el otro recibe 409', async () => {
     const { headers, jobOfferId, input } = await setup()
     // El bloqueo de la tabla deja leer: las dos peticiones llegan a insertar antes de seguir.
@@ -172,6 +196,25 @@ describe('POST /applications', () => {
     expect(res.status).toBe(status)
     expect(res.body.error.code).toBe(code)
     expect(await stored(jobOfferId)).toEqual(NOTHING)
+  })
+
+  // Quien reintenta tras perder la respuesta creería que nunca llegó.
+  it('si ya postuló y la empresa borró la oferta, lo dice solo a esa persona', async () => {
+    const { headers, jobOfferId, input } = await setup()
+    expect((await apply(headers, input)).status).toBe(201)
+    await testPrisma.jobOffer.update({
+      where: { id: jobOfferId },
+      data: { status: 'CLOSED', deletedAt: new Date() },
+    })
+    const res = await apply(headers, input)
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('APPLICATION_DUPLICATE')
+
+    const other = await setup()
+    const hidden = await apply(other.headers, input)
+    expect(hidden.status).toBe(404)
+    expect(hidden.body.error.code).toBe('NOT_FOUND')
+    expect((await stored(jobOfferId)).applications).toHaveLength(1)
   })
 
   it('una oferta que no existe da 404', async () => {

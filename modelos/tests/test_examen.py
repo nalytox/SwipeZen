@@ -1,0 +1,316 @@
+"""La planilla del examen, con ofertas, perfiles y marcas de juguete."""
+
+import csv
+import json
+
+import pytest
+
+from comun import examen, guardado
+
+
+def read_csv(path, delimiter=";"):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file, delimiter=delimiter))
+
+
+def write_csv(path, rows, delimiter=";", encoding="utf-8-sig"):
+    with path.open("w", encoding=encoding, newline="") as file:
+        writer = csv.DictWriter(file, list(rows[0]), delimiter=delimiter)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def save_exam(folder, offer, profile, occupations=2, copies=3):
+    for n in range(occupations):
+        origin = {"split": "examen", "occupation": str(n), "isco": f"11{n}{n}"}
+        guardado.append(
+            folder / "ofertas.jsonl",
+            {"id": f"o{n}", **origin, "offer": {**offer, "title": f"Oferta {n}"}},
+        )
+        for copy in range(copies):
+            guardado.append(
+                folder / "perfiles.jsonl", {"id": f"p{n}-{copy}", **origin, "profile": profile}
+            )
+
+
+def run(folder, step):
+    return examen.main([step, "--carpeta", str(folder)])
+
+
+def fill_requirements(folder):
+    rows = read_csv(folder / "requisitos.csv")
+    for row in rows:
+        row["obligatorio_1"] = "Requisito A"
+        row["obligatorio_2"] = "Requisito B"
+        row["deseable_1"] = "Requisito C"
+    rows[0]["obligatorio_1"] = "Requisito\r\n  A"
+    write_csv(folder / "requisitos.csv", rows)
+
+
+def fill_sheet(folder, name, mark="cumple", same="si", years="3", edit=lambda rows: None):
+    path = folder / f"parejas_{name}.csv"
+    rows = read_csv(path)
+    seen = set()
+    for row in rows:
+        row["marca"] = mark
+        if row["pareja"] not in seen:
+            seen.add(row["pareja"])
+            row["mismo_rubro"], row["años"] = same, years
+    edit(rows)
+    write_csv(path, rows)
+
+
+def result(folder):
+    return [json.loads(line) for line in (folder / "examen.jsonl").read_text("utf-8").splitlines()]
+
+
+@pytest.fixture
+def folder(tmp_path, offer, profile):
+    save_exam(tmp_path, offer, profile)
+    return tmp_path
+
+
+@pytest.fixture
+def sheets(folder):
+    assert run(folder, "requisitos") == 0
+    fill_requirements(folder)
+    assert run(folder, "parejas") == 0
+    return folder
+
+
+def test_requirements_sheet_has_the_offers_and_empty_columns(folder):
+    assert run(folder, "requisitos") == 0
+    assert (folder / "requisitos.csv").read_bytes().startswith(b"\xef\xbb\xbf")
+    rows = read_csv(folder / "requisitos.csv")
+    assert [row["id"] for row in rows] == ["o0", "o1"]
+    assert rows[0]["titulo"] == "Oferta 0"
+    assert "tok-b\ntok-c" in rows[0]["texto"] and "3 a 5 años" in rows[0]["texto"]
+    empty = [name for name in rows[0] if name.startswith(("obligatorio_", "deseable_"))]
+    assert len(empty) == 9 and not any(rows[0][name] for name in empty)
+
+
+def test_no_sheet_is_ever_overwritten(sheets):
+    names = ("requisitos.csv", "parejas_arnaldo.csv", "parejas_felipe.csv", "parejas.jsonl")
+    fill_sheet(sheets, "arnaldo")
+    before = [(sheets / name).read_bytes() for name in names]
+    assert run(sheets, "requisitos") == 0
+    assert run(sheets, "parejas") == 0
+    assert [(sheets / name).read_bytes() for name in names] == before
+    (sheets / "parejas_felipe.csv").unlink()
+    assert run(sheets, "parejas") == 0
+    assert not (sheets / "parejas_felipe.csv").exists()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"obligatorio_1": "", "obligatorio_2": ""}, "o1: no tiene requisitos obligatorios"),
+        ({"deseable_1": "requisito a"}, "o1: repite"),
+        ({"id": "otra"}, "otra"),
+    ],
+)
+def test_pairs_wait_for_complete_requirements(folder, capsys, change, message):
+    run(folder, "requisitos")
+    fill_requirements(folder)
+    rows = read_csv(folder / "requisitos.csv")
+    rows[1].update(change)
+    write_csv(folder / "requisitos.csv", rows)
+    assert run(folder, "parejas") == 1
+    assert message in capsys.readouterr().out
+    assert not list(folder.glob("parejas*"))
+
+
+def test_both_people_get_the_same_blank_sheet_without_personal_data(sheets):
+    first = (sheets / "parejas_arnaldo.csv").read_bytes()
+    assert first == (sheets / "parejas_felipe.csv").read_bytes()
+    assert first.startswith(b"\xef\xbb\xbf")
+    text = first.decode("utf-8-sig")
+    assert "tok-nombre" not in text and "tok-apellido" not in text
+    rows = read_csv(sheets / "parejas_arnaldo.csv")
+    assert list(rows[0]) == [
+        "pareja", "oferta", "perfil", "requisito", "tipo", "marca", "mismo_rubro", "años",
+    ]
+    assert len(rows) == 2 * 6 * 3
+    assert {row["requisito"] for row in rows} == {"Requisito A", "Requisito B", "Requisito C"}
+    assert [row["tipo"] for row in rows[:3]] == ["obligatorio", "obligatorio", "deseable"]
+    assert not any(row["marca"] or row["mismo_rubro"] or row["años"] for row in rows)
+
+
+def make_records(occupations=40, copies=3):
+    # Diez familias ISCO de cuatro ocupaciones: hay cercanas y de las otras.
+    offers = [
+        {"id": f"o{n}", "occupation": str(n), "isco": f"{10 + n % 10}00"}
+        for n in range(occupations)
+    ]
+    profiles = [
+        {**offer, "id": f"p{offer['occupation']}-{copy}"}
+        for offer in offers
+        for copy in range(copies)
+    ]
+    return offers, profiles
+
+
+def test_two_hundred_pairs_half_same_quarter_near_quarter_other():
+    offers, profiles = make_records()
+    pairs = examen.choose_pairs(offers, profiles, seed=1)
+    assert len(pairs) == len({(person["id"], offer["id"]) for person, offer in pairs}) == 200
+    kinds = [examen.closeness(person, offer) for person, offer in pairs]
+    assert [kinds.count(kind) for kind in ("misma", "cercana", "otra")] == [100, 50, 50]
+    per_offer = [sum(offer["id"] == o["id"] for _, offer in pairs) for o in offers]
+    assert min(per_offer) >= 3 and max(per_offer) <= 7
+    assert examen.choose_pairs(offers[::-1], profiles[::-1], seed=1) == pairs
+    assert examen.choose_pairs(offers, profiles, seed=2) != pairs
+
+
+def test_a_small_trial_takes_the_pairs_there_are():
+    offers, profiles = make_records(occupations=2, copies=1)
+    assert len(examen.choose_pairs(offers, profiles, seed=1)) == 4
+
+
+@pytest.mark.parametrize("start", ["=", "+", "-", "@"])
+def test_no_cell_becomes_a_formula_and_it_reads_back(tmp_path, start):
+    examen.write_sheet(tmp_path / "x.csv", ["a"], [{"a": f"{start}tok"}])
+    assert read_csv(tmp_path / "x.csv")[0]["a"] == f"'{start}tok"
+    assert examen.read_sheet(tmp_path / "x.csv", ["a"]) == [{"a": f"{start}tok"}]
+
+
+@pytest.mark.parametrize(
+    ("delimiter", "encoding"), [(",", "utf-8"), (";", "cp1252"), (";", "utf-8")]
+)
+def test_reads_what_sheets_and_excel_save(tmp_path, delimiter, encoding):
+    write_csv(tmp_path / "x.csv", [{"años": "ñ", "b": "1"}], delimiter, encoding)
+    assert examen.read_sheet(tmp_path / "x.csv", ["años"]) == [{"años": "ñ", "b": "1"}]
+
+
+def test_a_missing_column_is_named(tmp_path):
+    write_csv(tmp_path / "x.csv", [{"a": "1"}])
+    with pytest.raises(ValueError, match="marca"):
+        examen.read_sheet(tmp_path / "x.csv", ["a", "marca"])
+
+
+def test_missing_or_wrong_marks_are_listed_and_nothing_is_written(sheets, capsys):
+    fill_sheet(sheets, "arnaldo")
+
+    def damage(rows):
+        rows[0]["marca"] = ""
+        rows[1]["marca"] = "quizás"
+        rows[0]["años"] = "mucho"
+        rows[3]["mismo_rubro"] = ""
+        del rows[5]
+
+    fill_sheet(sheets, "felipe", edit=damage)
+    capsys.readouterr()
+    assert run(sheets, "unir") == 1
+    output = capsys.readouterr().out
+    assert "parejas_felipe.csv, fila 2" in output and "falta la marca" in output
+    assert "fila 3" in output and "quizás" in output
+    assert "años" in output and "mismo_rubro" in output and "falta la fila" in output
+    assert "parejas_arnaldo.csv" not in output
+    assert not (sheets / "desacuerdos.csv").exists()
+    assert not (sheets / "examen.jsonl").exists()
+
+
+def test_equal_sheets_make_the_exam_at_once(sheets, capsys):
+    fill_sheet(sheets, "arnaldo", mark=" Cumple ", same="Sí", years="2,5")
+    fill_sheet(sheets, "felipe", years="2.5")
+    assert run(sheets, "unir") == 0
+    assert "36 de 36" in capsys.readouterr().out
+    lines = result(sheets)
+    assert len(lines) == 12 and not (sheets / "desacuerdos.csv").exists()
+    first = lines[0]
+    assert first["pairId"] == "p001" and first["offerId"] in ("o0", "o1")
+    assert first["profileId"].startswith("p")
+    assert first["marks"] == [
+        {"requirement": "Requisito A", "kind": "required", "mark": "cumple"},
+        {"requirement": "Requisito B", "kind": "required", "mark": "cumple"},
+        {"requirement": "Requisito C", "kind": "preferred", "mark": "cumple"},
+    ]
+    assert (first["sameField"], first["years"], first["level"], first["employerLevel"]) == (
+        True, 2.5, 2, 2,
+    )
+
+
+def test_the_two_levels_differ_only_in_the_field(sheets):
+    fill_sheet(sheets, "arnaldo", same="no")
+    fill_sheet(sheets, "felipe", same="no")
+    assert run(sheets, "unir") == 0
+    assert {(line["level"], line["employerLevel"]) for line in result(sheets)} == {(0, 3)}
+
+
+def test_disagreements_are_resolved_together(sheets, capsys):
+    fill_sheet(sheets, "arnaldo")
+
+    def differ(rows):
+        rows[0]["marca"] = "no"
+        rows[0]["mismo_rubro"] = "no"
+
+    fill_sheet(sheets, "felipe", edit=differ)
+    assert run(sheets, "unir") == 0
+    output = capsys.readouterr().out
+    assert "35 de 36" in output and "Kappa de Cohen: 0.00" in output
+    assert not (sheets / "examen.jsonl").exists()
+    path = sheets / "desacuerdos.csv"
+    rows = read_csv(path)
+    assert [(row["tipo"], row["arnaldo"], row["felipe"], row["acuerdo"]) for row in rows] == [
+        ("obligatorio", "cumple", "no", ""),
+        ("mismo_rubro", "si", "no", ""),
+    ]
+
+    rows[0]["acuerdo"] = "parecido"
+    write_csv(path, rows)
+    assert run(sheets, "unir") == 0
+    assert "fila 3: en acuerdo va si o no" in capsys.readouterr().out
+    assert read_csv(path)[0]["acuerdo"] == "parecido"
+    assert not (sheets / "examen.jsonl").exists()
+
+    rows[1]["acuerdo"] = "si"
+    write_csv(path, rows)
+    assert run(sheets, "unir") == 0
+    assert result(sheets)[0]["marks"][0]["mark"] == "parecido"
+    # Le queda un "parecido", pero cumple lo deseable y tiene los años.
+    assert result(sheets)[0]["level"] == 3
+
+
+def test_a_later_change_keeps_the_agreements_already_made(sheets):
+    fill_sheet(sheets, "arnaldo")
+    fill_sheet(sheets, "felipe", edit=lambda rows: rows[0].update(marca="no"))
+    run(sheets, "unir")
+    path = sheets / "desacuerdos.csv"
+    rows = read_csv(path)
+    rows[0]["acuerdo"] = "no"
+    write_csv(path, rows)
+    fill_sheet(sheets, "felipe", edit=lambda rows: [r.update(marca="no") for r in rows[:2]])
+    assert run(sheets, "unir") == 0
+    assert not (sheets / "examen.jsonl").exists()
+    assert [row["acuerdo"] for row in read_csv(path)] == ["no", ""]
+
+
+def test_years_are_shown_with_decimal_comma(sheets):
+    fill_sheet(sheets, "arnaldo", years="2,5")
+    fill_sheet(sheets, "felipe", years="3")
+    run(sheets, "unir")
+    rows = read_csv(sheets / "desacuerdos.csv")
+    assert (rows[0]["arnaldo"], rows[0]["felipe"]) == ("2,5", "3,0")
+
+
+def test_open_cases_go_apart_without_a_level(sheets, capsys):
+    fill_sheet(sheets, "arnaldo", years="0")
+    fill_sheet(sheets, "felipe", years="0")
+    assert run(sheets, "unir") == 0
+    assert result(sheets) == []
+    undecided = read_csv(sheets / "sin_nivel.csv")
+    assert len(undecided) == 12 and "0.0 años" in undecided[0]["motivo"]
+    assert "12 parejas quedaron sin nivel" in capsys.readouterr().out
+
+
+def test_kappa():
+    assert examen.kappa(["a", "a", "b", "b"], ["a", "a", "b", "b"]) == 1
+    assert examen.kappa(["a", "a", "b", "b"], ["a", "b", "a", "b"]) == 0
+    assert examen.kappa(["a", "a"], ["a", "a"]) is None
+
+
+def test_a_missing_file_is_explained(tmp_path, capsys):
+    assert run(tmp_path, "requisitos") == 1
+    assert "1_inventar" in capsys.readouterr().out
+    assert run(tmp_path, "unir") == 1
+    assert "parejas.jsonl" in capsys.readouterr().out

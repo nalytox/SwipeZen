@@ -47,7 +47,11 @@ export function createAuthGuard(auth: ReturnType<typeof useAuthStore>) {
       if (role !== requiredRole) return homeRoute(role)
     }
 
-    if (to.meta.guestOnly && role) return homeRoute(role)
+    if (to.meta.guestOnly && role) {
+      // A reload that brings the session back goes on to what was asked for. This guard checks that
+      // address too, and each redirect inside another is shorter, so it always ends.
+      return safeRedirect(to.query.redirect) ?? homeRoute(role)
+    }
 
     return true
   }

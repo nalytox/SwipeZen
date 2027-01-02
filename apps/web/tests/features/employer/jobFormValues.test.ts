@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   checkJobForm,
   emptyJobForm,
-  findComuna,
   formatAmount,
   toJobForm,
   toJobInput,
@@ -64,7 +63,7 @@ describe('de la oferta al formulario, y de vuelta', () => {
 
     expect(form).toMatchObject({
       title: 'Analista de datos',
-      comuna: '',
+      comunaCode: '',
       contractType: '',
       workSchedule: '',
       experienceLevel: '',
@@ -152,42 +151,20 @@ describe('sueldo', () => {
 })
 
 describe('comuna', () => {
-  it.each([
-    ['ñuñoa', 'Ñuñoa'],
-    ['NUNOA', 'Ñuñoa'],
-    [' San  Fernando ', 'San Fernando'],
-    ["San Fernando, O'Higgins", 'San Fernando'],
-    ['san fernando ohiggins', 'San Fernando'],
-    ['Florida, Biobio', 'Florida'],
-    ['Florida, Maule', undefined],
-    ['o’higgins', "O'Higgins"],
-    ['Narnia', undefined],
-    ['San', undefined],
-    ['', undefined],
-  ])('findComuna(%j) es %j', (text, name) => {
-    expect(findComuna(text)?.name).toBe(name)
-  })
-
-  it('escrita sin tilde ni mayúsculas se guarda con su nombre y su código', () => {
-    expect(inputOf({ comuna: 'donihue' })).toMatchObject({
+  it('se guarda con su código y su nombre', () => {
+    expect(inputOf({ comunaCode: '06105' })).toMatchObject({
       comunaCode: '06105',
       location: 'Doñihue',
     })
   })
 
-  it.each(['ONSITE', 'HYBRID', 'REMOTE'])('una que no existe da error en %s', (modality) => {
-    expect(errorsOf({ modality, comuna: 'Narnia' })).toEqual({
-      comunaCode: 'Elige una comuna de la lista.',
-    })
-  })
-
   it('solo una oferta remota puede ir sin comuna', () => {
-    expect(inputOf({ modality: 'REMOTE', comuna: ' ' })).toMatchObject({
+    expect(inputOf({ modality: 'REMOTE', comunaCode: '' })).toMatchObject({
       comunaCode: null,
       location: 'Chile',
     })
     for (const modality of ['ONSITE', 'HYBRID']) {
-      expect(errorsOf({ modality, comuna: ' ' })).toEqual({
+      expect(errorsOf({ modality, comunaCode: '' })).toEqual({
         comunaCode: 'Elige una comuna de la lista.',
       })
     }
@@ -197,22 +174,17 @@ describe('comuna', () => {
 describe('lugar guardado', () => {
   const old = { ...JOB, comunaCode: '13125', location: 'Quilicura, Santiago' }
 
-  it('la comuna se muestra con su región, y se guarda solo su nombre', () => {
-    expect(toJobForm(JOB).comuna).toBe("San Fernando, O'Higgins")
-    expect(inputOf({ comuna: "Rancagua, O'Higgins" })).toMatchObject({ location: 'Rancagua' })
-  })
-
   it.each([
-    ['la misma comuna escrita de otra forma', 'quilicura', 'Quilicura, Santiago'],
-    ['otra comuna', 'Rancagua', 'Rancagua'],
-  ])('con %s queda %j', (_case, comuna, location) => {
-    expect(toJobInput({ ...toJobForm(old), comuna }, old)).toMatchObject({ location })
+    ['la misma comuna', '13125', 'Quilicura, Santiago'],
+    ['otra comuna', '06101', 'Rancagua'],
+  ])('con %s queda %j', (_case, comunaCode, location) => {
+    expect(toJobInput({ ...toJobForm(old), comunaCode }, old)).toMatchObject({ location })
   })
 
   it('al dejar sin comuna una oferta remota que tenía, queda Chile', () => {
     const remote = { ...old, modality: 'REMOTE' as const }
 
-    expect(toJobInput({ ...toJobForm(remote), comuna: '' }, remote)).toMatchObject({
+    expect(toJobInput({ ...toJobForm(remote), comunaCode: '' }, remote)).toMatchObject({
       location: 'Chile',
     })
   })
@@ -224,7 +196,7 @@ describe('checkJobForm', () => {
       ...emptyJobForm('Panadería Tres Hornos'),
       title: 'Panadera o panadero',
       modality: 'ONSITE',
-      comuna: 'San Fernando',
+      comunaCode: '06301',
       contractType: 'Indefinido',
       workSchedule: 'Por turnos',
       experienceLevel: 'Sin experiencia',

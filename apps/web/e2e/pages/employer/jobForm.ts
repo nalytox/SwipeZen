@@ -92,6 +92,11 @@ export async function expectCleanLayout(page: Page) {
     await document.fonts.ready
     const found: string[] = []
     const scope = document.querySelector('[role="dialog"]') ?? document.querySelector('main')!
+    // What scrolls goes under a bar that sticks, as under the menu: it is measured where it rests.
+    const bars = [...scope.querySelectorAll<HTMLElement>('*')].filter(
+      (element) => getComputedStyle(element).position === 'sticky',
+    )
+    for (const bar of bars) bar.style.position = 'static'
     const texts = 'h1, h2, p, label, input, select, textarea, button, a'
     const boxes = [...scope.querySelectorAll<HTMLInputElement>(texts)].map((element) => {
       const name = element.labels?.[0]?.textContent ?? element.textContent
@@ -114,6 +119,7 @@ export async function expectCleanLayout(page: Page) {
         bottom: bottom - inset('bottom'),
       }
     })
+    for (const bar of bars) bar.style.position = ''
     for (const [index, a] of boxes.entries()) {
       for (const b of boxes.slice(index + 1)) {
         const width = Math.min(a.right, b.right) - Math.max(a.left, b.left)
@@ -140,7 +146,9 @@ export const test = offersTest.extend<{ company: Company }>({
     const created: Company['created'] = []
     let headers = {}
     page.on('response', (response) => {
-      const isCreation = response.url() === JOBS_URL && response.request().method() === 'POST'
+      // Only the path: the page may call the API on its own address, as in the Docker image.
+      const isJobs = new URL(response.url()).pathname === new URL(JOBS_URL).pathname
+      const isCreation = isJobs && response.request().method() === 'POST'
       if (isCreation && response.ok()) created.push(response.json())
     })
 

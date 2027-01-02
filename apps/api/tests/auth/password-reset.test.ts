@@ -6,12 +6,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { env } from '../../src/config/env'
 import { logger } from '../../src/lib/logger'
 import { mailer, outbox } from '../../src/lib/mailer'
+import { prisma } from '../../src/lib/prisma'
 import { requestPasswordReset } from '../../src/modules/auth/auth.service'
-import { createOpaqueToken } from '../../src/modules/auth/auth.tokens'
+import { createOpaqueToken, hashToken } from '../../src/modules/auth/auth.tokens'
 import { testApp } from '../helpers/app'
 import { resetDb, testPrisma } from '../helpers/db'
 import { createCandidate } from '../helpers/factories'
-import { createSession, raceOn } from './helpers'
+import { createSession, runInOrder, waitForLocks } from './helpers'
 
 const HOUR = 60 * 60 * 1000
 const app = testApp()
@@ -29,10 +30,10 @@ async function createAccount() {
   return findUser(userId)
 }
 
-async function createResetToken(userId: string) {
+async function createResetToken(userId: string, ttl = HOUR) {
   const { token, tokenHash } = createOpaqueToken()
   await testPrisma.passwordResetToken.create({
-    data: { userId, tokenHash, expiresAt: new Date(Date.now() + HOUR) },
+    data: { userId, tokenHash, expiresAt: new Date(Date.now() + ttl) },
   })
   return token
 }
@@ -65,6 +66,39 @@ describe('POST /auth/forgot-password', () => {
     const { subject, url } = await linkSentTo(email)
     expect(subject).toBe('Restablece tu contraseña de SwipeZen')
     expect(url).toMatch(/^http:\/\/localhost:5173\/recuperar\?token=[\w-]{43}$/)
+  })
+
+  it('manda a lo más 3 enlaces cada 15 minutos a la misma cuenta, también si llegan juntos', async () => {
+    const { id, email } = await createAccount()
+    const sent = () => outbox.filter(({ to }) => to === email).length
+    await Promise.all(Array.from({ length: 6 }, () => requestPasswordReset(email)))
+    expect(sent()).toBe(3)
+    await requestPasswordReset(email)
+    expect(sent()).toBe(3)
+
+    await testPrisma.passwordResetToken.updateMany({
+      where: { userId: id },
+      data: { createdAt: new Date(Date.now() - 16 * 60 * 1000) },
+    })
+    await requestPasswordReset(email)
+    expect(sent()).toBe(4)
+  })
+
+  it('pasado el tope, la respuesta es la misma', async () => {
+    const { email } = await createAccount()
+    for (let i = 0; i < 3; i++) await requestPasswordReset(email)
+    const res = await post('forgot-password', { email })
+    expect(res.status).toBe(204)
+    expect(res.text).toBe('')
+  })
+
+  it('un correo que no salió no cuenta para el tope', async () => {
+    const { email } = await createAccount()
+    const send = vi.spyOn(mailer, 'send').mockRejectedValue(new Error('SMTP caído'))
+    for (let i = 0; i < 3; i++) await expect(requestPasswordReset(email)).rejects.toThrow('SMTP')
+    send.mockRestore()
+    await requestPasswordReset(email)
+    expect(outbox.filter(({ to }) => to === email)).toHaveLength(1)
   })
 
   it('con varios WEB_ORIGIN, el enlace usa el primero', async () => {
@@ -119,6 +153,31 @@ describe('POST /auth/forgot-password', () => {
     const res = await post('forgot-password', { email: 'ana@' })
     expect(res.status).toBe(400)
     expect(res.body.error.code).toBe('VALIDATION_ERROR')
+  })
+})
+
+describe('limpieza de enlaces vencidos', () => {
+  it('pedir un enlace borra los vencidos de cualquier cuenta y deja los demás', async () => {
+    const someone = await createAccount()
+    await createResetToken(someone.id, -1000)
+    const valid = hashToken(await createResetToken(someone.id))
+    const { id, email } = await createAccount()
+    await requestPasswordReset(email)
+    const rows = await testPrisma.passwordResetToken.findMany({
+      where: { userId: { in: [someone.id, id] } },
+    })
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.tokenHash)).toContain(valid)
+  })
+
+  it('si la limpieza falla, el correo sale igual', async () => {
+    const { email } = await createAccount()
+    const failure = new Error('base ocupada')
+    vi.spyOn(prisma.passwordResetToken, 'deleteMany').mockRejectedValue(failure)
+    const error = vi.spyOn(logger, 'error')
+    await requestPasswordReset(email)
+    expect(outbox.some(({ to }) => to === email)).toBe(true)
+    expect(error.mock.calls).toEqual([[{ err: failure }, expect.any(String)]])
   })
 })
 
@@ -216,13 +275,106 @@ describe('POST /auth/reset-password', () => {
     expect((await post('reset-password', { token, password: 'Clave-nueva-2' })).status).toBe(204)
   })
 
-  it('dos usos simultáneos del mismo enlace: uno gana y el otro recibe 400', async () => {
+  it.each([
+    ['del mismo enlace', 1],
+    ['de dos enlaces de la cuenta', 2],
+  ])('dos usos simultáneos %s: uno gana y el otro recibe 400', async (_name, links) => {
     const { id } = await createAccount()
-    const token = await createResetToken(id)
-    const results = await raceOn('password_reset_tokens', [
-      post('reset-password', { token, password: 'Clave-primera-1' }),
-      post('reset-password', { token, password: 'Clave-segunda-2' }),
-    ])
-    expect(results.map((res) => res.status).sort()).toEqual([204, 400])
+    const first = await createResetToken(id)
+    const second = links === 1 ? first : await createResetToken(id)
+    const { results } = await testPrisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id}::uuid FOR UPDATE`
+      const sent = [first, second].map((token, n) =>
+        Promise.resolve(post('reset-password', { token, password: `Clave-nueva-${n}` })),
+      )
+      await waitForLocks(2)
+      return { results: Promise.all(sent) }
+    })
+    const responses = await results
+    expect(responses.map((res) => res.status).sort()).toEqual([204, 400])
+    expect(responses.find((res) => res.status === 400)?.body.error.code).toBe('TOKEN_INVALID')
+    // Quien recibió 400 no puede haber cambiado la contraseña.
+    const winner = responses.findIndex((res) => res.status === 204)
+    const { passwordHash } = await findUser(id)
+    expect(await argon2.verify(passwordHash, `Clave-nueva-${winner}`)).toBe(true)
+  })
+
+  it.each(['usado', 'vencido'])('un enlace %s no espera ni bloquea la cuenta', async (kind) => {
+    const { id } = await createAccount()
+    const token = await createResetToken(id, kind === 'vencido' ? -1000 : HOUR)
+    if (kind === 'usado') {
+      await testPrisma.passwordResetToken.updateMany({
+        where: { userId: id },
+        data: { usedAt: new Date() },
+      })
+    }
+    await testPrisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id}::uuid FOR UPDATE`
+      const res = await post('reset-password', { token, password: 'Clave-nueva-2' })
+      expect(res.status).toBe(400)
+      expect(res.body.error.code).toBe('TOKEN_INVALID')
+    })
+  })
+
+  describe('si se cruza con un login con la contraseña anterior', () => {
+    const oldPassword = 'Clave-vieja-1'
+
+    async function setup() {
+      const { id, email } = await createAccount()
+      await testPrisma.user.update({
+        where: { id },
+        data: { passwordHash: await argon2.hash(oldPassword) },
+      })
+      const token = await createResetToken(id)
+      return {
+        login: () => post('login', { email, password: oldPassword }),
+        reset: () => post('reset-password', { token, password: 'Clave-nueva-2' }),
+        openSessions: () =>
+          testPrisma.refreshToken.count({ where: { userId: id, revokedAt: null } }),
+      }
+    }
+
+    it('con el cambio ya en curso, el login da 401 y no abre sesión', async () => {
+      const { login, reset, openSessions } = await setup()
+      const [resetRes, loginRes] = await runInOrder(reset, login)
+      expect(resetRes.status).toBe(204)
+      expect(loginRes.status).toBe(401)
+      expect(loginRes.body.error.code).toBe('INVALID_CREDENTIALS')
+      expect(await openSessions()).toBe(0)
+    })
+
+    it('con el login ya en curso, el cambio cierra esa sesión', async () => {
+      const { login, reset, openSessions } = await setup()
+      const [loginRes, resetRes] = await runInOrder(login, reset)
+      expect(loginRes.status).toBe(200)
+      expect(resetRes.status).toBe(204)
+      expect(await openSessions()).toBe(0)
+    })
+  })
+
+  describe('si se cruza con un refresh de una sesión abierta', () => {
+    async function setup() {
+      const { userId, refreshToken } = await createSession()
+      const token = await createResetToken(userId)
+      return {
+        refresh: () => post('refresh', { refreshToken }),
+        reset: () => post('reset-password', { token, password: 'Clave-nueva-2' }),
+        openSessions: () => testPrisma.refreshToken.count({ where: { userId, revokedAt: null } }),
+      }
+    }
+
+    it('si el cambio llega primero, no queda ninguna sesión abierta', async () => {
+      const { refresh, reset, openSessions } = await setup()
+      const [resetRes] = await runInOrder(reset, refresh)
+      expect(resetRes.status).toBe(204)
+      expect(await openSessions()).toBe(0)
+    })
+
+    it('si el refresh llega primero, el cambio cierra también la sesión renovada', async () => {
+      const { refresh, reset, openSessions } = await setup()
+      const [, resetRes] = await runInOrder(refresh, reset)
+      expect(resetRes.status).toBe(204)
+      expect(await openSessions()).toBe(0)
+    })
   })
 })

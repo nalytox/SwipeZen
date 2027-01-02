@@ -24,17 +24,17 @@ test('una cuenta nueva de empresa llega a su inicio', async ({ page }) => {
 test('recorre todas las pantallas del menú sin desborde horizontal', async ({ page }) => {
   await loginAs(page, SEED_EMPLOYER)
 
-  for (const [link, path, isSample] of [
-    ['Matches', '/empresa/matches', true],
-    ['Perfil', '/empresa/perfil', false],
-    ['Ofertas', '/empresa', false],
+  for (const [link, path] of [
+    ['Matches', '/empresa/matches'],
+    ['Perfil', '/empresa/perfil'],
+    ['Ofertas', '/empresa'],
   ] as const) {
     await menu(page, 'Empresa').getByRole('link', { name: link }).click()
     await expect(page).toHaveURL(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     // The content has its own headings, so by then it is no longer loading.
     await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
-    await expect(page.getByText('Datos de ejemplo')).toHaveCount(isSample ? 1 : 0)
+    await expect(page.getByText('Datos de ejemplo')).toHaveCount(0)
     await expectNoHorizontalOverflow(page)
   }
 })

@@ -1,5 +1,6 @@
 import { ApiErrorSchema, ERROR_MESSAGES, type ErrorCode } from '@swipzen/shared/common'
 import type { ZodType } from 'zod'
+import { isNative } from '../native/platform'
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1').replace(/\/+$/, '')
 
@@ -110,11 +111,14 @@ async function send<T>(path: string, options: ApiFetchOptions<T>): Promise<Respo
   const headers = new Headers({ Accept: 'application/json' })
   const token = authHandlers?.getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  // Mobile mode (C-05): the refresh token travels in the body, so there are no cookies.
+  const native = isNative()
+  if (native) headers.set('X-Client', 'mobile')
 
   const init: RequestInit = {
     method: options.method ?? 'GET',
     headers,
-    credentials: 'include',
+    credentials: native ? 'omit' : 'include',
     signal: options.signal,
   }
   if (options.body !== undefined) {
