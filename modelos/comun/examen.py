@@ -29,9 +29,9 @@ from comun.niveles import (
 )
 
 SEED = 20261226
-PAIRS = 200
+PAIRS = 400
 # Las del examen en comun/1_inventar.ipynb.
-OFFERS = 40
+OFFERS = 80
 # Mitad de la misma ocupación, un cuarto de cercanas y un cuarto de otras.
 SHARES = {"misma": 0.5, "cercana": 0.25, "otra": 0.25}
 LABELERS = ("arnaldo", "felipe")

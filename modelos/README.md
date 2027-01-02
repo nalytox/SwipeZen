@@ -63,7 +63,7 @@ Colab es una página de Google que corre Python en un computador prestado. Se us
 
 La primera celda de cada cuaderno ya conecta Drive, entra a la carpeta e instala lo que falta.
 
-Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 760 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
+Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 920 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
 
 ### Para que la otra persona la vea
 
@@ -71,8 +71,8 @@ Comparte la carpeta `swipezen` con su cuenta de Google, como editora. A ella le 
 
 ### Probar primero con pocos
 
-1. En `1_inventar.ipynb`, cambia `EXAM = 40` y `TRAINING = 300` por 5 y 5, y corre los dos cuadernos.
-2. Para la corrida completa, vuelve a poner 40 y 300.
+1. En `1_inventar.ipynb`, cambia `EXAM = 80` y `TRAINING = 300` por 5 y 5, y corre los dos cuadernos.
+2. Para la corrida completa, vuelve a poner 80 y 300.
 3. En Drive, borra `datos/examen`, `datos/entrenamiento` y, si probaste el modelo de la empresa, `datos/modelo_empresa`. Deja `datos/esco`. Hazlo solo mientras sea la prueba: después, en `datos/examen` están las respuestas de ustedes.
 4. Corre los dos cuadernos de nuevo.
 
@@ -98,9 +98,9 @@ Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por
 
 ## El examen
 
-Son unas 200 parejas de oferta y persona que etiquetan Arnaldo y Felipe a mano. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
+Son 400 parejas de oferta y persona que etiquetan Arnaldo y Felipe a mano. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
 
-Se hace después de correr `1_inventar.ipynb` completo. El paso 1 avisa si en `datos/examen/` hay menos de 40 ofertas o de 120 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
+Se hace después de correr `1_inventar.ipynb` completo. El paso 1 avisa si en `datos/examen/` hay menos de 80 ofertas o de 240 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
 
 Los tres comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
 
@@ -125,7 +125,7 @@ python -m comun.examen requisitos
 
 Crea `datos/examen/requisitos.csv`, con una fila por oferta. En `obligatorio_1`, `obligatorio_2`, etc. copien lo que el aviso pide sí o sí, y en `deseable_1`, etc. lo que presenta como deseable. Un requisito por celda: si una frase pide dos cosas, van en dos. Los estudios y el idioma cuentan si los pide. Los años de experiencia no se anotan, porque se cuentan aparte.
 
-Son 40 avisos, y cada requisito que agreguen se marca después en unas 5 parejas.
+Son 80 avisos, y cada requisito que agreguen se marca después en unas 5 parejas.
 
 ### Paso 2: las marcas (cada uno por su lado)
 
@@ -143,7 +143,7 @@ Crea `parejas_arnaldo.csv` y `parejas_felipe.csv`, iguales. Cada uno abre solo l
 
 Al lado de cada experiencia aparece cuánto duró. Si dos se cruzan en el tiempo, ese tramo se cuenta una vez.
 
-Es el paso largo: 200 parejas por persona, con 200 respuestas de `mismo_rubro`, 200 de `años` y una marca por requisito (con 4 por aviso serían 800). No está medido cuánto demora. A 3 minutos por pareja serían unas 10 horas cada uno, así que conviene repartirlo en varios días.
+Es el paso largo: 400 parejas por persona, con 400 respuestas de `mismo_rubro`, 400 de `años` y una marca por requisito (con 4 por aviso serían 1.600). No está medido cuánto demora. A 3 minutos por pareja serían unas 20 horas cada uno, así que conviene repartirlo en varios días.
 
 ### Paso 3: juntar (juntos)
 

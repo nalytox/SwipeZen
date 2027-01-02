@@ -63,5 +63,5 @@ def check_saved(folder, groups):
             if strange:
                 raise ValueError(
                     f"{path} trae {len(strange)} ocupaciones que no son del grupo {split}. "
-                    "Quedó de otro reparto: el README dice cómo volver a 40 y 300."
+                    "Quedó de otro reparto: el README dice cómo volver a 80 y 300."
                 )

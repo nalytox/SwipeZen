@@ -20,7 +20,7 @@ def cells(path):
     return json.loads(path.read_text(encoding="utf-8"))["cells"]
 
 
-def write_esco(folder, count=360):
+def write_esco(folder, count=400):
     folder.mkdir(parents=True)
     rows = range(count)
     (folder / "occupations_es.csv").write_text(
@@ -98,9 +98,9 @@ def test_both_notebooks_run_and_resume(colab):
     assert not any(offer_errors(record["offer"]) for record in offers)
     assert not any(profile_errors(record["profile"]) for record in profiles)
     exam = guardado.read(data / "examen" / "ofertas.jsonl")
-    assert len(exam) == 40
+    assert len(exam) == 80
     people = guardado.read(data / "examen" / "perfiles.jsonl")
-    assert len(people) == len({record["id"] for record in people}) == 120
+    assert len(people) == len({record["id"] for record in people}) == 240
     assert not {o["occupation"] for o in exam} & {o["occupation"] for o in offers}
     assert len(guardado.read(data / "entrenamiento" / "etiquetas.jsonl")) == 3000
     # Cada oferta de juguete pide un solo requisito: 100 parejas son 100 filas.

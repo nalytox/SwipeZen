@@ -2,10 +2,12 @@
 
 import csv
 import json
+from pathlib import Path
 
 import pytest
 
 from comun import examen, guardado
+from comun.inventar import EXAM_PROFILES
 
 
 def read_csv(path, delimiter=";"):
@@ -136,8 +138,8 @@ def test_both_people_get_the_same_blank_sheet_without_personal_data(sheets):
     assert not any(row["marca"] or row["mismo_rubro"] or row["años"] for row in rows)
 
 
-def make_records(occupations=40, copies=3):
-    # Diez familias ISCO de cuatro ocupaciones: hay cercanas y de las otras.
+def make_records(occupations=80, copies=3):
+    # Diez familias ISCO de ocho ocupaciones: hay cercanas y de las otras.
     offers = [
         {"id": f"o{n}", "occupation": str(n), "isco": f"{10 + n % 10}00"}
         for n in range(occupations)
@@ -150,16 +152,22 @@ def make_records(occupations=40, copies=3):
     return offers, profiles
 
 
-def test_two_hundred_pairs_half_same_quarter_near_quarter_other():
+def test_four_hundred_pairs_half_same_quarter_near_quarter_other():
     offers, profiles = make_records()
     pairs = examen.choose_pairs(offers, profiles, seed=1)
-    assert len(pairs) == len({(person["id"], offer["id"]) for person, offer in pairs}) == 200
+    assert len(pairs) == len({(person["id"], offer["id"]) for person, offer in pairs}) == 400
     kinds = [examen.closeness(person, offer) for person, offer in pairs]
-    assert [kinds.count(kind) for kind in ("misma", "cercana", "otra")] == [100, 50, 50]
+    assert [kinds.count(kind) for kind in ("misma", "cercana", "otra")] == [200, 100, 100]
     per_offer = [sum(offer["id"] == o["id"] for _, offer in pairs) for o in offers]
     assert min(per_offer) >= 3 and max(per_offer) <= 7
     assert examen.choose_pairs(offers[::-1], profiles[::-1], seed=1) == pairs
     assert examen.choose_pairs(offers, profiles, seed=2) != pairs
+
+
+def test_the_notebook_makes_enough_for_the_pairs():
+    notebook = Path(examen.__file__).with_name("1_inventar.ipynb").read_text(encoding="utf-8")
+    assert f'"EXAM = {examen.OFFERS}\\n"' in notebook
+    assert examen.OFFERS * EXAM_PROFILES >= examen.PAIRS * examen.SHARES["misma"]
 
 
 def test_a_small_trial_takes_the_pairs_there_are():
@@ -396,20 +404,20 @@ def test_agreements_saved_without_utf8_are_not_thrown_away(accented, capsys):
 def test_too_few_offers_or_profiles_are_said_without_stopping(folder, capsys):
     assert run(folder, "requisitos") == 0
     printed = capsys.readouterr().out
-    assert "2 ofertas de 40" in printed and "6 perfiles de 120" in printed
+    assert "2 ofertas de 80" in printed and "6 perfiles de 240" in printed
     # Se sigue diciendo aunque la planilla ya exista.
     assert run(folder, "requisitos") == 0
-    assert "2 ofertas de 40" in capsys.readouterr().out
+    assert "2 ofertas de 80" in capsys.readouterr().out
 
 
 def test_without_profiles_the_offers_sheet_is_still_made(folder, capsys):
     (folder / "perfiles.jsonl").unlink()
     assert run(folder, "requisitos") == 0
-    assert "0 perfiles de 120" in capsys.readouterr().out
+    assert "0 perfiles de 240" in capsys.readouterr().out
     assert (folder / "requisitos.csv").exists()
 
 
 def test_a_complete_set_gives_no_warning(tmp_path, offer, profile, capsys):
-    save_exam(tmp_path, offer, profile, occupations=40, copies=3)
+    save_exam(tmp_path, offer, profile, occupations=80, copies=3)
     assert run(tmp_path, "requisitos") == 0
     assert "Aviso" not in capsys.readouterr().out

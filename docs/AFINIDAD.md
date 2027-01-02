@@ -53,7 +53,7 @@ La IA escribe casi todo el código. Lo que hace bueno al modelo lo ponen ustedes
 | Paso | Ustedes | La IA |
 |---|---|---|
 | 1. Guía de niveles (juntos) | Resuelven unos 30 casos dudosos más. Si piden 5 años, ¿sirve alguien con 1? | Propone los casos y redacta la guía con lo que decidieron |
-| 2. Examen (juntos) | Etiquetan a mano unas 200 parejas de oferta y persona, cada uno por su lado, y conversan donde no coincidan | Inventa las ofertas y los perfiles, y arma la planilla. No propone respuestas |
+| 2. Examen (juntos) | Etiquetan a mano 400 parejas de oferta y persona, cada uno por su lado, y conversan donde no coincidan | Inventa las ofertas y los perfiles, y arma la planilla. No propone respuestas |
 | 3. Punto de partida | Corren el modelo tal como viene y anotan cuánto acierta en el examen | Escribe el cuaderno y explica cada parte |
 | 4. Ejemplos para entrenar (juntos) | Revisan 100 al azar. Si coinciden con la IA tanto como entre ustedes, sirven | Etiqueta unas 3.000 parejas siguiendo la guía |
 | 5. Entrenar | Leen los errores uno por uno y deciden qué cambiar | Escribe el entrenamiento y agrupa los errores por causa |
