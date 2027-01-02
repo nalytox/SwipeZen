@@ -96,3 +96,20 @@ def test_joining_the_exam_shows_the_agreement_as_a_percentage(capsys):
     first = dict(zip(keys, ["cumple", "no", "si", 1.0], strict=True))
     examen._report_agreement(keys, first, {**first, keys[1]: "cumple"})
     assert "las marcas: 1 de 2 (50%)" in capsys.readouterr().out
+
+
+def test_a_review_saved_without_utf8_says_how_to_save_it(folder, capsys):
+    fill(folder, ["si"] * 4)
+    path = folder / "revision.csv"
+    text = path.read_bytes().decode("utf-8-sig")
+    path.write_bytes(text.encode("cp1252", errors="replace"))
+    assert run(folder) == 1
+    printed = capsys.readouterr().out
+    assert "CSV UTF-8" in printed and "No cambies" not in printed and "falta la fila" not in printed
+    assert "Marcas bien: 4 de 4" in printed
+
+
+def test_a_review_with_another_name_stops(folder, capsys):
+    (folder / "revision - revision.csv").write_text("x\n")
+    assert run(folder) == 1
+    assert "sobra revision - revision.csv" in capsys.readouterr().out

@@ -65,8 +65,41 @@ def _unescape(text):
     return text[1:] if text[:1] == "'" and text[1:].startswith(FORMULA_STARTS) else text
 
 
+def other_names(path):
+    """Los .csv con el nombre de `path` adentro: Sheets y Drive suben copias con otro nombre."""
+    stem = path.stem.casefold()
+    return sorted(
+        other.name
+        for other in path.parent.glob("*")
+        if other.suffix.lower() == ".csv" and other.name != path.name
+        and stem in other.stem.casefold()
+    )
+
+
+def lost_characters(text, original):
+    """Al guardar sin UTF-8, lo que no cabe queda como "?"."""
+    return (
+        text != original
+        and len(text) == len(original)
+        and all(new in (old, "?") for new, old in zip(text, original, strict=True))
+    )
+
+
+def utf8_hint(original):
+    return (
+        f"trae '?' donde va «{original}». Se guardó sin UTF-8: corrige el texto y guárdala "
+        "como «CSV UTF-8»"
+    )
+
+
 def read_sheet(path, columns):
     """Lee lo que dejan Excel (con ";", a veces sin UTF-8) y Google Sheets (con ",")."""
+    others = other_names(path)
+    if others:
+        raise ValueError(
+            f"En {path.parent} sobra {', '.join(others)}. La planilla tiene que llamarse "
+            f"{path.name}: deja una sola, con ese nombre."
+        )
     content = _existing(path, "¿Corriste el paso anterior?").read_bytes()
     try:
         text = content.decode("utf-8-sig")
@@ -302,8 +335,13 @@ def _read_answers(path, pairs):
         key = (pair, kind, text)
         where = f"{path.name}, fila {number} ({pair}, «{text}»)"
         if key not in expected:
-            problems.append(f"{where}: no corresponde. No cambies pareja, requisito ni tipo")
-            continue
+            lost = [t for p, k, t in expected if (p, k) == (pair, kind) and lost_characters(text, t)]
+            if not lost:
+                problems.append(f"{where}: no corresponde. No cambies pareja, requisito ni tipo")
+                continue
+            problems.append(f"{where}: {utf8_hint(lost[0])}")
+            # Se sigue con el original, para no culpar además por la fila que falta.
+            key = (pair, kind, lost[0])
         if key in seen:
             problems.append(f"{where}: está repetida")
             continue
@@ -364,7 +402,15 @@ def _report_agreement(keys, first, second):
 def _agreements(folder, sheet, differences):
     """Las respuestas acordadas. Deja en desacuerdos.csv lo que todavía falta."""
     path = folder / "desacuerdos.csv"
-    saved = read_sheet(path, DIFFERENCE_COLUMNS) if path.exists() else []
+    saved = []
+    if path.exists() or other_names(path):
+        saved = read_sheet(path, DIFFERENCE_COLUMNS)
+    # Antes de reescribirla: si no, se perderían los acuerdos de esas filas.
+    for number, row in enumerate(saved, 2):
+        pair, kind, text = (row[name].strip() for name in ("pareja", "tipo", "requisito"))
+        for other_pair, other_kind, original in differences:
+            if (pair, kind) == (other_pair, other_kind) and lost_characters(text, original):
+                raise ValueError(f"desacuerdos.csv, fila {number}: {utf8_hint(original)}.")
 
     def identity(row):
         values = [row[name].strip() for name in ("pareja", "tipo", "requisito")]

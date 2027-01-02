@@ -61,8 +61,16 @@ def _review(folder):
         pair, text, mark = (row[name].strip() for name in FIXED)
         where = f"{SHEET}, fila {number} ({pair}, «{text}»)"
         if not left[pair, text, mark]:
-            problems.append(f"{where}: no corresponde. No cambies pareja, requisito ni marca")
-            continue
+            lost = [
+                original
+                for other, original, own in +left
+                if (other, own) == (pair, mark) and examen.lost_characters(text, original)
+            ]
+            if not lost:
+                problems.append(f"{where}: no corresponde. No cambies pareja, requisito ni marca")
+                continue
+            problems.append(f"{where}: {examen.utf8_hint(lost[0])}")
+            text = lost[0]
         left[pair, text, mark] -= 1
         answer = examen.word(row["correcta"])
         if answer in examen.ANSWERS:

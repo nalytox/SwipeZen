@@ -111,6 +111,8 @@ Después, cada comando va en su propia celda con un `!` adelante, como `!python 
 
 Las planillas (`.csv`) se abren con Excel o Google Sheets. Guárdalas con el mismo nombre y como CSV, en `datos/examen/`. Con Google Sheets: *Archivo > Descargar > Valores separados por comas*, y al subirla a Drive elige actualizar la que ya está.
 
+En la carpeta tiene que quedar una sola planilla de cada una, con su nombre. Sheets las baja como `parejas_felipe - parejas_felipe.csv`: cámbiale el nombre antes de subirla. Si queda otro `.csv` cuyo nombre contiene el de la planilla, los comandos se detienen y dicen cuál sobra. En Excel elige *CSV UTF-8*: con *CSV* a secas, signos como "≥" quedan como "?".
+
 ### Paso 1: los requisitos (juntos)
 
 ```bash

@@ -314,3 +314,80 @@ def test_a_missing_file_is_explained(tmp_path, capsys):
     assert "1_inventar" in capsys.readouterr().out
     assert run(tmp_path, "unir") == 1
     assert "parejas.jsonl" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["parejas_felipe - parejas_felipe.csv", "parejas_felipe (1).csv", "Copia de Parejas_Felipe.CSV"],
+)
+def test_a_sheet_saved_with_another_name_stops_everything(sheets, capsys, name):
+    fill_sheet(sheets, "arnaldo")
+    fill_sheet(sheets, "felipe")
+    (sheets / name).write_bytes((sheets / "parejas_felipe.csv").read_bytes())
+    capsys.readouterr()
+    assert run(sheets, "unir") == 1
+    printed = capsys.readouterr().out
+    assert f"sobra {name}" in printed and "tiene que llamarse parejas_felipe.csv" in printed
+    assert not (sheets / "examen.jsonl").exists()
+    # También si la del nombre bueno no está.
+    (sheets / "parejas_felipe.csv").unlink()
+    assert run(sheets, "unir") == 1
+    assert f"sobra {name}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("sheet", ["requisitos", "desacuerdos"])
+def test_every_sheet_is_checked_for_other_names(sheets, capsys, sheet):
+    fill_sheet(sheets, "arnaldo")
+    fill_sheet(sheets, "felipe", mark="no")
+    (sheets / f"{sheet} - {sheet}.csv").write_text("x\n")
+    if sheet == "requisitos":
+        for name in ("parejas_arnaldo.csv", "parejas_felipe.csv", "parejas.jsonl"):
+            (sheets / name).unlink()
+    capsys.readouterr()
+    assert run(sheets, "parejas" if sheet == "requisitos" else "unir") == 1
+    assert f"sobra {sheet} - {sheet}.csv" in capsys.readouterr().out
+
+
+@pytest.fixture
+def accented(folder):
+    assert run(folder, "requisitos") == 0
+    rows = read_csv(folder / "requisitos.csv")
+    for row in rows:
+        row["obligatorio_1"] = "Inglés ≥ B2"
+    write_csv(folder / "requisitos.csv", rows)
+    assert run(folder, "parejas") == 0
+    return folder
+
+
+def save_without_utf8(path):
+    """Como "CSV" a secas en Excel: lo que no cabe queda como "?"."""
+    text = path.read_bytes().decode("utf-8-sig")
+    path.write_bytes(text.encode("cp1252", errors="replace"))
+
+
+def test_a_sheet_saved_without_utf8_is_not_blamed_on_the_person(accented, capsys):
+    fill_sheet(accented, "arnaldo")
+    fill_sheet(accented, "felipe")
+    save_without_utf8(accented / "parejas_felipe.csv")
+    capsys.readouterr()
+    assert run(accented, "unir") == 1
+    printed = capsys.readouterr().out
+    assert "CSV UTF-8" in printed and "«Inglés ≥ B2»" in printed
+    assert "No cambies" not in printed and "falta" not in printed
+
+
+def test_agreements_saved_without_utf8_are_not_thrown_away(accented, capsys):
+    fill_sheet(accented, "arnaldo")
+    fill_sheet(accented, "felipe", mark="no")
+    run(accented, "unir")
+    path = accented / "desacuerdos.csv"
+    rows = read_csv(path)
+    for row in rows:
+        row["acuerdo"] = "no"
+    write_csv(path, rows)
+    save_without_utf8(path)
+    before = path.read_bytes()
+    capsys.readouterr()
+    assert run(accented, "unir") == 1
+    assert "CSV UTF-8" in capsys.readouterr().out
+    assert path.read_bytes() == before
