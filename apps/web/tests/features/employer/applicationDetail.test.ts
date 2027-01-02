@@ -7,7 +7,7 @@ import {
   getApplication,
   reviewApplication,
 } from '../../../src/api/employer/applications'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { wordWidth } from '../../../src/components/swipe/titleSize'
 import { getJobs } from '../../../src/api/employer/jobs'
 import { getMatches } from '../../../src/api/employer/matches'
@@ -421,6 +421,23 @@ describe('decidir en el detalle', () => {
     expect(messages()).toEqual([
       ['error', 'No sabemos si se guardó tu decisión sobre Maira Solbrisa.'],
     ])
+  })
+})
+
+describe('si entretanto entra otra cuenta', () => {
+  it.each(['se guarda', 'falla'])('una decisión que %s no avisa ahí', async (end) => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { router, click } = await open()
+    await click('Aceptar')
+
+    await router.push('/empresa/matches')
+    startNewSession()
+    if (end === 'se guarda') answer.resolve({ ...MAIRA, status: 'ACCEPTED' })
+    else answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
   })
 })
 

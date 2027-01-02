@@ -7,6 +7,7 @@ import type {
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { reviewApplication } from '../../../api/employer/applications'
+import { currentSession } from '../../../api/client'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -80,8 +81,11 @@ async function review(
   if (saving.value.has(id)) return
   const button = event.currentTarget as HTMLElement
   saving.value.set(id, decision)
+  // A notice about this person must not show up for whoever signs in meanwhile.
+  const session = currentSession()
   try {
     const updated = await reviewApplication(id, decision)
+    if (session !== currentSession()) return
     const movesFocus = props.id === id && isFocusLost()
     replace(updated)
     const verb = decision === 'ACCEPT' ? 'Aceptaste' : 'Rechazaste'
@@ -90,6 +94,7 @@ async function review(
     // The buttons are gone.
     if (movesFocus) root.value?.querySelector<HTMLElement>('h1')?.focus()
   } catch (cause) {
+    if (session !== currentSession()) return
     const { isSettled, notice } = reviewFailure(cause, formatName(current.candidate))
     const isInView = root.value && props.id === id
     if (isSettled) show(notice, 'info')
