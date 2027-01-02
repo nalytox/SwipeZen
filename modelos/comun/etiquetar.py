@@ -203,7 +203,8 @@ def build_label(item, answer):
     if not isinstance(relevant, list) or any(type(n) is not int or n not in valid for n in relevant):
         raise ValueError("relevantExperiences nombra una experiencia que no existe")
 
-    years = years_worked([experiences[n - 1] for n in set(relevant)], date.fromisoformat(TODAY))
+    relevant = sorted(set(relevant))
+    years = years_worked([experiences[n - 1] for n in relevant], date.fromisoformat(TODAY))
     required_years = REQUIRED_YEARS[item["offer"]["experienceLevel"]]
     groups = {False: [], True: []}
     for requirement, mark in zip(item["requirements"], marks, strict=True):
@@ -222,6 +223,7 @@ def build_label(item, answer):
             {"mark": mark["mark"], "evidence": str(mark.get("evidence") or "")} for mark in marks
         ],
         "sameField": answer["sameField"],
+        "relevantExperiences": relevant,
         "years": years,
         "level": level,
         "undecided": undecided,

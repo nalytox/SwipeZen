@@ -52,16 +52,29 @@ PROFILE_SITUATIONS = [
     "trabaja en un oficio cercano dentro del mismo rubro",
 ]
 
+EXAM_PROFILES = 3
+
 FIRST_NAMES = ["Alex", "Ariel", "Cris", "Dani", "Noa", "Robin", "Sam", "Yael"]
 LAST_NAMES = ["Arce", "Bravo", "Cerda", "Lagos", "Mella", "Pardo", "Rivas", "Soto"]
 
 
 def make_items(occupations, split, kind, seed):
-    """Una oferta o un perfil por ocupación. Lo que no depende del texto lo sortea el código."""
+    """Una oferta o un perfil por ocupación, y tres perfiles en el examen.
+
+    Lo que no depende del texto lo sortea el código.
+    """
+    # Con un solo perfil por ocupación, muy pocas parejas del examen juntarían a alguien con una
+    # oferta de su oficio, y casi no habría nivel 3.
+    copies = EXAM_PROFILES if (split, kind) == ("examen", "perfil") else 1
     items = []
     for occupation in occupations:
-        item_id = f"{split}-{kind}-{occupation['id']}"
-        items.append({"id": item_id, "split": split, "occupation": occupation, "seed": seed})
+        for number in range(1, copies + 1):
+            name = f"{kind}{number}" if copies > 1 else kind
+            item = {"id": f"{split}-{name}-{occupation['id']}", "split": split,
+                    "occupation": occupation, "seed": seed}
+            if copies > 1:
+                item["number"] = number
+            items.append(item)
     return items
 
 
@@ -72,7 +85,7 @@ def _random(item):
 def _drawn_offer(item):
     rng = _random(item)
     code = rng.choice(list(COMUNAS))
-    return {
+    drawn = {
         "location": COMUNAS[code][0],
         "comunaCode": code,
         "modality": rng.choice(ENUMS["MODALITIES"]),
@@ -84,6 +97,9 @@ def _drawn_offer(item):
         "salaryMax": None,
         "salaryCurrency": None,
     }
+    if drawn["contractType"] == "Práctica":
+        drawn["experienceLevel"] = "Sin experiencia"
+    return drawn
 
 
 def _drawn_person(item):
@@ -124,6 +140,14 @@ def _chat(prompt):
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]
 
 
+def _situation(item):
+    if "number" not in item:
+        return _random(item).choice(PROFILE_SITUATIONS)
+    # Se sortean juntas para que los perfiles de una ocupación no repitan situación.
+    rng = random.Random(f"{item['seed']}:situacion:{item['occupation']['id']}")
+    return rng.sample(PROFILE_SITUATIONS, EXAM_PROFILES)[item["number"] - 1]
+
+
 def offer_messages(item):
     drawn = _drawn_offer(item)
     return _chat(
@@ -152,7 +176,7 @@ No pidas edad, sexo, nacionalidad ni foto."""
 
 
 def profile_messages(item):
-    situation = _random(item).choice(PROFILE_SITUATIONS)
+    situation = _situation(item)
     return _chat(
         f"""Inventa el perfil laboral de una persona.
 

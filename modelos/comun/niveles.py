@@ -64,3 +64,9 @@ def level_from_marks(required, desirable, same_field, years, required_years):
             raise Undecided("le falta un requisito y cumple todo lo deseable")
         return 3
     return 2
+
+
+def employer_level(required, desirable, same_field, years, required_years):
+    """El nivel del modelo de la empresa, donde el rubro pesa solo si faltan dos o más."""
+    same_field = same_field or list(required).count(MISSING) < 2
+    return level_from_marks(required, desirable, same_field, years, required_years)
