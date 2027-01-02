@@ -242,7 +242,7 @@ describe('ingresar con otra cuenta mientras la app intenta recuperar la anterior
     accessToken: 'access-bea',
     user: { ...SESSION.user, id: '0b0f2f3e-0f0b-4d1c-8b52-6a0a4c1d2e33', email: 'bea@example.com' },
   }
-  const WRONG = new ApiRequestError(401, 'INVALID_CREDENTIALS', 'Email o contraseña incorrectos.')
+  const WRONG = new ApiRequestError(401, 'INVALID_CREDENTIALS', 'Correo o contraseña incorrectos.')
 
   function signInSlowly() {
     const answer = deferred<AuthResponse>()

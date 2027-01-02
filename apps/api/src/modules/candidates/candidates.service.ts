@@ -109,6 +109,16 @@ export async function saveOwnProfile(
   return getOwnProfile(userId)
 }
 
+// Quien postula llega completo a la lista de la empresa: sin un tope, un solo perfil la hace enorme.
+const MAX_PER_LIST = 50
+
+function checkRoom(count: number): void {
+  if (count < MAX_PER_LIST) return
+  throw new AppError('VALIDATION_ERROR', {
+    message: `Ya llegaste al máximo de ${MAX_PER_LIST}. Elimina una para agregar otra.`,
+  })
+}
+
 export async function listExperiences(userId: string): Promise<Experience[]> {
   const rows = await prisma.candidateExperience.findMany({
     where: { candidate: { userId } },
@@ -123,6 +133,7 @@ export async function createExperience(
   input: ExperienceInput,
 ): Promise<Experience> {
   const candidateId = await ownProfileId(userId)
+  checkRoom(await prisma.candidateExperience.count({ where: { candidateId } }))
   const row = await prisma.candidateExperience.create({
     data: { ...toRow(input), candidateId },
     select: experienceFields,
@@ -162,6 +173,7 @@ export async function listEducations(userId: string): Promise<Education[]> {
 
 export async function createEducation(userId: string, input: EducationInput): Promise<Education> {
   const candidateId = await ownProfileId(userId)
+  checkRoom(await prisma.candidateEducation.count({ where: { candidateId } }))
   const row = await prisma.candidateEducation.create({
     data: { ...toRow(input), candidateId },
     select: educationFields,

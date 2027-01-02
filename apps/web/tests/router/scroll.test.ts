@@ -18,6 +18,7 @@ it('si solo cambia la consulta, la página se queda donde está', () => {
   expect(scrollFrom('/candidato?filtros=1', '/candidato?filtros=1&modalidad=remoto')).toBe(false)
 })
 
-it('pulsar en el menú la entrada en la que ya se está vuelve arriba', () => {
+it('pulsar en el menú la entrada en la que ya se está vuelve arriba, también con un filtro', () => {
   expect(scrollFrom('/empresa/matches', '/empresa/matches')).toEqual({ top: 0 })
+  expect(scrollFrom('/empresa?estado=pausadas', '/empresa')).toEqual({ top: 0 })
 })

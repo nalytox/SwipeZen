@@ -10,6 +10,23 @@ import { createRateLimit } from './rateLimit'
 // Un solo contador para todos los tipos: gastan la misma memoria y el mismo disco.
 const uploadRateLimit = createRateLimit(30, (req) => currentUser(req).id)
 
+// El archivo se arma en memoria: sin esto, una cuenta podría ocupar 150 MB con subidas a medias.
+const MAX_AT_ONCE = 3
+const inProgress = new Map<string, number>()
+
+const limitAtOnce: RequestHandler = (req, res, next) => {
+  const { id } = currentUser(req)
+  const count = inProgress.get(id) ?? 0
+  if (count >= MAX_AT_ONCE) throw new AppError('RATE_LIMITED')
+  inProgress.set(id, count + 1)
+  res.once('close', () => {
+    const left = inProgress.get(id)! - 1
+    if (left > 0) inProgress.set(id, left)
+    else inProgress.delete(id)
+  })
+  next()
+}
+
 export function upload(kind: FileKind): RequestHandler[] {
   const { mimes, maxBytes } = FILE_RULES[kind]
   const parse = multer({
@@ -21,6 +38,7 @@ export function upload(kind: FileKind): RequestHandler[] {
 
   return [
     uploadRateLimit,
+    limitAtOnce,
     (req, res, next) => {
       parse(req, res, (err: unknown) => {
         if (!err) return next()

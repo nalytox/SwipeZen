@@ -50,6 +50,14 @@ describe('AppModal', () => {
     wrapper.unmount()
   })
 
+  it('el segundo clic de un doble clic, que cae en el fondo, no lo cierra', () => {
+    const wrapper = mountModal()
+    const backdrop = document.body.querySelector<HTMLElement>('[data-modal-backdrop]')
+    backdrop?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('al abrirse cierra los avisos anteriores, que en un teléfono lo tapan', async () => {
     const { toasts, show } = useToast()
     const wrapper = mountModal(false)

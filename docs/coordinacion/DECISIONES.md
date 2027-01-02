@@ -264,3 +264,29 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Fecha:** 2027-01-02 · **Origen:** propuesta de Claude en la auditoría. La confirman Felipe y Arnaldo al revisar el #106.
 - **Decisión:** a cada cuenta le llegan a lo más 3 enlaces cada 15 minutos. Pasado el tope, la API responde 204 igual.
 - **Motivo:** el límite de D-023 es por IP. Sin este, cualquiera podía llenarle el correo a otra persona y gastar el cupo de envíos de la demo.
+
+### D-039 · Al eliminar una oferta, quienes esperaban quedan como no seleccionados
+- **Fecha:** 2027-01-02 · **Origen:** lo encontró una auditoría del carril B. Decisión de Arnaldo; Felipe la confirma al aprobar el PR.
+- **Decisión:** las postulaciones en `PENDING` pasan a `REJECTED` junto con la oferta, y el diálogo lo dice antes de eliminar. Quien ya fue aceptado todavía puede confirmar.
+- **Motivo:** esas personas se quedaban esperando una respuesta que ya nadie podía dar, y la empresa seguía viendo su CV.
+- **Dónde:** `deleteJob`, en el #109.
+
+### D-040 · La comuna se elige de una lista
+- **Fecha:** 2027-01-02 · **Origen:** decisión de Arnaldo, sobre el cambio del #50.
+- **Decisión:** la oferta, el perfil y el filtro de distancia usan la misma lista con las 346 comunas. No vuelve el campo para escribir con sugerencias.
+- **Motivo:** es una sola pieza para los dos carriles, y no hay cómo escribir una que no existe.
+- **Límite:** en el teléfono, la lista no trae buscador.
+
+### D-041 · El examen de los modelos tiene 400 parejas, 100 en común
+- **Fecha:** 2027-01-02 · **Origen:** decisión de Arnaldo. Felipe la confirma al aprobar el PR.
+- **Decisión:** el examen pasa de 200 a 400 parejas de oferta y persona, con 80 ofertas. Se marcan a mano, como dice `docs/AFINIDAD.md`. Las primeras 100 las marcan los dos, cada uno por su lado, y conversan donde no coincidan. Las otras 300 se reparten, 150 para cada uno.
+- **Motivo:** la nota depende menos de la suerte. Un 80 % medido con 200 puede ser en verdad entre 74 y 86; con 400, entre 76 y 84. Con 100 en común alcanza para ver cuánto coinciden.
+- **Costo:** unas 12 horas y media por persona. Marcando los dos todas serían unas 20.
+- **Límite:** 300 parejas las mira una sola persona. Por eso se acuerda el criterio con las comunes antes de seguir.
+- **Dónde:** `modelos/comun`, en el #110.
+
+### D-042 · La empresa ve a quienes aceptó y aún no confirman
+- **Fecha:** 2027-01-02 · **Origen:** apareció en el carril B. Aprobado por Arnaldo; Felipe lo confirma al aprobar el PR.
+- **Decisión:** Matches tiene la entrada "Por confirmar", con esas personas y el enlace a su postulación. La API suma `GET /employer/applications`, que trae las de todas las ofertas de la empresa, también las eliminadas.
+- **Motivo:** al aceptar a alguien salía de Postulantes y no aparecía en ninguna parte hasta que confirmaba.
+- **Privacidad:** va sin correo ni teléfono, igual que en Postulantes (C-04).

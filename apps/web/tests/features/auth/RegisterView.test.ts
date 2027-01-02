@@ -61,12 +61,12 @@ describe('RegisterView', () => {
 
   it('muestra el mensaje de la API si el correo ya existe', async () => {
     vi.mocked(authApi.register).mockRejectedValueOnce(
-      new ApiRequestError(409, 'EMAIL_TAKEN', 'Ya existe una cuenta con ese email.'),
+      new ApiRequestError(409, 'EMAIL_TAKEN', 'Ya existe una cuenta con ese correo.'),
     )
     const { wrapper } = await fillCredentials()
     await wrapper.find('input[type="radio"][value="CANDIDATE"]').setValue(true)
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.find('[role="alert"]').text()).toContain('Ya existe una cuenta con ese email.')
+    expect(wrapper.find('[role="alert"]').text()).toContain('Ya existe una cuenta con ese correo.')
   })
 })

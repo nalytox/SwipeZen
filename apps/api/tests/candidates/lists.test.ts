@@ -136,6 +136,29 @@ describe.each(lists)('/candidates/me/$list', ({ list, form, schema, optional, in
     expect(profile.body[list]).toEqual(body)
   })
 
+  it('con 50 no se puede agregar otra, hasta que se elimina una', async () => {
+    const { headers, profileId } = await loginAs('CANDIDATE')
+    const dates = { startDate: new Date(form.startDate), endDate: new Date(form.endDate) }
+    const data = { candidateId: profileId, ...dates }
+    if (list === 'experiences') {
+      const row = { ...experience, ...data }
+      await testPrisma.candidateExperience.createMany({ data: Array(49).fill(row) })
+    } else {
+      const row = { ...education, ...data }
+      await testPrisma.candidateEducation.createMany({ data: Array(49).fill(row) })
+    }
+    const last = await post(headers)
+    expect(last.status).toBe(201)
+    const res = await post(headers)
+    expect(res.status).toBe(400)
+    expect(res.body.error).toEqual({
+      code: 'VALIDATION_ERROR',
+      message: 'Ya llegaste al máximo de 50. Elimina una para agregar otra.',
+    })
+    await remove(headers, last.body.id)
+    expect((await post(headers)).status).toBe(201)
+  })
+
   it('la lista solo trae lo propio', async () => {
     const other = await loginAs('CANDIDATE')
     await post(other.headers)

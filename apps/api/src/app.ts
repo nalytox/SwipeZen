@@ -1,7 +1,7 @@
 import path from 'node:path'
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
-import express, { type Express, type RequestHandler } from 'express'
+import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express'
 import helmet from 'helmet'
 import pg from 'pg'
 import { env } from './config/env'
@@ -55,9 +55,17 @@ function serveWeb(app: Express, dir: string): void {
   )
   app.use(express.static(dir, { index: false }))
   // Cualquier otra ruta es una pantalla y la resuelve vue-router.
-  app.get('/{*path}', (_req, res) => {
+  const sendApp: RequestHandler = (_req, res) => {
     res.sendFile('index.html', { root: dir, headers: { 'Cache-Control': 'no-cache' } })
-  })
+  }
+  app.get('/{*path}', sendApp)
+  // También lo es una dirección con un % mal copiado, que Express no alcanza a leer.
+  const onUnreadablePath: ErrorRequestHandler = (error, req, res, next) => {
+    const isScreen = req.method === 'GET' && !/^\/(api|assets)(\/|$)/i.test(req.path)
+    if (error instanceof URIError && isScreen) return sendApp(req, res, next)
+    next(error)
+  }
+  app.use(onUnreadablePath)
 }
 
 export function createApp({

@@ -25,7 +25,7 @@ afterAll(() => rmSync(dist, { recursive: true, force: true }))
 const webApp = () => createApp({ webDistDir: dist })
 
 describe('web compilada', () => {
-  it.each(['/', '/candidato/ofertas/123?sueldo=1', '/recuperar?token=abc'])(
+  it.each(['/', '/candidato/ofertas/123?sueldo=1', '/recuperar?token=abc', '/candidato/100%'])(
     '%s entrega index.html, que siempre se vuelve a pedir',
     async (url) => {
       const res = await request(webApp()).get(url)
@@ -84,6 +84,15 @@ describe('web compilada', () => {
     expect(res.status).toBe(206)
     expect(res.headers['content-range']).toBe('bytes 0-5/9')
   })
+
+  it.each(['/api/v1/files/100%', '/assets/100%'])(
+    '%s, aunque no se pueda leer, no entrega index.html',
+    async (url) => {
+      const res = await request(webApp()).get(url)
+      expect(res.status).toBeGreaterThanOrEqual(400)
+      expect(res.headers['content-type']).toContain('application/json')
+    },
+  )
 
   it('un POST a una pantalla da 404', async () => {
     expect((await request(webApp()).post('/candidato')).status).toBe(404)

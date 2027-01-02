@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { request as httpRequest } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { FILE_KINDS, type FileKind } from '@swipzen/shared/common'
 import request, { type Test } from 'supertest'
 import sharp from 'sharp'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { upload } from '../../src/middleware/upload'
 import { cleanImage } from '../../src/storage/cleanImage'
 import { miniApp } from '../helpers/app'
@@ -116,6 +119,45 @@ describe('límite de subidas por cuenta', () => {
     expect(res.status).toBe(429)
     expect(res.body).toEqual({ error: { code: 'RATE_LIMITED', message: expect.any(String) } })
     expect((await tryUpload(randomUUID(), 'CV')).status).toBe(400)
+  })
+})
+
+describe('subidas a la vez de una cuenta', () => {
+  const pdf = sampleFile('pdf')
+  const tryUpload = (account: string) =>
+    request(app).post('/CV').set('X-Account', account).attach('file', pdf, 'cv.pdf')
+
+  it('con 3 a medias, otra da 429, y al cortarse una vuelve a pasar', async () => {
+    const account = randomUUID()
+    const server = app.listen(0)
+    await once(server, 'listening')
+    const { port } = server.address() as AddressInfo
+    const halfway = Array.from({ length: 3 }, () => {
+      const upload = httpRequest({
+        port,
+        method: 'POST',
+        path: '/CV',
+        headers: {
+          'X-Account': account,
+          'Content-Type': 'multipart/form-data; boundary=x',
+          'Content-Length': 5 * MB,
+        },
+      })
+      upload.on('error', () => {})
+      // Falta el resto, como con una conexión lenta.
+      upload.write('--x\r\nContent-Disposition: form-data; name="file"; filename="cv.pdf"\r\n\r\n')
+      return upload
+    })
+
+    try {
+      await vi.waitFor(async () => expect((await tryUpload(account)).status).toBe(429))
+      expect((await tryUpload(randomUUID())).status).toBe(200)
+      halfway[0]!.destroy()
+      await vi.waitFor(async () => expect((await tryUpload(account)).status).toBe(200))
+    } finally {
+      for (const upload of halfway) upload.destroy()
+      server.close()
+    }
   })
 })
 
