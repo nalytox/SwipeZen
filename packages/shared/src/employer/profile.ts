@@ -12,6 +12,8 @@ export const EmployerProfileInputSchema = z
     phone: optional(
       z
         .string()
+        // Algunas agendas copian el número entre marcas de dirección, que no se ven.
+        .overwrite((value) => value.replace(/\p{Cf}/gu, ''))
         .trim()
         // El primer grupo exige al menos ocho dígitos: '--------' también calza con el resto.
         .regex(

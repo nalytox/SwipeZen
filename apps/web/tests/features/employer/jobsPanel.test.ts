@@ -31,9 +31,9 @@ function job(
 const editPath = (number: number) => `/empresa/ofertas/${idOf(number)}/editar`
 const focused = () => document.activeElement?.textContent?.trim()
 
-async function open(jobs?: JobOfferSummary[]) {
+async function open(jobs?: JobOfferSummary[], path = '/empresa') {
   if (jobs) vi.mocked(getJobs).mockResolvedValue(jobs)
-  const { wrapper, router } = await mountEmployer('/empresa')
+  const { wrapper, router } = await mountEmployer(path)
   const main = wrapper.get('main')
   // One array of titles per column.
   const columns = () => main.findAll('ul').map((ul) => ul.findAll('h2').map((h2) => h2.text()))
@@ -184,11 +184,14 @@ describe('filtro por estado', () => {
     expect(select.get<HTMLOptionElement>('option:checked').text()).toBe('Todas')
 
     await select.setValue('CLOSED')
+    await flushPromises()
     expect(columns()).toEqual([['Cargo 1'], ['Cargo 3']])
     // Choosing does not hide the filter, although fewer than seven are left.
     await select.setValue('ACTIVE')
+    await flushPromises()
     expect(columns()).toEqual([['Cargo 2'], ['Cargo 4', 'Cargo 5', 'Cargo 6', 'Cargo 7']])
     await select.setValue('ALL')
+    await flushPromises()
     expect(columns().flat()).toHaveLength(7)
     expect(getJobs).toHaveBeenCalledOnce()
   })
@@ -208,5 +211,50 @@ describe('filtro por estado', () => {
       'Borradores',
       'Cerradas',
     ])
+  })
+})
+
+describe('el filtro en la dirección', () => {
+  const jobs = [
+    job(1, 'CLOSED'),
+    ...Array.from({ length: 6 }, (_, index) => job(index + 2, 'ACTIVE')),
+  ]
+
+  it('elegir un estado lo deja en la dirección sin sumar historial, y "Todas" lo quita', async () => {
+    const { main, router } = await open(jobs)
+    const push = vi.spyOn(router, 'push')
+    const replace = vi.spyOn(router, 'replace')
+    const choose = async (value: string) => {
+      await main.get('select').setValue(value)
+      await flushPromises()
+    }
+
+    await choose('CLOSED')
+    expect(router.currentRoute.value.fullPath).toBe('/empresa?estado=cerradas')
+    await choose('ALL')
+    expect(router.currentRoute.value.fullPath).toBe('/empresa')
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('con el estado en la dirección parte filtrado', async () => {
+    const { main, columns } = await open(jobs, '/empresa?estado=cerradas')
+    expect(main.get('select').element.value).toBe('CLOSED')
+    expect(columns()).toEqual([['Cargo 1']])
+  })
+
+  it.each([
+    ['inventado', 'archivadas'],
+    ['que ninguna oferta tiene', 'pausadas'],
+  ])('un estado %s cuenta como sin filtro', async (_case, state) => {
+    const { main, columns } = await open(jobs, `/empresa?estado=${state}`)
+    expect(main.get('select').element.value).toBe('ALL')
+    expect(columns().flat()).toHaveLength(7)
+  })
+
+  it('sin selector a la vista no filtra', async () => {
+    const few = [job(1, 'CLOSED'), job(2, 'ACTIVE')]
+    const { columns } = await open(few, '/empresa?estado=cerradas')
+    expect(columns().flat()).toHaveLength(2)
   })
 })

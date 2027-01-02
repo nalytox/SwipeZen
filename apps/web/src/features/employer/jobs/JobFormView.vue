@@ -15,6 +15,7 @@ import {
   watch,
 } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { currentSession } from '../../../api/client'
 import {
   changeJobStatus,
   createJob,
@@ -180,25 +181,33 @@ async function send(current: Page, action: Action, written?: Written) {
   const statusBefore = current.job?.status
   let saved = current.job
   let step: keyof typeof HALF_SAVED | null = null
+  // Whoever signs in meanwhile must not get the notices, nor have the next request sent as theirs.
+  const session = currentSession()
   try {
     if (written) {
       saved = await (saved ? updateJob(saved.id, written.offer) : createJob(written.offer))
+      if (session !== currentSession()) return
       // All that is written is in it, as the API keeps it.
       current.form = toJobForm(saved)
       if (await show(current, saved)) return tellKept(action)
       // Before publishing, so that the offer is never seen without them.
       if (haveChanged(current.drafts, saved.questions)) {
         step = 'questions'
-        receive(current, await replaceQuestions(saved.id, written.questions))
+        const replaced = await replaceQuestions(saved.id, written.questions)
+        if (session !== currentSession()) return
+        receive(current, replaced)
       }
       step = 'publish'
     }
     if (saved && action !== 'save') {
       const status = action === 'publish' ? 'ACTIVE' : 'PAUSED'
-      await show(current, await changeJobStatus(saved.id, status))
+      const changed = await changeJobStatus(saved.id, status)
+      if (session !== currentSession()) return
+      await show(current, changed)
     }
     toast.show(doneNotice(action, statusBefore, current.job?.status), 'success')
   } catch (error) {
+    if (session !== currentSession()) return
     if (saved && isQuestionsLocked(error)) {
       receive(current, { ...saved, areQuestionsLocked: true })
       return tellKept(action)

@@ -8,7 +8,7 @@ import {
 } from '../../../src/api/employer/applications'
 import { getJob, getJobs } from '../../../src/api/employer/jobs'
 import { getMatches } from '../../../src/api/employer/matches'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
 import { deferred } from '../../deferred'
 import { mountEmployer } from './mountEmployer'
@@ -490,5 +490,38 @@ describe('una postulación que ya estaba respondida', () => {
     await click('Aceptar')
 
     expect(messages()).toEqual([['info', 'Ya habías respondido a Persona 1 Solbrisa.']])
+  })
+})
+
+describe('si entretanto entra otra cuenta', () => {
+  it.each([
+    ['no se sabe si se guardó', OFFLINE],
+    ['ya estaba respondida', ALREADY_REVIEWED],
+  ])('una decisión que falla porque %s no avisa ahí', async (_case, failure) => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { click } = await open()
+    await click('Aceptar')
+
+    startNewSession()
+    answer.reject(failure)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
+    expect(getApplication).not.toHaveBeenCalled()
+  })
+
+  it('tampoco si entra mientras se averigua la respuesta que vale', async () => {
+    const standing = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockRejectedValueOnce(ALREADY_REVIEWED)
+    vi.mocked(getApplication).mockReturnValueOnce(standing.promise)
+    const { click } = await open()
+    await click('Aceptar')
+
+    startNewSession()
+    standing.resolve({ ...applicant(1), status: 'ACCEPTED' })
+    await flushPromises()
+
+    expect(messages()).toEqual([])
   })
 })
