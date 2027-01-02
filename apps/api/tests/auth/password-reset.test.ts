@@ -68,6 +68,22 @@ describe('POST /auth/forgot-password', () => {
     expect(url).toMatch(/^http:\/\/localhost:5173\/recuperar\?token=[\w-]{43}$/)
   })
 
+  it('manda a lo más 3 enlaces cada 15 minutos a la misma cuenta, también si llegan juntos', async () => {
+    const { id, email } = await createAccount()
+    await Promise.all(Array.from({ length: 6 }, () => requestPasswordReset(email)))
+    expect(outbox.filter(({ to }) => to === email)).toHaveLength(3)
+
+    // Quien pide no se entera: la respuesta es la misma.
+    expect((await post('forgot-password', { email })).status).toBe(204)
+
+    await testPrisma.passwordResetToken.updateMany({
+      where: { userId: id },
+      data: { createdAt: new Date(Date.now() - 16 * 60 * 1000) },
+    })
+    await requestPasswordReset(email)
+    expect(outbox.filter(({ to }) => to === email)).toHaveLength(4)
+  })
+
   it('con varios WEB_ORIGIN, el enlace usa el primero', async () => {
     vi.spyOn(env, 'webOrigins', 'get').mockReturnValue(['https://web.example', 'https://localhost'])
     const { email } = await createAccount()

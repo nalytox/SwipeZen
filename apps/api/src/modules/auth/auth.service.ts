@@ -130,6 +130,10 @@ export async function logout(refreshToken: string | undefined): Promise<void> {
   await prisma.refreshToken.updateMany({ where: { id }, data: { revokedAt: new Date() } })
 }
 
+// El límite por IP no impide llenarle el correo a otra persona desde varias redes.
+const MAX_RESET_LINKS = 3
+const RESET_LINKS_WINDOW_MS = 15 * 60 * 1000
+
 export async function requestPasswordReset(email: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { email } })
   if (!user) return
@@ -137,9 +141,20 @@ export async function requestPasswordReset(email: string): Promise<void> {
     prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lte: new Date() } } }),
   )
   const { token, tokenHash } = createOpaqueToken()
-  await prisma.passwordResetToken.create({
-    data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
+  const isSaved = await prisma.$transaction(async (tx) => {
+    // Los pedidos de la misma cuenta pasan de a uno, o varios juntos contarían lo mismo.
+    await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${user.id}::uuid FOR UPDATE`
+    const since = new Date(Date.now() - RESET_LINKS_WINDOW_MS)
+    const recent = await tx.passwordResetToken.count({
+      where: { userId: user.id, createdAt: { gt: since } },
+    })
+    if (recent >= MAX_RESET_LINKS) return false
+    await tx.passwordResetToken.create({
+      data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
+    })
+    return true
   })
+  if (!isSaved) return
   await mailer.send({
     to: user.email,
     subject: 'Restablece tu contraseña de SwipeZen',
