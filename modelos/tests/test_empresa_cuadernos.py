@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 import sys
 import types
 from pathlib import Path
@@ -62,6 +63,18 @@ def test_both_notebooks_run(colab, capsys):
     assert (output / "cortes.json").exists() and (output / "nota_entrenado.txt").exists()
     printed = capsys.readouterr().out
     assert "Cumple falsos: 0% (0 de 2)" in printed and "SIN ENTRENAR" in printed
+    assert "repetir persona y requisito: 0" in printed
+
+
+def test_the_rows_that_are_measured_are_taken_out_of_training(colab, capsys, offer, profile):
+    folder = Path("datos/entrenamiento")
+    shutil.rmtree(folder)
+    write_training(folder, offer, profile, one_person=True)
+    play(NOTEBOOKS[0])
+    play(NOTEBOOKS[1])
+    # "tok-b" se repite en medición, así que sale de las 16 ofertas de entrenamiento.
+    assert colab == [(16, 4)]
+    assert "repetir persona y requisito: 16" in capsys.readouterr().out
 
 
 def test_the_exam_notebook_starts_switched_off(colab, capsys, offer, profile):

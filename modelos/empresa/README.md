@@ -40,6 +40,7 @@ Si las etiquetas cambian después, como al pasar de la prueba chica a la corrida
 - Compara contra las etiquetas de Qwen, no contra personas. Solo el examen dice si acierta.
 - El nivel "real" se calcula de esas marcas con `employer_level`, la regla de la empresa. El `level` de las etiquetas es el del candidato.
 - El 10 % de las ofertas se aparta para medir y otro 10 % para validar. Ninguna de las que se miden sirvió para entrenar.
+- Las personas sí se repiten entre las partes, pero nunca con el mismo requisito entre lo que se entrena y lo que se mide o valida. Esas filas se sacan del entrenamiento y el cuaderno dice cuántas fueron.
 
 ## Cómo decide lo que las etiquetas no enseñan
 
