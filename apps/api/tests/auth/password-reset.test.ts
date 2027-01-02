@@ -70,18 +70,35 @@ describe('POST /auth/forgot-password', () => {
 
   it('manda a lo más 3 enlaces cada 15 minutos a la misma cuenta, también si llegan juntos', async () => {
     const { id, email } = await createAccount()
+    const sent = () => outbox.filter(({ to }) => to === email).length
     await Promise.all(Array.from({ length: 6 }, () => requestPasswordReset(email)))
-    expect(outbox.filter(({ to }) => to === email)).toHaveLength(3)
-
-    // Quien pide no se entera: la respuesta es la misma.
-    expect((await post('forgot-password', { email })).status).toBe(204)
+    expect(sent()).toBe(3)
+    await requestPasswordReset(email)
+    expect(sent()).toBe(3)
 
     await testPrisma.passwordResetToken.updateMany({
       where: { userId: id },
       data: { createdAt: new Date(Date.now() - 16 * 60 * 1000) },
     })
     await requestPasswordReset(email)
-    expect(outbox.filter(({ to }) => to === email)).toHaveLength(4)
+    expect(sent()).toBe(4)
+  })
+
+  it('pasado el tope, la respuesta es la misma', async () => {
+    const { email } = await createAccount()
+    for (let i = 0; i < 3; i++) await requestPasswordReset(email)
+    const res = await post('forgot-password', { email })
+    expect(res.status).toBe(204)
+    expect(res.text).toBe('')
+  })
+
+  it('un correo que no salió no cuenta para el tope', async () => {
+    const { email } = await createAccount()
+    const send = vi.spyOn(mailer, 'send').mockRejectedValue(new Error('SMTP caído'))
+    for (let i = 0; i < 3; i++) await expect(requestPasswordReset(email)).rejects.toThrow('SMTP')
+    send.mockRestore()
+    await requestPasswordReset(email)
+    expect(outbox.filter(({ to }) => to === email)).toHaveLength(1)
   })
 
   it('con varios WEB_ORIGIN, el enlace usa el primero', async () => {

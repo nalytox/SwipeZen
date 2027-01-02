@@ -143,7 +143,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
   const { token, tokenHash } = createOpaqueToken()
   const isSaved = await prisma.$transaction(async (tx) => {
     // Los pedidos de la misma cuenta pasan de a uno, o varios juntos contarían lo mismo.
-    await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${user.id}::uuid FOR UPDATE`
+    await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${user.id}::uuid FOR NO KEY UPDATE`
     const since = new Date(Date.now() - RESET_LINKS_WINDOW_MS)
     const recent = await tx.passwordResetToken.count({
       where: { userId: user.id, createdAt: { gt: since } },
@@ -155,10 +155,11 @@ export async function requestPasswordReset(email: string): Promise<void> {
     return true
   })
   if (!isSaved) return
-  await mailer.send({
-    to: user.email,
-    subject: 'Restablece tu contraseña de SwipeZen',
-    text: `Hola:
+  try {
+    await mailer.send({
+      to: user.email,
+      subject: 'Restablece tu contraseña de SwipeZen',
+      text: `Hola:
 
 Para elegir una contraseña nueva, abre este enlace:
 
@@ -166,7 +167,12 @@ ${env.webOrigins[0]}/recuperar?token=${token}
 
 Dura 1 hora y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.
 `,
-  })
+    })
+  } catch (error) {
+    // Un correo que no salió no gasta el tope.
+    await prisma.passwordResetToken.deleteMany({ where: { tokenHash } })
+    throw error
+  }
 }
 
 export async function resetPassword({ token, password }: ResetPasswordInput): Promise<void> {
