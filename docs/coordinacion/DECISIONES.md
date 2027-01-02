@@ -245,7 +245,7 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 
 ### D-036 · Límites de las subidas
 - **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe, de las notas de Arnaldo.
-- **Decisión:** las imágenes se guardan derechas, sin metadatos y en un solo cuadro. El tope es de 25 megapíxeles, y menor en los formatos que ocupan más memoria al abrirlos. Cada cuenta puede subir 30 archivos cada 15 minutos. Las imágenes se procesan de a una, con 10 en espera.
+- **Decisión:** las imágenes se guardan derechas, sin metadatos y en un solo cuadro. El tope es de 25 megapíxeles, y menor en los formatos que ocupan más memoria al abrirlos. Ningún lado puede pasar de 16.383 píxeles. Cada cuenta puede subir 30 archivos cada 15 minutos. Las imágenes se procesan de a una, con 10 en espera.
 - **Motivo:** una foto de celular puede traer la ubicación, y una imagen enorme puede agotar la memoria del servidor.
 
 ### D-037 · Archivos en S3
