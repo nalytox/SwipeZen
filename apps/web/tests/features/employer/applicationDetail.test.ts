@@ -123,6 +123,16 @@ describe('detalle de postulación', () => {
     expect(main.get('a').attributes('href')).toBe(`/empresa/matches${query}`)
   })
 
+  it('una experiencia que aún no empieza dice «desde», no «actualidad»', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-02T15:00:00Z'), toFake: ['Date'] })
+    const [experience] = MAIRA.candidate.experiences
+    const experiences = [{ ...experience!, startDate: '2028-03-01', endDate: null }]
+    const { main } = await open({ ...MAIRA, candidate: { ...MAIRA.candidate, experiences } })
+
+    expect(main.text()).toContain(', desde mar 2028')
+    expect(main.text()).not.toContain('mar 2028 – actualidad')
+  })
+
   it('sin preguntas no muestra "Lo que respondió"', async () => {
     const { headings } = await open({ ...MAIRA, answers: [] })
 

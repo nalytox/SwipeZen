@@ -123,6 +123,7 @@ const monthFormat = new Intl.DateTimeFormat('es-419', {
 
 function formatPeriod(start: string, end: string | null) {
   const format = (date: string) => monthFormat.format(new Date(date))
+  if (!end && new Date(start) > new Date()) return `desde ${format(start)}`
   return `${format(start)} – ${end ? format(end) : 'actualidad'}`
 }
 </script>
