@@ -188,5 +188,6 @@ Los montos van con punto y sin decimales: "USD 1.800 a 2.400". El signo $ solo e
 | Ofertas y nueva oferta | `empresa/01` y `02` | B2.2 y B2.3 |
 | Postulantes y postulación | `empresa/03` y `04` | B4.1 y B4.2 |
 | Matches | `empresa/05` | B4.4 |
+| Por confirmar, que sale de Matches. Usa el dibujo de `ACCEPTED` | Sin lámina | B4.4 |
 | Perfil e imagen de la empresa | `empresa/06` a `08` | B2.1 |
 | Ingresar, crear cuenta, menú, piezas y logo | `comun/` | COMÚN |
