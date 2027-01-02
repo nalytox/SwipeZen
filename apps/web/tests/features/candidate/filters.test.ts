@@ -500,10 +500,32 @@ describe('el botón dice cuántas ofertas hay', () => {
   it.each([
     ['con filtros', `${OPEN}&area=Salud`, 'Ninguna oferta con estos filtros'],
     ['sin filtros', OPEN, 'Por ahora no hay ofertas'],
-  ])('con cero queda deshabilitado, %s', async (_name, path, label) => {
+  ])('con cero lo dice y no cierra, %s', async (_name, path, label) => {
     vi.mocked(countFeed).mockResolvedValue(0)
     const { button } = await mountExplore(path)
-    expect(button(label)!.attributes('disabled')).toBeDefined()
+    expect(button(label)!.attributes('aria-disabled')).toBe('true')
+  })
+
+  it('con cero no cierra, pero se llega con Tab y se anuncia', async () => {
+    const { main, button, click, titles } = await mountExplore(OPEN)
+    const live = () => main.findAll('[aria-live]').map((region) => region.text())
+    expect(live().join()).not.toContain('Ninguna oferta')
+    const counted = deferred<number>()
+    vi.mocked(countFeed).mockReturnValue(counted.promise)
+    await click('Remoto')
+    const waiting = button('Ver ofertas')!.element as HTMLElement
+    waiting.focus()
+    counted.resolve(0)
+    await flushPromises()
+
+    const empty = button('Ninguna oferta con estos filtros')!
+    expect(empty.attributes('aria-disabled')).toBe('true')
+    // A disabled button would lose the focus and Tab would skip it.
+    expect(empty.attributes('disabled')).toBeUndefined()
+    expect(document.activeElement).toBe(empty.element)
+    expect(live()).toContain('Ninguna oferta con estos filtros')
+    await empty.trigger('click')
+    expect(titles()).toContain('Filtros')
   })
 
   it('mientras cuenta no muestra el número anterior, y descarta un conteo viejo', async () => {
