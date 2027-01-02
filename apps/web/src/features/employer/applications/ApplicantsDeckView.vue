@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ApplicationForEmployer, ReviewDecision } from '@swipzen/shared/common'
-import { nextTick, useTemplateRef } from 'vue'
+import { nextTick, useTemplateRef, watch } from 'vue'
 import { getApplication, reviewApplication } from '../../../api/employer/applications'
 import { ApiRequestError, currentSession } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
@@ -25,6 +25,14 @@ const root = useTemplateRef<HTMLElement>('root')
 const CLICK_PAUSE_MS = 500
 let cardChangedAt = -Infinity
 
+// Also when cards show up where there were none: the click that brought them may be a double one.
+watch(
+  () => remaining.value.length > 0,
+  (hasCards) => {
+    if (hasCards) cardChangedAt = performance.now()
+  },
+)
+
 // A double click or tap must not also act on what comes next, which nobody has seen yet: another
 // person to decide on or, after the last one, the link that leaves the screen.
 function ignoreQuickClick(event: MouseEvent) {
@@ -47,8 +55,6 @@ async function decide({ id, candidate }: ApplicationForEmployer, decision: Revie
     const name = formatName(candidate)
     const { isSettled, notice } = reviewFailure(cause, name)
     if (!isSettled) {
-      // With nobody in view, the card comes back right under the finger.
-      if (!remaining.value.length) cardChangedAt = performance.now()
       restore(id)
       // Not just "try again": the card in view is probably someone else's.
       toast.show(`${notice} Si su tarjeta vuelve a aparecer, decide de nuevo.`, 'error')

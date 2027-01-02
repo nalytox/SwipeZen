@@ -525,3 +525,48 @@ describe('si entretanto entra otra cuenta', () => {
     expect(messages()).toEqual([])
   })
 })
+
+// Nobody can read a person in the time between the two clicks of a double click.
+describe('el segundo clic de un doble clic al entrar al mazo', () => {
+  it('en «Revisar postulantes» no decide sobre la primera persona', async () => {
+    vi.mocked(getJobs).mockResolvedValue([
+      {
+        ...JOB,
+        status: 'ACTIVE',
+        counts: { PENDING: 2, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MATCH: 0 },
+      },
+    ])
+    now = 10_000
+    const { wrapper } = await mountEmployer('/empresa')
+    const main = wrapper.get('main')
+    await main
+      .findAll('a')
+      .find((link) => /Revisar postulantes/.test(link.text()))!
+      .trigger('click')
+    await flushPromises()
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    const accept = () => main.findAll('button').find((button) => button.text() === 'Aceptar')!
+
+    now += 200
+    await accept().trigger('click')
+    expect(reviewApplication).not.toHaveBeenCalled()
+
+    now += 500
+    await accept().trigger('click')
+    expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(applicant(1).id, 'ACCEPT')
+  })
+
+  it('en «Reintentar» tampoco', async () => {
+    vi.mocked(getApplicants).mockRejectedValueOnce(OFFLINE)
+    now = 10_000
+    const { click, clickNow, name } = await open()
+
+    await click('Reintentar')
+    expect(name()).toBe('Persona 1 Solbrisa')
+    now += 200
+    await clickNow('Aceptar')
+
+    expect(reviewApplication).not.toHaveBeenCalled()
+  })
+})

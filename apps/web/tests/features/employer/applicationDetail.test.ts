@@ -654,3 +654,22 @@ describe('CV del postulante en la app', () => {
     expect(messages()).toEqual([])
   })
 })
+
+describe('el segundo clic de un doble clic en «Reintentar»', () => {
+  it('no decide sobre la persona que recién aparece', async () => {
+    let now = 10_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.mocked(getApplication).mockRejectedValueOnce(OFFLINE).mockResolvedValue(MAIRA)
+    vi.mocked(reviewApplication).mockResolvedValue({ ...MAIRA, status: 'ACCEPTED' })
+    const { click } = await visit(MAIRA.id)
+    await click('Reintentar')
+
+    now += 200
+    await click('Aceptar')
+    expect(reviewApplication).not.toHaveBeenCalled()
+
+    now += 500
+    await click('Aceptar')
+    expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(MAIRA.id, 'ACCEPT')
+  })
+})

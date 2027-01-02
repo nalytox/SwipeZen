@@ -52,8 +52,11 @@ const matchesLocation = computed(() => {
   return { name: 'employer.matches', query: route.query.oferta === id ? { oferta: id } : {} }
 })
 
+let retriedAt = -Infinity
+
 // The button is about to go, so the focus waits here.
 function retry() {
+  retriedAt = performance.now()
   root.value?.focus()
   void load()
 }
@@ -87,7 +90,8 @@ async function review(
   event: MouseEvent,
 ) {
   const { id } = current
-  if (saving.value.has(id)) return
+  // The second click of a double click on «Reintentar» can land on a button nobody has seen.
+  if (saving.value.has(id) || performance.now() - retriedAt < 500) return
   const button = event.currentTarget as HTMLElement
   saving.value.set(id, decision)
   // A notice about this person must not show up for whoever signs in meanwhile.
