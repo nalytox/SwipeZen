@@ -62,23 +62,35 @@ const draft = useApplyDraftStore().open(props.offer.id)
 const texts = Object.fromEntries(props.offer.questions.map(({ id, text }) => [id, text]))
 const answeredTexts = draft.initial?.questions ?? texts
 const sorted = (list: Record<string, string>) => JSON.stringify(Object.values(list).toSorted())
-const haveTextsChanged = sorted(texts) !== sorted(answeredTexts)
+const isOnlyOnce = (text: string, list: Record<string, string>) =>
+  Object.values(list).filter((other) => other === text).length === 1
 
 // By text when the id is not the same one: each time the company saves its questions, all of them
-// get a new id. An answer to another text says nothing about this one, even if the id is the same.
+// get a new id. An answer to another text says nothing about this one, even if the id is the same,
+// and between two with the same text there is no way to know which one was answered.
 function savedAnswer(id: string, text: string) {
-  const answers = draft.initial?.answers ?? {}
-  if (answeredTexts[id] === text) return answers[id]
-  return Object.entries(answers).find(([answeredId]) => answeredTexts[answeredId] === text)?.[1]
+  const saved = draft.initial?.answers ?? {}
+  if (answeredTexts[id] === text) return saved[id]
+  if (!isOnlyOnce(text, texts) || !isOnlyOnce(text, answeredTexts)) return undefined
+  return Object.entries(saved).find(([answeredId]) => answeredTexts[answeredId] === text)?.[1]
 }
 const answers = ref<Record<string, boolean>>({})
 for (const [id, text] of Object.entries(texts)) {
   const answer = savedAnswer(id, text)
   if (answer !== undefined) answers.value[id] = answer
 }
+
+// Nobody gets past the questions without the required ones, so one that is missing is new.
+const lacksRequired = props.offer.questions.some(
+  ({ id, isRequired }) => isRequired && answers.value[id] === undefined,
+)
+const haveChanged =
+  sorted(texts) !== sorted(answeredTexts) ||
+  Object.keys(answers.value).length < Object.keys(draft.initial?.answers ?? {}).length ||
+  ((draft.initial?.step ?? 0) > 0 && lacksRequired)
 const coverLetter = shallowRef(draft.initial?.coverLetter ?? '')
 const showMissing = shallowRef(false)
-const showChanged = shallowRef(props.questionsChanged || haveTextsChanged)
+const showChanged = shallowRef(props.questionsChanged || haveChanged)
 const sending = shallowRef(false)
 const sendError = shallowRef<string | null>(null)
 let isLeaving = false
@@ -102,9 +114,7 @@ const questions = computed(() =>
 const missingCount = computed(() => questions.value.filter(({ isMissing }) => isMissing).length)
 
 // The company may have changed the questions since the draft was saved.
-const stepIndex = shallowRef(
-  haveTextsChanged || missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0),
-)
+const stepIndex = shallowRef(haveChanged || missingCount.value > 0 ? 0 : (draft.initial?.step ?? 0))
 const step = computed(() => STEPS[stepIndex.value]!)
 const isLastStep = computed(() => stepIndex.value === LAST_STEP)
 
