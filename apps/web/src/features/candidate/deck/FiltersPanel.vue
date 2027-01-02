@@ -218,7 +218,8 @@ onBeforeUnmount(() => clearTimeout(salaryTimer))
     <div
       class="@container flex flex-col gap-3.5 max-lg:tall:[&_:is(button,input,select)]:scroll-mb-[calc(var(--spacing-menu)+8rem)]"
     >
-      <div class="grid gap-3.5 @lg:grid-cols-2">
+      <!-- Not before both halves fit, or Remoto goes over the next one. -->
+      <div class="grid gap-3.5 @min-[35rem]:grid-cols-2">
         <div role="group" aria-label="Modalidad" class="@container flex flex-col gap-1">
           <div class="grow rounded-t-block bg-lilac-50 px-6 pt-4.5 pb-4">
             <p class="text-xs text-ink-muted" aria-hidden="true">Modalidad</p>

@@ -178,19 +178,19 @@ watch(isOpen, (open) => {
       </SwipeDeck>
     </div>
 
-    <FiltersPanel
-      v-if="isOpen"
-      ref="filtersPanel"
-      class="min-w-0 lg:row-span-2"
-      :filters="filters"
-      :decisions="settledDecisions"
-      @change="update"
-      @close="close"
-    />
-    <OfferPanel
-      v-else-if="hasDetailBeside && top"
-      :id="top.id"
-      class="col-start-2 row-start-2 min-w-0 pb-8"
-    />
+    <!-- On desktop the panels have no height, so the card takes the one of the screen: a long one
+         would stretch it and push its buttons out of sight. -->
+    <div v-if="isOpen" class="min-w-0 lg:row-span-2 lg:h-0">
+      <FiltersPanel
+        ref="filtersPanel"
+        :filters="filters"
+        :decisions="settledDecisions"
+        @change="update"
+        @close="close"
+      />
+    </div>
+    <div v-else-if="hasDetailBeside && top" class="col-start-2 row-start-2 h-0 min-w-0">
+      <OfferPanel :id="top.id" class="pb-8" />
+    </div>
   </div>
 </template>

@@ -160,6 +160,22 @@ describe('detalle de la oferta', () => {
 
     expect(titles()).toEqual(['Cargo 2'])
   })
+
+  it('la carga que se cancela al cambiar de oferta no muestra un error en la nueva', async () => {
+    const old = deferred<typeof OFFER>()
+    const latest = deferred<typeof OFFER>()
+    vi.mocked(getOffer).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise)
+
+    const { main, router, titles } = await mountExplore(PATH)
+    await router.push(`/candidato/ofertas/${publicOffer(2).id}`)
+    old.reject(new DOMException('', 'AbortError'))
+    await flushPromises()
+    expect(main.find('[role="alert"]').exists()).toBe(false)
+
+    latest.resolve(publicOffer(2))
+    await flushPromises()
+    expect(titles()).toEqual(['Cargo 2'])
+  })
 })
 
 describe('decidir en el detalle', () => {
