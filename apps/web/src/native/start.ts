@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app'
 import { watch } from 'vue'
 import type { Router } from 'vue-router'
+import { useApplyDraftStore } from '../features/candidate/applications/applyDraft'
 import { useAuthStore } from '../stores/auth'
 import { clearFiles } from './clearFiles'
 
@@ -20,6 +21,20 @@ export function startNativeApp(router: Router): void {
       if (!isAuthenticated) void clearFiles()
     },
   )
+  // With a session that expired, the letter waits for its owner to sign in.
+  watch(
+    () => auth.user?.id,
+    (userId) => {
+      if (userId) useApplyDraftStore().forgetOthers(userId)
+    },
+  )
+  auth.$onAction(({ name, after }) => {
+    if (name !== 'logout') return
+    // Right away, because the app can be closed while the API answers. And again at the end, in case
+    // the wizard saved something meanwhile.
+    useApplyDraftStore().clear()
+    after(() => useApplyDraftStore().clear())
+  })
 }
 
 function goBack(router: Router, canGoBack: boolean): void {

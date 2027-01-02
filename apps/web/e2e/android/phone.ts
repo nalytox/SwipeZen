@@ -43,6 +43,23 @@ export async function killApp(): Promise<void> {
   await expect.poll(appPid).toBeNull()
 }
 
+// What the system does when another app needs the memory. It only closes one that is not in use.
+export async function killInBackground(): Promise<void> {
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+  await expect.poll(currentActivity).not.toContain(APP_ID)
+  // The WebView can take five seconds to write what the page saved.
+  await new Promise((resolve) => setTimeout(resolve, 6_000))
+  await expect
+    .poll(
+      () => {
+        adb('shell', 'am', 'kill', APP_ID)
+        return appPid()
+      },
+      { timeout: 30_000 },
+    )
+    .toBeNull()
+}
+
 const LOG_TOPICS =
   /chromium|capacitor|cleartext|cors|keystore|securestorage|androidruntime|exception|fatal/i
 
