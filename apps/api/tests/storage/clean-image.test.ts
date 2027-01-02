@@ -88,6 +88,19 @@ function pngChunk(type: string, content: Buffer) {
   return Buffer.concat([length, body, crc])
 }
 
+// Gris, armado a mano: crear con sharp una imagen así de larga gasta la memoria que se quiere evitar.
+function grayPng(width: number, height: number, rows = Buffer.alloc((width + 1) * height)) {
+  const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0])
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(rows)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
 async function webpWithFrames(count: number) {
   const frames = await Promise.all(['red', 'blue'].map((color) => square(color)))
   const image = await sharp(frames, { join: { animated: true } })
@@ -200,6 +213,22 @@ describe('cleanImage', () => {
     }
   })
 
+  it('con 16.383 píxeles de largo y pocos de alto pasa', async () => {
+    const { width, height } = await sharp(await cleanImage(grayPng(16_383, 4))).metadata()
+    expect([width, height]).toEqual([16_383, 4])
+  })
+
+  it.each([
+    [25_000_000, 1],
+    [1, 25_000_000],
+    [16_384, 1],
+    [1, 16_384],
+  ])('una de %i×%i da 400 sin abrirla', async (width, height) => {
+    // Sin píxeles: si se abriera, el error sería otro.
+    const image = grayPng(width, height, Buffer.alloc(0))
+    await expect(cleanImage(image)).rejects.toMatchObject(tooLarge(25))
+  })
+
   it.each(FORMATS)('un %s cortado o con solo la cabecera da 400', async (format) => {
     const image = await twoHalves().toFormat(format).toBuffer()
     for (const buffer of [
@@ -292,8 +321,10 @@ describe('cleanImage', () => {
       const image = await square('red')
       let most = 0
       const onChange = () => {
-        const { queue, process } = sharp.counters()
-        most = Math.max(most, queue + process)
+        // Cada imagen pasa de queue a process en otro hilo. En este orden nunca se cuenta dos veces.
+        const { process } = sharp.counters()
+        const { queue } = sharp.counters()
+        most = Math.max(most, process + queue)
       }
       sharp.queue.on('change', onChange)
       const results = await Promise.allSettled(
