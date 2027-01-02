@@ -26,7 +26,7 @@ const QUESTIONS = {
   },
   delete: {
     action: 'Eliminar oferta',
-    text: 'Desaparece de tus ofertas y de Explorar. No se puede deshacer.',
+    text: 'Desaparece de tus ofertas y de Explorar, y no se puede deshacer. Si alguien espera tu respuesta, quedará como no seleccionado.',
     variant: 'danger',
     failed: 'No pudimos eliminar tu oferta.',
     unanswered: 'No sabemos si se eliminó tu oferta.',
@@ -44,13 +44,6 @@ const running = ref(false)
 const apiError = ref<string | null>(null)
 
 const canClose = computed(() => ['ACTIVE', 'PAUSED'].includes(props.job.status))
-
-const text = computed(() => {
-  if (!asking.value) return ''
-  if (asking.value === 'close' || !props.job.areQuestionsLocked) return QUESTIONS[asking.value].text
-  // The questions lock with the first application.
-  return 'Desaparece de tus ofertas y de Explorar, y no se puede deshacer. Quienes aún esperan tu respuesta quedarán como no seleccionados.'
-})
 
 function ask(question: keyof typeof QUESTIONS) {
   apiError.value = null
@@ -115,7 +108,7 @@ async function confirm() {
 
     <AppModal v-if="asking" :open="true" :title="QUESTIONS[asking].action" @update:open="dismiss">
       <SplitCard tone="soft">
-        <p :id="textId">{{ text }}</p>
+        <p :id="textId">{{ QUESTIONS[asking].text }}</p>
         <FormAlert v-if="apiError" :message="apiError" class="-mx-6 -mb-4" />
         <template #actions>
           <AppButton variant="secondary" :disabled="running" @click="dismiss">Cancelar</AppButton>

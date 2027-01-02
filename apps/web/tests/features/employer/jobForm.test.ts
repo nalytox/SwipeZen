@@ -993,7 +993,7 @@ describe('cerrar y eliminar', () => {
 
       await click('Eliminar oferta')
       expect(dialog().text()).toContain(
-        'Desaparece de tus ofertas y de Explorar. No se puede deshacer.',
+        'Desaparece de tus ofertas y de Explorar, y no se puede deshacer.',
       )
       expect(deleteJob).not.toHaveBeenCalled()
       expect(button('Eliminar oferta')!.classes()).toContain('bg-danger')
@@ -1010,16 +1010,15 @@ describe('cerrar y eliminar', () => {
     },
   )
 
-  it.each([
-    ['con postulaciones, dice', true],
-    ['sin postulaciones, no dice', false],
-  ])('al eliminar una oferta %s qué pasa con quienes esperan', async (_case, hasApplications) => {
-    const { dialog, click } = await openJob({ areQuestionsLocked: hasApplications })
+  // Even when nobody had applied yet: someone may have since it was opened.
+  it('Eliminar dice qué pasa con quienes esperan', async () => {
+    const { dialog, click } = await openJob({ areQuestionsLocked: false })
 
     await click('Eliminar oferta')
 
-    const warning = 'Quienes aún esperan tu respuesta quedarán como no seleccionados.'
-    expect(dialog().text().includes(warning)).toBe(hasApplications)
+    expect(dialog().text()).toContain(
+      'Si alguien espera tu respuesta, quedará como no seleccionado.',
+    )
   })
 
   it('si falla lo dice ahí mismo y se puede reintentar', async () => {
@@ -1495,9 +1494,11 @@ describe('si entretanto entra otra cuenta', () => {
   })
 
   it.each([
-    ['Cerrar oferta', 'se cierra'],
-    ['Eliminar oferta', 'se elimina'],
-  ])('%s: si %s después, no avisa', async (text) => {
+    ['Cerrar oferta', 'se logra'],
+    ['Cerrar oferta', 'falla'],
+    ['Eliminar oferta', 'se logra'],
+    ['Eliminar oferta', 'falla'],
+  ])('%s: si %s después, no avisa', async (text, end) => {
     const closing = deferred<JobOfferForEmployer>()
     const deleting = deferred<void>()
     vi.mocked(changeJobStatus).mockReturnValueOnce(closing.promise)
@@ -1509,8 +1510,15 @@ describe('si entretanto entra otra cuenta', () => {
 
     await router.push('/empresa')
     startNewSession()
-    closing.resolve({ ...JOB, status: 'CLOSED' })
-    deleting.resolve()
+    if (end === 'falla') {
+      const unused = text === 'Cerrar oferta' ? deleting : closing
+      unused.promise.catch(() => {})
+      closing.reject(OFFLINE)
+      deleting.reject(OFFLINE)
+    } else {
+      closing.resolve({ ...JOB, status: 'CLOSED' })
+      deleting.resolve()
+    }
     await flushPromises()
 
     expect(notices()).toEqual([])
@@ -1593,6 +1601,29 @@ describe('volver a una oferta que se está guardando', () => {
     expect(notices()).toEqual(['Guardamos los cambios.'])
     // With the old one here, the next save would bring it back.
     expect(field('Título *').element.value).toBe('Analista de reservas')
+  })
+
+  it('también si es nueva y aún faltan sus preguntas', async () => {
+    const answer = deferred<void>()
+    const withQuestions = vi.mocked(replaceQuestions).getMockImplementation()!
+    vi.mocked(replaceQuestions).mockImplementationOnce(async (id, questions) => {
+      await answer.promise
+      return withQuestions(id, questions)
+    })
+    const { click, field, router, main } = await writeJob()
+    await click('Agregar pregunta')
+    await field('Pregunta 1 *').setValue('¿Sabes SQL?')
+    await click('Publicar')
+    await router.push('/empresa')
+    await router.push(EDIT_PATH)
+    await flushPromises()
+    expect(main.find('form').exists()).toBe(false)
+
+    answer.resolve()
+    await flushPromises()
+
+    expect(field('Pregunta 1 *').element.value).toBe('¿Sabes SQL?')
+    expect(main.text()).toContain('Activa.')
   })
 
   it('si tarda demasiado lo dice, en vez de mostrar lo viejo', async () => {

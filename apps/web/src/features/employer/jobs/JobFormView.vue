@@ -212,7 +212,10 @@ async function run(action: Action) {
   const written = input && questions.input && { offer: input, questions: questions.input }
   if (isPause || written) {
     current.running = action
-    const sent = send(current, action, isPause ? undefined : written)
+    // A new offer has no id until its first answer, and its questions are still to be saved.
+    const sent: Promise<void> = send(current, action, isPause ? undefined : written, (id) =>
+      trackJobSave(id, sent),
+    )
     if (current.job) trackJobSave(current.job.id, sent)
     await sent
     current.running = null
@@ -231,7 +234,12 @@ async function run(action: Action) {
   if (current.apiError) void showSaveError(root.value)
 }
 
-async function send(current: Page, action: Action, written?: Written) {
+async function send(
+  current: Page,
+  action: Action,
+  written: Written | undefined,
+  onCreated: (id: string) => void,
+) {
   const statusBefore = current.job?.status
   let saved = current.job
   let step: keyof typeof HALF_SAVED | null = null
@@ -239,8 +247,10 @@ async function send(current: Page, action: Action, written?: Written) {
   const session = currentSession()
   try {
     if (written) {
+      const isNew = !saved
       saved = await (saved ? updateJob(saved.id, written.offer) : createJob(written.offer))
       if (session !== currentSession()) return
+      if (isNew) onCreated(saved.id)
       // All that is written is in it, as the API keeps it.
       current.form = toJobForm(saved)
       if (await show(current, saved)) return tellKept(action)
