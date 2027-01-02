@@ -134,6 +134,30 @@ describe('POST /applications', () => {
     },
   )
 
+  it('dos personas pueden postular a la misma oferta', async () => {
+    const first = await setup()
+    const second = await setup()
+    await apply(first.headers, first.input).expect(201)
+    await apply(second.headers, first.input).expect(201)
+    const { applications } = await stored(first.jobOfferId)
+    expect(applications.map(({ candidateId }) => candidateId).sort()).toEqual(
+      [first.profileId, second.profileId].sort(),
+    )
+  })
+
+  it('acepta las respuestas de 10 preguntas, el máximo de una oferta (D-011), y no 11', async () => {
+    const { headers, input, jobOfferId } = await setup()
+    await testPrisma.jobQuestion.deleteMany({ where: { jobOfferId } })
+    const questions = await Promise.all(
+      Array.from({ length: 10 }, (_, index) => createQuestion(jobOfferId, index + 1)),
+    )
+    const answers = questions.map(({ id }) => ({ questionId: id, answer: true }))
+    const tooMany = [...answers, { questionId: randomUUID(), answer: true }]
+    const res = await apply(headers, { ...input, answers: tooMany }).expect(400)
+    expect(res.body.error.details).toMatchObject([{ path: 'answers' }])
+    await apply(headers, { ...input, answers }).expect(201)
+  })
+
   it('de dos envíos a la vez queda uno y el otro recibe 409', async () => {
     const { headers, jobOfferId, input } = await setup()
     // El bloqueo de la tabla deja leer: las dos peticiones llegan a insertar antes de seguir.
