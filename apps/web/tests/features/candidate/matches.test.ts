@@ -409,6 +409,24 @@ describe('con un Match confirmándose desde Postulaciones', () => {
     expect(names(screen)).toEqual(['Empresa 3'])
   })
 
+  it('si la primera carga llega vacía mientras se reintenta, queda lo que trae el reintento', async () => {
+    const first = deferred<Page>()
+    const again = deferred<Page>()
+    vi.mocked(getMatches)
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(OFFLINE)
+      .mockReturnValueOnce(again.promise)
+    const screen = await open()
+    confirm().reject(OFFLINE)
+    await flushPromises()
+    await screen.click('Reintentar')
+    first.resolve(pageOf([]))
+    await flushPromises()
+    again.resolve(pageOf([3]))
+    await flushPromises()
+    expect(names(screen)).toEqual(['Empresa 3'])
+  })
+
   it('si la primera carga trae Matches después de no poder actualizar, los muestra', async () => {
     const first = deferred<Page>()
     vi.mocked(getMatches).mockReturnValueOnce(first.promise).mockRejectedValueOnce(OFFLINE)

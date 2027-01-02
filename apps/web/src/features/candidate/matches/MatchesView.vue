@@ -34,7 +34,7 @@ async function loadPage() {
   const page = await getMatches(cursor ?? undefined, signal)
   if (signal.aborted) return
   // A refresh brought the list first, and it is newer.
-  if (!cursor && matches.value) return
+  if (!cursor && matches.value?.length) return
   const shown = matches.value ?? []
   const ids = new Set(shown.map(({ id }) => id))
   matches.value = [...shown, ...page.items.filter(({ id }) => !ids.has(id))]
