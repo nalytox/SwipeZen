@@ -277,11 +277,12 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Motivo:** es una sola pieza para los dos carriles, y no hay cómo escribir una que no existe.
 - **Límite:** en el teléfono, la lista no trae buscador.
 
-### D-041 · El examen de los modelos tiene 400 parejas
+### D-041 · El examen de los modelos tiene 400 parejas, 100 en común
 - **Fecha:** 2027-01-02 · **Origen:** decisión de Arnaldo. Felipe la confirma al aprobar el PR.
-- **Decisión:** el examen pasa de 200 a 400 parejas de oferta y persona, con 80 ofertas. Se marcan a mano, como dice `docs/AFINIDAD.md`.
-- **Motivo:** la nota depende menos de la suerte. Un 80 % medido con 200 puede ser en verdad entre 74 y 86; con 400, entre 76 y 84.
-- **Costo:** unas 20 horas por persona si cada uno marca todas.
+- **Decisión:** el examen pasa de 200 a 400 parejas de oferta y persona, con 80 ofertas. Se marcan a mano, como dice `docs/AFINIDAD.md`. Las primeras 100 las marcan los dos, cada uno por su lado, y conversan donde no coincidan. Las otras 300 se reparten, 150 para cada uno.
+- **Motivo:** la nota depende menos de la suerte. Un 80 % medido con 200 puede ser en verdad entre 74 y 86; con 400, entre 76 y 84. Con 100 en común alcanza para ver cuánto coinciden.
+- **Costo:** unas 12 horas y media por persona. Marcando los dos todas serían unas 20.
+- **Límite:** 300 parejas las mira una sola persona. Por eso se acuerda el criterio con las comunes antes de seguir.
 - **Dónde:** `modelos/comun`, en el #110.
 
 ### D-042 · La empresa ve a quienes aceptó y aún no confirman
