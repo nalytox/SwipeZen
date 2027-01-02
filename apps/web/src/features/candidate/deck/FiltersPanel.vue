@@ -181,6 +181,7 @@ function clear() {
 }
 
 function close() {
+  if (count.value === 0) return
   if (applySalary()) emit('close')
   else root.value?.querySelector('input')?.focus()
 }
@@ -306,7 +307,14 @@ onBeforeUnmount(() => clearTimeout(salaryTimer))
 
     <!-- White, because the fields pass under it when it is fixed over the menu. -->
     <div class="bottom-menu z-10 mt-2 bg-white py-2.5 max-lg:tall:sticky">
-      <AppButton class="w-full" :disabled="count === 0" @click="close">{{ closeLabel }}</AppButton>
+      <!-- Not disabled, or it would lose the focus and Tab would skip the only sign of no offers. -->
+      <AppButton
+        class="w-full aria-disabled:pointer-events-none aria-disabled:bg-lilac-50 aria-disabled:text-ink-muted"
+        :aria-disabled="count === 0 || undefined"
+        @click="close"
+        >{{ closeLabel }}</AppButton
+      >
+      <p class="sr-only" aria-live="polite">{{ count === 0 ? closeLabel : '' }}</p>
     </div>
   </section>
 </template>
