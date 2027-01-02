@@ -129,6 +129,13 @@ async function review(
           Volver a Matches
         </RouterLink>
         <RouterLink
+          v-else-if="route.query.desde === 'por-confirmar'"
+          :to="{ name: 'employer.toConfirm' }"
+          class="link"
+        >
+          Volver a la lista
+        </RouterLink>
+        <RouterLink
           v-else
           :to="{ name: 'employer.applicants', params: { id: application.jobOffer.id } }"
           class="link"

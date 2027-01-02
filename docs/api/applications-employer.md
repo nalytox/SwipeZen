@@ -90,6 +90,22 @@ HTTP/1.1 200 OK
 }
 ```
 
+### GET /employer/applications
+- Rol: EMPLOYER
+- Query: `ApplicantsQuery`, como en la anterior
+- 200: `Paginated<ApplicationForEmployer>` con las de todas sus ofertas, también las borradas, 10 por página, de quien postuló último a quien postuló primero. Vacía si aún no tiene perfil u ofertas
+- Errores: 400 VALIDATION_ERROR (`status` o `cursor` inválidos) · 401 UNAUTHENTICATED · 403 FORBIDDEN
+- El cursor no sirve en la ruta anterior, que va en el otro orden.
+- "Por confirmar" la pide con `status=ACCEPTED`. Incluye las de ofertas borradas porque esas personas todavía pueden confirmar.
+- Ejemplo:
+
+```http
+GET /api/v1/employer/applications?status=ACCEPTED
+Authorization: Bearer <accessToken>
+```
+
+La respuesta tiene la misma forma que la anterior.
+
 ### GET /employer/applications/:id
 - Rol: EMPLOYER
 - 200: `ApplicationForEmployer`, en cualquier estado y también si la oferta se borró (D-008)

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { MatchDetail } from '@swipzen/shared/common'
 import type { JobOfferSummary } from '@swipzen/shared/employer'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getJobs } from '../../../api/employer/jobs'
-import { wordWidth } from '../../../components/swipe/titleSize'
+import { getMatches } from '../../../api/employer/matches'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -13,14 +13,14 @@ import ErrorState from '../../../components/ui/ErrorState.vue'
 import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
-import { useToast } from '../../../composables/useToast'
+import { fitWord } from '../fitWord'
 import { telHref } from '../format'
-import { useMatches } from './useMatches'
+import { usePages } from './usePages'
+import { useShowMore } from './useShowMore'
 
 // Up to this many, all of them are found at a glance.
 const MAX_UNFILTERED = 6
 
-const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const root = useTemplateRef<HTMLElement>('root')
@@ -45,11 +45,21 @@ const filter = computed(() => {
   const asked = offers.value.find(({ id }) => id === route.query.oferta)
   return canFilter.value && asked ? asked.id : 'ALL'
 })
-const { matches, error, hasMore, reload, loadMore } = useMatches(() => {
-  // Until the offers arrive, there is no telling whether the one in the address is theirs.
+// null until the offers arrive: there is no telling whether the one in the address is theirs.
+const jobOfferId = computed(() => {
   if (route.query.oferta !== undefined && !jobsSettled.value) return null
   return filter.value === 'ALL' ? undefined : filter.value
 })
+const {
+  items: matches,
+  error,
+  hasMore,
+  reload,
+  loadMore,
+} = usePages((cursor, signal) =>
+  jobOfferId.value === null ? null : getMatches({ jobOfferId: jobOfferId.value, cursor }, signal),
+)
+watch(jobOfferId, reload, { immediate: true })
 
 const leaving = new AbortController()
 onBeforeUnmount(() => leaving.abort())
@@ -71,7 +81,11 @@ function retry() {
   void reload()
 }
 
-const loadingMore = ref(false)
+const { loadingMore, showMore } = useShowMore(
+  root,
+  loadMore,
+  'No pudimos cargar más Matches. Inténtalo de nuevo.',
+)
 
 function changeFilter(value: string) {
   void router.replace({ query: value === 'ALL' ? {} : { oferta: value } })
@@ -79,33 +93,6 @@ function changeFilter(value: string) {
 
 // What was on its way belongs to the previous list.
 watch(filter, () => (loadingMore.value = false))
-
-// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active.matches(':disabled')
-}
-
-async function showMore(event: MouseEvent) {
-  if (loadingMore.value) return
-  const button = event.currentTarget as HTMLElement
-  const shownCount = matches.value?.length ?? 0
-  loadingMore.value = true
-  try {
-    await loadMore()
-  } catch {
-    toast.show('No pudimos cargar más Matches. Inténtalo de nuevo.', 'error')
-  }
-  const movesFocus = isFocusLost()
-  loadingMore.value = false
-  await nextTick()
-  if (!movesFocus) return
-  const names = root.value?.querySelectorAll<HTMLElement>('article h2 a')
-  const firstNew = names?.[shownCount]
-  if (firstNew) firstNew.focus()
-  else if (button.isConnected) button.focus()
-  else names?.[shownCount - 1]?.focus()
-}
 
 function contactLinks({ email, phone }: MatchDetail['counterpartContact']) {
   const links: { label: string; text: string; href: string }[] = []
@@ -117,19 +104,14 @@ function contactLinks({ email, phone }: MatchDetail['counterpartContact']) {
   return links
 }
 
-// On a narrow screen or with a large text, only as big as its longest word fits. A word too long even
-// for that breaks before it gets too small to read. With some room to spare, because the width is of
-// the title font and the text one is a bit wider.
-function fitWord(text: string, size: string) {
-  return { fontSize: `max(0.75rem, min(${size}, 100cqw / ${1.08 * wordWidth(text)}))` }
-}
-
 void loadJobs()
 </script>
 
 <template>
   <div ref="root" class="w-full max-w-3xl pb-8">
-    <PageHeader title="Matches" />
+    <PageHeader title="Matches">
+      <RouterLink :to="{ name: 'employer.toConfirm' }" class="link">Por confirmar</RouterLink>
+    </PageHeader>
 
     <SplitCard v-if="canFilter" tone="fields" class="mb-3.5 lg:mb-5 lg:max-w-80">
       <AppSelect
