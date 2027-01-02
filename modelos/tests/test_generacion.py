@@ -91,6 +91,18 @@ def test_training_and_offers_keep_one_item_per_occupation():
     ]
 
 
+def test_an_internship_never_asks_for_experience(offer):
+    occupations = [{**OCCUPATION, "id": str(n)} for n in range(200)]
+    drawn = [
+        inventar.build_offer(source, offer)["offer"]
+        for source in inventar.make_items(occupations, "entrenamiento", "oferta", seed=1)
+    ]
+    internships = [o for o in drawn if o["contractType"] == "Práctica"]
+    assert internships
+    assert {o["experienceLevel"] for o in internships} == {"Sin experiencia"}
+    assert len({o["experienceLevel"] for o in drawn}) == 4
+
+
 def test_invalid_answers_are_rejected(offer, profile):
     with pytest.raises(ValueError, match="faltan claves"):
         inventar.build_offer(item("oferta"), {"title": "tok"})

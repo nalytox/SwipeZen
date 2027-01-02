@@ -85,7 +85,7 @@ def _random(item):
 def _drawn_offer(item):
     rng = _random(item)
     code = rng.choice(list(COMUNAS))
-    return {
+    drawn = {
         "location": COMUNAS[code][0],
         "comunaCode": code,
         "modality": rng.choice(ENUMS["MODALITIES"]),
@@ -97,6 +97,9 @@ def _drawn_offer(item):
         "salaryMax": None,
         "salaryCurrency": None,
     }
+    if drawn["contractType"] == "Práctica":
+        drawn["experienceLevel"] = "Sin experiencia"
+    return drawn
 
 
 def _drawn_person(item):
