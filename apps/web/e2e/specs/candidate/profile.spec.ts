@@ -112,6 +112,11 @@ function expectUncovered(alert: Locator) {
 test('si falla guardar con Enter desde un campo de arriba, el error queda a la vista', async ({
   page,
 }) => {
+  // From the start: a request sent right after adding the route can escape it.
+  let isCut = false
+  await page.route('**/candidates/me**', (route) =>
+    isCut && route.request().method() !== 'GET' ? route.abort() : route.fallback(),
+  )
   await register(page, /busco empleo/i)
   await expect(page).toHaveURL('/candidato')
   await menu(page, 'Candidato').getByRole('link', { name: 'Perfil' }).click()
@@ -121,9 +126,7 @@ test('si falla guardar con Enter desde un campo de arriba, el error queda a la v
   await page.getByRole('button', { name: 'Editar perfil' }).click()
   await expect(page.getByLabel('Nombre *')).toBeFocused()
 
-  await page.route('**/candidates/me**', (route) =>
-    route.request().method() === 'GET' ? route.fallback() : route.abort(),
-  )
+  isCut = true
   await page.keyboard.press('Enter')
   await expectUncovered(page.getByRole('main').getByRole('alert'))
   await expect(page.getByLabel('Nombre *')).toBeFocused()
