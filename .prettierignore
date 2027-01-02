@@ -8,4 +8,5 @@ package-lock.json
 **/migrations/
 playwright-report/
 test-results/
+apps/web/android/
 docs/diseno/

@@ -2,12 +2,17 @@ import { JOB_CATEGORIES } from '@swipzen/shared/common'
 import type { CandidateProfile, Resume } from '@swipzen/shared/candidate'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { getOwnProfile, getResumes, saveOwnProfile } from '../../../src/api/candidate/profile'
 import { useToast } from '../../../src/composables/useToast'
+import { isNative } from '../../../src/native/platform'
+import { createAuthGuard } from '../../../src/router/guards'
+import { useAuthStore } from '../../../src/stores/auth'
 import { deferred } from '../../deferred'
-import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
+import { mountProfile, NOT_FOUND, OFFLINE, PROFILE, REFUSED } from './mountProfile'
 
 vi.mock('../../../src/api/candidate/profile')
+vi.mock('../../../src/native/platform')
 
 const RESUME: Resume = {
   id: '88888888-8888-4888-8888-888888888888',
@@ -20,8 +25,12 @@ const RESUME: Resume = {
 
 const { toasts, dismiss } = useToast()
 
+// jsdom does not have it.
+const scrollIntoView = vi.fn()
+
 beforeEach(() => {
   vi.resetAllMocks()
+  Element.prototype.scrollIntoView = scrollIntoView
   // The view updates its lists in place, so each test needs its own copy.
   vi.mocked(getOwnProfile).mockResolvedValue(structuredClone(PROFILE))
   vi.mocked(getResumes).mockResolvedValue([])
@@ -30,6 +39,8 @@ beforeEach(() => {
 enableAutoUnmount(afterEach)
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   for (const { id } of [...toasts.value]) dismiss(id)
 })
 
@@ -120,6 +131,7 @@ describe('ficha del candidato', () => {
     await click('Reintentar')
     expect(main.find('[role="alert"]').exists()).toBe(false)
     expect(main.get('h2').text()).toBe('Rocío Paredes')
+    expect(document.activeElement).toBe(main.get('h1').element)
   })
 })
 
@@ -309,7 +321,9 @@ describe('completar el perfil por primera vez', () => {
     await field('Sobre ti').setValue('Reparo cámaras de frío.')
     await submit()
 
-    expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu perfil. No pudimos conectar con el servidor.',
+    )
     expect(field('Sobre ti').element.value).toBe('Reparo cámaras de frío.')
     expect(document.activeElement).toBe(button('Guardar perfil')!.element)
     expect(toasts.value).toEqual([])
@@ -375,6 +389,56 @@ describe('editar el perfil', () => {
     expect(field('Nombre *').element.value).toBe('Rocío')
   })
 
+  it('parte de lo último guardado, aunque haya sido en otra pestaña', async () => {
+    const { main, click, field } = await mountProfile()
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(getOwnProfile).mockReturnValueOnce(answer.promise)
+
+    await click('Editar perfil')
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+    expect(document.activeElement).toBe(main.get('h1').element)
+
+    answer.resolve({ ...PROFILE, phone: '+56 9 1111 1111' })
+    await flushPromises()
+    expect(field('Teléfono').element.value).toBe('+56 9 1111 1111')
+    expect(document.activeElement).toBe(field('Nombre *').element)
+  })
+
+  it('si no puede traer lo último, se queda en la ficha y avisa', async () => {
+    const { main, button, click } = await mountProfile()
+    vi.mocked(getOwnProfile).mockRejectedValueOnce(OFFLINE)
+
+    await click('Editar perfil')
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.find('[role="alert"]').exists()).toBe(false)
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+    expect(toasts.value).toMatchObject([
+      {
+        kind: 'error',
+        message: 'No pudimos abrir tu perfil. No pudimos conectar con el servidor.',
+      },
+    ])
+    expect(document.activeElement).toBe(button('Editar perfil')!.element)
+
+    await click('Editar perfil')
+    expect(main.find('form').exists()).toBe(true)
+  })
+
+  it.each(['salió', 'terminó la sesión'])('si %s, no avisa que no pudo abrirlo', async (what) => {
+    const answer = deferred<CandidateProfile>()
+    const { click, leave } = await mountProfile()
+    vi.mocked(getOwnProfile).mockReturnValueOnce(answer.promise)
+    await click('Editar perfil')
+
+    if (what === 'salió') leave()
+    else useAuthStore().user = null
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toEqual([])
+  })
+
   it('la comuna dice para qué es, va en orden alfabético y se puede quitar', async () => {
     vi.mocked(saveOwnProfile).mockResolvedValue(PROFILE)
     const { click, field, description, submit } = await mountProfile()
@@ -426,5 +490,535 @@ describe('editar el perfil', () => {
     await submit()
 
     expect(saveOwnProfile).toHaveBeenCalledTimes(1)
+  })
+
+  it('mientras guarda no deja escribir, sin perder el foco ni lo escrito', async () => {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, click, field, submit } = await mountProfile()
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    await field('Comuna').setValue('')
+    field('Sobre ti').element.focus()
+    // A field loses the focus when it is disabled, which jsdom does not do. A select has nothing else.
+    const locked = () =>
+      main
+        .get('form')
+        .findAll<HTMLInputElement>('input, textarea, select')
+        .map(({ element }) =>
+          element.matches('select') ? element.disabled : element.readOnly && !element.disabled,
+        )
+    expect(locked()).not.toContain(true)
+
+    await submit()
+    expect(locked()).not.toContain(false)
+    expect(document.activeElement).toBe(field('Sobre ti').element)
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(locked()).not.toContain(true)
+    expect(field('Sobre ti').element.value).toBe('Otro texto')
+    expect(field('Comuna').element.value).toBe('')
+  })
+
+  it.each([
+    ['con clic en el botón, el foco vuelve a él', 'Guardar perfil'],
+    ['con Enter en un campo, el foco sigue en ese campo', 'Nombre *'],
+    ['y la persona ya lo movió, no se lo quita', 'menú'],
+  ])('si falla el guardado %s', async (_case, where) => {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, click, button, field, submit } = await mountProfile()
+    await click('Editar perfil')
+    const save = button('Guardar perfil')!.element
+    const link = document.querySelector<HTMLElement>('nav a')!
+    if (where === 'Nombre *') field(where).element.focus()
+    else save.focus()
+    await submit()
+    if (where === 'menú') link.focus()
+    // As a browser does with a button that gets disabled.
+    if (where === 'Guardar perfil') save.blur()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    const expected = { 'Guardar perfil': save, 'Nombre *': field('Nombre *').element, menú: link }
+    expect(document.activeElement).toBe(expected[where as keyof typeof expected])
+    // Next to the button, which can be off screen.
+    expect(scrollIntoView.mock.contexts).toEqual([main.get('[role="alert"]').element])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+})
+
+describe('salir con el perfil a medio escribir', () => {
+  const answer = (discard: boolean) => vi.spyOn(window, 'confirm').mockReturnValue(discard)
+  const reload = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented ? 'pregunta' : 'recarga'
+  }
+
+  beforeEach(() => {
+    // The next screens ask for their data: they stay loading.
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+  })
+
+  it('pregunta antes de ir a otra pantalla', async () => {
+    const confirm = answer(false)
+    const { router, click, field } = await mountProfile()
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledExactlyOnceWith('¿Descartar lo que escribiste?')
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(field('Sobre ti').element.value).toBe('Otro texto')
+
+    confirm.mockReturnValue(true)
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it('pregunta antes de recargar, y ya no después de salir', async () => {
+    const { click, field, leave } = await mountProfile()
+    await click('Editar perfil')
+    expect(reload()).toBe('recarga')
+
+    await field('Sobre ti').setValue('Otro texto')
+    expect(reload()).toBe('pregunta')
+    leave()
+    expect(reload()).toBe('recarga')
+  })
+
+  it.each([
+    ['sin cambios', async () => {}],
+    [
+      'si ya no hay sesión',
+      async ({ field }: Awaited<ReturnType<typeof mountProfile>>) => {
+        await field('Sobre ti').setValue('Otro texto')
+        useAuthStore().user = null
+      },
+    ],
+  ])('%s no pregunta', async (_case, prepare) => {
+    const confirm = answer(false)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await prepare(screen)
+
+    expect(reload()).toBe('recarga')
+    await screen.router.push('/candidato/postulaciones')
+    await flushPromises()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('mientras guarda pregunta al recargar, que corta el envío, pero no al salir', async () => {
+    vi.mocked(saveOwnProfile).mockReturnValue(new Promise(() => {}))
+    const confirm = answer(false)
+    const { router, click, field, submit } = await mountProfile()
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    await submit()
+
+    expect(reload()).toBe('pregunta')
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('si el destino lleva a otra pantalla, pregunta una sola vez', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const auth = useAuthStore()
+    auth.accessToken = 'token'
+    router.beforeEach(createAuthGuard(auth))
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+
+    await router.push('/ingresar')
+
+    expect(router.currentRoute.value.name).toBe('candidate.home')
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('si ya aceptó, no pregunta de nuevo mientras baja la otra pantalla, salvo que falle', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const first = deferred<never>()
+    const second = deferred<never>()
+    router.addRoute({ path: '/lenta', component: () => first.promise })
+    router.addRoute({ path: '/otra', component: () => second.promise })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+
+    const arrivals = [router.push('/lenta').catch(() => 'falló')]
+    await flushPromises()
+    expect(reload()).toBe('recarga')
+    arrivals.push(router.push('/otra').catch(() => 'falló'))
+    await flushPromises()
+    // The one that was replaced says nothing about the one on its way.
+    first.reject(new Error('offline'))
+    await flushPromises()
+    expect(reload()).toBe('recarga')
+    expect(confirm).toHaveBeenCalledTimes(1)
+
+    second.reject(new Error('offline'))
+    await Promise.all(arrivals)
+    expect(field('Sobre ti').element.value).toBe('Otro texto')
+    expect(reload()).toBe('pregunta')
+    confirm.mockReturnValue(false)
+    await router.push('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+  })
+
+  it('si aceptó y eligió otra pantalla, la primera al terminar de bajar no hace que pregunte de nuevo', async () => {
+    const confirm = answer(true)
+    const { router, click, field } = await mountProfile()
+    const first = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => first.promise })
+    router.addRoute({ path: '/otra', component: () => new Promise<never>(() => {}) })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    const canceled = router.push('/lenta')
+    await flushPromises()
+    void router.push('/otra')
+    await flushPromises()
+
+    first.resolve({ template: '<p />' })
+    await canceled
+    expect(router.currentRoute.value.path).toBe('/candidato/perfil')
+    expect(reload()).toBe('recarga')
+    await router.push('/candidato/postulaciones')
+    expect(router.currentRoute.value.path).toBe('/candidato/postulaciones')
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('si aceptó y se arrepiente volviendo a tocar Perfil, protege otra vez lo escrito', async () => {
+    answer(true)
+    const { router, click, field } = await mountProfile()
+    router.addRoute({ path: '/lenta', component: () => new Promise<never>(() => {}) })
+    await click('Editar perfil')
+    await field('Sobre ti').setValue('Otro texto')
+    void router.push('/lenta')
+    await flushPromises()
+
+    await router.push('/candidato/perfil')
+
+    expect(reload()).toBe('pregunta')
+  })
+})
+
+describe('salir mientras se guarda el perfil', () => {
+  const FAILED = 'No sabemos si se guardó tu perfil. No pudimos conectar con el servidor.'
+
+  async function mountSaving() {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await screen.submit()
+    return { ...screen, answer }
+  }
+
+  it('si falla, lo avisa', async () => {
+    const { leave, answer } = await mountSaving()
+    leave()
+    answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: FAILED }])
+  })
+
+  it('si la API lo rechaza, dice que no lo guardó', async () => {
+    const { leave, answer } = await mountSaving()
+    leave()
+    answer.reject(REFUSED)
+    await flushPromises()
+
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: 'No guardamos tu perfil. Demasiados intentos.' },
+    ])
+  })
+
+  it('si falla mientras la otra pantalla se descarga, lo avisa al llegar', async () => {
+    const { router, answer } = await mountSaving()
+    const download = deferred<{ template: string }>()
+    router.addRoute({ path: '/lenta', component: () => download.promise })
+    const arrival = router.push('/lenta')
+    await flushPromises()
+
+    answer.reject(OFFLINE)
+    await flushPromises()
+    expect(toasts.value).toEqual([])
+
+    download.resolve({ template: '<p />' })
+    await arrival
+    await flushPromises()
+    expect(toasts.value).toMatchObject([{ kind: 'error', message: FAILED }])
+  })
+
+  it.each(['falla', 'sale bien'])('si %s con otra sesión ya abierta, no avisa', async (result) => {
+    const { leave, answer } = await mountSaving()
+    leave()
+    startNewSession()
+    if (result === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(PROFILE)
+    await flushPromises()
+
+    expect(toasts.value).toEqual([])
+  })
+})
+
+describe('si se pierde la respuesta al guardar el perfil', () => {
+  const SAVED = { ...PROFILE, city: 'Rancagua' }
+
+  async function saveWith(error: unknown) {
+    vi.mocked(saveOwnProfile).mockRejectedValueOnce(error)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await screen.field('Ciudad').setValue('Rancagua')
+    vi.mocked(getOwnProfile).mockClear().mockResolvedValue(SAVED)
+    await screen.submit()
+    return screen
+  }
+
+  it('dice que no lo sabe, conserva lo escrito y al cancelar muestra lo guardado', async () => {
+    const { main, click, field, value } = await saveWith(OFFLINE)
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu perfil. No pudimos conectar con el servidor.',
+    )
+    expect(field('Ciudad').element.value).toBe('Rancagua')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+
+    await click('Cancelar')
+    expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+
+  it('un error del servidor tampoco dice si se guardó', async () => {
+    const { main } = await saveWith(new ApiRequestError(503, 'INTERNAL', 'Intenta más tarde.'))
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu perfil. Intenta más tarde.',
+    )
+  })
+
+  it('si era de otra cuenta, la que entra después no recarga de más', async () => {
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValueOnce(answer.promise)
+    const before = await mountProfile()
+    await before.click('Editar perfil')
+    await before.submit()
+    before.leave()
+
+    const { click } = await mountProfile()
+    answer.reject(OFFLINE)
+    await flushPromises()
+    vi.mocked(getOwnProfile).mockClear()
+    await click('Agregar experiencia')
+    await click('Cancelar')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+  })
+
+  it('si la API lo rechazó, muestra su texto y al cancelar no vuelve a pedirlo', async () => {
+    const { main, button, click } = await saveWith(REFUSED)
+    expect(main.get('[role="alert"]').text()).toBe('Demasiados intentos.')
+
+    await click('Cancelar')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(button('Editar perfil')!.element)
+  })
+
+  it('si al reintentar se guarda, no hace falta volver a pedirlo', async () => {
+    vi.mocked(saveOwnProfile).mockResolvedValue(SAVED)
+    const { click, submit, value } = await saveWith(OFFLINE)
+    await submit()
+    expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+    await click('Agregar experiencia')
+    await click('Cancelar')
+    expect(getOwnProfile).not.toHaveBeenCalled()
+  })
+})
+
+describe('volver a Perfil con un guardado en camino', () => {
+  const SAVED = { ...PROFILE, city: 'Rancagua' }
+
+  async function comeBack() {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const screen = await mountProfile()
+    await screen.click('Editar perfil')
+    await screen.submit()
+    await screen.router.push('/candidato/postulaciones')
+    await screen.router.push('/candidato/perfil')
+    await flushPromises()
+    return { ...screen, answer }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('el primer guardado: espera la respuesta en vez de mostrar el formulario vacío', async () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    vi.mocked(getOwnProfile).mockRejectedValue(NOT_FOUND)
+    const answer = deferred<CandidateProfile>()
+    vi.mocked(saveOwnProfile).mockReturnValue(answer.promise)
+    const { main, router, field, submit } = await mountProfile()
+    await field('Nombre *').setValue('Rocío')
+    await field('Apellido *').setValue('Paredes')
+    await submit()
+    await router.push('/candidato/postulaciones')
+    await router.push('/candidato/perfil')
+    await flushPromises()
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+
+    vi.mocked(getOwnProfile).mockResolvedValue(PROFILE)
+    answer.resolve(PROFILE)
+    await flushPromises()
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+  })
+
+  it.each([
+    ['sale bien', SAVED, "Rancagua, O'Higgins, Chile"],
+    ['falla', PROFILE, "San Fernando, O'Higgins, Chile"],
+  ])('si %s, muestra lo último de la API', async (how, latest, place) => {
+    const { answer, value } = await comeBack()
+    expect(getOwnProfile).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getOwnProfile).mockResolvedValue(latest)
+    if (how === 'falla') answer.reject(OFFLINE)
+    else answer.resolve(SAVED)
+    await flushPromises()
+    expect(value('Ubicación')).toBe(place)
+    expect(toasts.value).toHaveLength(1)
+  })
+
+  it('si se cuelga, a los 10 segundos lo dice y deja reintentar, sin mostrar lo de antes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { main, answer, click, value } = await comeBack()
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(main.get('[role="alert"]').text()).toContain(
+      'Tus últimos cambios aún se están guardando.',
+    )
+    expect(getOwnProfile).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getOwnProfile).mockResolvedValue(SAVED)
+    await click('Reintentar')
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+    answer.resolve(SAVED)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
+  })
+
+  it('si la sesión termina mientras espera, no asoma el formulario vacío', async () => {
+    const { main, answer } = await comeBack()
+    startNewSession()
+    answer.reject(new Error('sesión vencida'))
+    await flushPromises()
+    expect(main.find('form').exists()).toBe(false)
+    expect(main.get('[role="status"]').text()).toBe('Cargando tu perfil')
+  })
+
+  it('si entra otra cuenta, no espera el guardado de la anterior', async () => {
+    const { answer, leave } = await comeBack()
+    leave()
+    const { main } = await mountProfile()
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+    const calls = vi.mocked(getOwnProfile).mock.calls.length
+
+    // Nor does the page that was waiting ask with the new session.
+    answer.resolve(SAVED)
+    await flushPromises()
+    expect(getOwnProfile).toHaveBeenCalledTimes(calls)
+    expect(toasts.value).toEqual([])
+  })
+})
+
+describe('el botón Atrás de Android mientras se edita', () => {
+  const pressBack = async () => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    document.dispatchEvent(event)
+    await flushPromises()
+    // If nobody cancels it, native/start.ts goes to the previous page.
+    return event.defaultPrevented ? 'se queda' : 'sale'
+  }
+  const answer = (discard: boolean) => vi.spyOn(window, 'confirm').mockReturnValue(discard)
+
+  beforeEach(() => {
+    vi.mocked(isNative).mockReturnValue(true)
+  })
+
+  it('sin cambios vuelve a la ficha sin preguntar, y desde ahí sale', async () => {
+    const confirm = answer(false)
+    const { main, click } = await mountProfile()
+    await click('Editar perfil')
+
+    expect(await pressBack()).toBe('se queda')
+    expect(main.find('form').exists()).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(await pressBack()).toBe('sale')
+  })
+
+  it('con cambios pregunta antes de perderlos', async () => {
+    const confirm = answer(false)
+    const { main, click, field } = await mountProfile()
+    await click('Editar perfil')
+    await field('Nombre *').setValue('Otra')
+
+    expect(await pressBack()).toBe('se queda')
+    expect(confirm).toHaveBeenCalledWith('¿Descartar lo que escribiste?')
+    expect(field('Nombre *').element.value).toBe('Otra')
+
+    confirm.mockReturnValue(true)
+    expect(await pressBack()).toBe('se queda')
+    expect(main.get('h2').text()).toBe('Rocío Paredes')
+  })
+
+  it('mientras guarda no hace nada', async () => {
+    vi.mocked(saveOwnProfile).mockReturnValue(new Promise(() => {}))
+    const { main, click, submit } = await mountProfile()
+    await click('Editar perfil')
+    await submit()
+
+    expect(await pressBack()).toBe('se queda')
+    expect(main.find('form').exists()).toBe(true)
+  })
+
+  it('en el primer perfil no hay ficha detrás: sale, y pregunta una sola vez si ya escribió', async () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    vi.mocked(getOwnProfile).mockRejectedValue(NOT_FOUND)
+    const confirm = answer(false)
+    const { router, field } = await mountProfile('/candidato/postulaciones')
+    await router.push('/candidato/perfil')
+    await flushPromises()
+    const path = () => router.currentRoute.value.path
+    // As native/start.ts does.
+    const goBack = async () => {
+      if ((await pressBack()) === 'sale') router.back()
+      await flushPromises()
+    }
+
+    await field('Nombre *').setValue('Rocío')
+    await goBack()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(path()).toBe('/candidato/perfil')
+    expect(field('Nombre *').element.value).toBe('Rocío')
+
+    confirm.mockReturnValue(true)
+    await goBack()
+    expect(confirm).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(path()).toBe('/candidato/postulaciones'))
+  })
+
+  it('en el navegador Escape no cierra el formulario', async () => {
+    vi.mocked(isNative).mockReturnValue(false)
+    const { main, click } = await mountProfile()
+    await click('Editar perfil')
+    expect(await pressBack()).toBe('sale')
+    expect(main.find('form').exists()).toBe(true)
   })
 })

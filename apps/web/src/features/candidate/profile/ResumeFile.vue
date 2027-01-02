@@ -3,6 +3,7 @@ import type { Resume } from '@swipzen/shared/candidate'
 import { computed, ref } from 'vue'
 import { fetchFile } from '../../../api/candidate/files'
 import { useToast } from '../../../composables/useToast'
+import { isNative } from '../../../native/platform'
 import { apiErrorMessage } from '../../auth/formErrors'
 import { formatDate } from '../format'
 
@@ -21,7 +22,7 @@ async function download() {
   downloading.value = true
   try {
     const blob = await fetchFile(props.resume.fileId, props.signal)
-    if (!props.signal.aborted) save(blob, props.resume.originalName)
+    if (!props.signal.aborted) await save(blob, props.resume.originalName)
   } catch (error) {
     if (props.signal.aborted) return
     toast.show(`No pudimos descargar tu CV. ${apiErrorMessage(error)}`, 'error')
@@ -30,7 +31,11 @@ async function download() {
   }
 }
 
-function save(blob: Blob, name: string) {
+async function save(blob: Blob, name: string) {
+  if (isNative()) {
+    const { shareFile } = await import('../../../native/shareFile')
+    return shareFile(blob, name)
+  }
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
   link.download = name

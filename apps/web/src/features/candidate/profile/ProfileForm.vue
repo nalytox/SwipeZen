@@ -5,8 +5,9 @@ import {
   type CandidateProfile,
 } from '@swipzen/shared/candidate'
 import { JOB_CATEGORIES } from '@swipzen/shared/common'
-import { nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { saveOwnProfile } from '../../../api/candidate/profile'
+import { currentSession } from '../../../api/client'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppInput from '../../../components/ui/AppInput.vue'
 import AppSelect from '../../../components/ui/AppSelect.vue'
@@ -14,8 +15,14 @@ import AppTextarea from '../../../components/ui/AppTextarea.vue'
 import ComunaSelect from '../../../components/ui/ComunaSelect.vue'
 import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
+import { isNative } from '../../../native/platform'
 import FormAlert from '../../auth/FormAlert.vue'
-import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { fieldErrors, type FieldErrors } from '../../auth/formErrors'
+import { useStillHere } from '../applications/useStillHere'
+import { trackSave } from './runningSaves'
+import { saveFailure } from './saveFailure'
+import { showSaveError } from './showSaveError'
+import { useUnsavedChanges } from './useUnsavedChanges'
 
 const props = defineProps<{ profile: CandidateProfile | null }>()
 const emit = defineEmits<{ saved: [profile: CandidateProfile]; cancel: [] }>()
@@ -27,7 +34,10 @@ const AREA_OPTIONS = [
   ...JOB_CATEGORIES.map((category) => ({ value: category, label: category })),
 ]
 
+const UNSURE = 'No sabemos si se guardó tu perfil.'
+
 const toast = useToast()
+const isStillHere = useStillHere()
 
 // D-025: a category that was renamed or removed can still be saved in a profile.
 const savedArea = props.profile?.areaOfInterest ?? ''
@@ -48,7 +58,10 @@ const form = reactive({
 })
 const errors = ref<FieldErrors>({})
 const apiError = ref<string | null>(null)
+// The fields do not change while it saves: that part would be lost without a word. Read-only and not
+// disabled, which drops the focus. A select only has disabled, and it never sends the form.
 const submitting = ref(false)
+const canDiscard = useUnsavedChanges(form, submitting)
 
 const root = useTemplateRef<HTMLFormElement>('root')
 
@@ -60,6 +73,20 @@ onMounted(() => {
   // The button that opened the form is gone, so keyboard users would lose their place.
   if (props.profile) focus('input')
 })
+
+// The back button of Android arrives as Escape (native/start.ts). In the browser the form ignores it.
+function onBack(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  // Without a profile there is nothing behind the form: it leaves the page, which already asks.
+  if (!props.profile && !submitting.value) return
+  event.preventDefault()
+  if (!submitting.value && canDiscard()) emit('cancel')
+}
+
+if (isNative()) {
+  document.addEventListener('keydown', onBack)
+  onBeforeUnmount(() => document.removeEventListener('keydown', onBack))
+}
 
 async function submit() {
   if (submitting.value) return
@@ -76,20 +103,22 @@ async function submit() {
   }
   errors.value = {}
 
+  const session = currentSession()
   submitting.value = true
   try {
-    const saved = await saveOwnProfile(parsed.data)
-    toast.show('Guardamos tu perfil.', 'success')
+    const saved = await trackSave(saveOwnProfile(parsed.data))
+    // Whoever signed in meanwhile did not save anything.
+    if (session === currentSession()) toast.show('Guardamos tu perfil.', 'success')
     emit('saved', saved)
   } catch (error) {
-    apiError.value = apiErrorMessage(error)
+    if (await isStillHere()) {
+      apiError.value = saveFailure(error, UNSURE)
+      void showSaveError(root.value)
+    } else if (session === currentSession()) {
+      toast.show(saveFailure(error, UNSURE, 'No guardamos tu perfil.'), 'error')
+    }
   } finally {
     submitting.value = false
-  }
-  if (apiError.value) {
-    // The button lost the focus while it was disabled.
-    await nextTick()
-    focus('[type="submit"]')
   }
 }
 </script>
@@ -117,6 +146,7 @@ async function submit() {
           autocomplete="given-name"
           maxlength="80"
           required
+          :readonly="submitting"
           :error="errors.firstName"
         />
         <AppInput
@@ -125,6 +155,7 @@ async function submit() {
           autocomplete="family-name"
           maxlength="80"
           required
+          :readonly="submitting"
           :error="errors.lastName"
         />
       </div>
@@ -134,18 +165,32 @@ async function submit() {
         type="tel"
         autocomplete="tel"
         hint="Solo lo ven las empresas con las que haces Match."
+        :readonly="submitting"
         :error="errors.phone"
       />
       <div
         class="grid gap-x-1 @min-[20rem]:grid-cols-2 @min-[20rem]:*:last:col-span-2 @min-[32rem]:grid-cols-3 @min-[32rem]:*:last:col-span-1"
       >
-        <AppInput v-model="form.city" label="Ciudad" maxlength="100" :error="errors.city" />
-        <AppInput v-model="form.region" label="Región" maxlength="100" :error="errors.region" />
+        <AppInput
+          v-model="form.city"
+          label="Ciudad"
+          maxlength="100"
+          :readonly="submitting"
+          :error="errors.city"
+        />
+        <AppInput
+          v-model="form.region"
+          label="Región"
+          maxlength="100"
+          :readonly="submitting"
+          :error="errors.region"
+        />
         <AppInput
           v-model="form.country"
           label="País"
           autocomplete="country-name"
           maxlength="100"
+          :readonly="submitting"
           :error="errors.country"
         />
       </div>
@@ -154,12 +199,14 @@ async function submit() {
         label="Comuna"
         optional
         hint="Para filtrar ofertas por distancia. Las empresas no la ven."
+        :disabled="submitting"
         :error="errors.comunaCode"
       />
       <AppInput
         v-model="form.profession"
         label="Profesión"
         maxlength="120"
+        :readonly="submitting"
         :error="errors.profession"
       />
       <AppSelect
@@ -171,12 +218,14 @@ async function submit() {
             ? undefined
             : `Tenías «${savedArea}», que ya no está en la lista. Elige otra.`
         "
+        :disabled="submitting"
         :error="errors.areaOfInterest"
       />
       <AppInput
         v-model="form.skills"
         label="Habilidades"
         :hint="`Separadas por comas, hasta ${MAX_SKILLS}.`"
+        :readonly="submitting"
         :error="errors.skills"
       />
       <AppTextarea
@@ -185,10 +234,16 @@ async function submit() {
         hint="Qué sabes hacer y qué buscas."
         maxlength="2000"
         :rows="5"
+        :readonly="submitting"
         :error="errors.bio"
       />
-      <!-- Next to the button and not on top, which on a phone is off screen when saving. -->
-      <FormAlert v-if="apiError" :message="apiError" class="mt-1" />
+      <!-- Next to the button and not on top, which on a phone is off screen when saving. The margin
+           keeps it clear of the menu. -->
+      <FormAlert
+        v-if="apiError"
+        :message="apiError"
+        class="mt-1 scroll-mb-[calc(var(--spacing-menu)+1rem)]"
+      />
       <template #actions>
         <AppButton
           v-if="profile"

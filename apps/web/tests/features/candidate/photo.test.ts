@@ -10,12 +10,16 @@ import {
 } from '../../../src/api/candidate/profile'
 import { startNewSession } from '../../../src/api/client'
 import { useToast } from '../../../src/composables/useToast'
+import { isNative } from '../../../src/native/platform'
+import { shrinkPhoto } from '../../../src/native/shrinkPhoto'
 import { deferred } from '../../deferred'
 import { mountProfile, NOT_FOUND, OFFLINE, PROFILE } from './mountProfile'
 import { chooseFile, fakeFile, FakeXhr, filePicker } from './uploads'
 
 vi.mock('../../../src/api/candidate/profile')
 vi.mock('../../../src/api/candidate/files')
+vi.mock('../../../src/native/platform')
+vi.mock('../../../src/native/shrinkPhoto')
 
 const OLD = '66666666-6666-4666-8666-666666666666'
 const NEW = '77777777-7777-4777-8777-777777777777'
@@ -193,7 +197,9 @@ describe('subir la foto', () => {
 
     await chooseFile(picker('Cambiar foto'), PNG)
     await FakeXhr.last.fail()
-    expect(main.get('[role="alert"]').text()).toBe('No pudimos conectar con el servidor.')
+    expect(main.get('[role="alert"]').text()).toBe(
+      'No sabemos si se guardó tu foto. No pudimos conectar con el servidor.',
+    )
     expect(photo().attributes('src')).toBe(`blob:${OLD}`)
     expect(toasts.value).toEqual([])
 
@@ -216,6 +222,44 @@ describe('subir la foto', () => {
 
     expect(value('Ubicación')).toBe("Rancagua, O'Higgins, Chile")
     expect(photo().attributes('src')).toBe(`blob:${NEW}`)
+  })
+})
+
+describe('si se pierde la respuesta de la foto', () => {
+  it('muestra la que tiene la API, sin tocar el formulario abierto', async () => {
+    const { main, photo, picker, click, field } = await mountPhoto()
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await click('Editar perfil')
+    await field('Ciudad').setValue('Rancagua')
+    vi.mocked(getOwnProfile).mockResolvedValue(withPhoto(NEW))
+
+    await FakeXhr.last.fail()
+    expect(field('Ciudad').element.value).toBe('Rancagua')
+    vi.stubGlobal('confirm', () => true)
+    await click('Cancelar')
+    expect(photo().attributes('src')).toBe(`blob:${NEW}`)
+    expect(main.get('[role="alert"]').text()).toContain('No sabemos si se guardó tu foto.')
+  })
+
+  it('no pisa con la respuesta a una que se subió después', async () => {
+    const late = deferred<CandidateProfile>()
+    const { photo, picker } = await mountPhoto()
+    vi.mocked(getOwnProfile).mockReturnValueOnce(late.promise)
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await FakeXhr.last.fail()
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await FakeXhr.last.respond(200, withPhoto(NEWER))
+
+    late.resolve(withPhoto(NEW))
+    await flushPromises()
+    expect(photo().attributes('src')).toBe(`blob:${NEWER}`)
+  })
+
+  it('si la API la rechazó, no vuelve a pedir el perfil', async () => {
+    const { picker } = await mountPhoto()
+    await chooseFile(picker('Cambiar foto'), PNG)
+    await FakeXhr.last.respond(415, {})
+    expect(getOwnProfile).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -263,7 +307,7 @@ describe('salir mientras sube la foto', () => {
     expect(toasts.value).toMatchObject([
       {
         kind: 'error',
-        message: 'No pudimos subir tu foto. No pudimos conectar con el servidor.',
+        message: 'No sabemos si se guardó tu foto. No pudimos conectar con el servidor.',
       },
     ])
   })
@@ -346,5 +390,95 @@ describe('las URL de la foto', () => {
     await flushPromises()
 
     expect(URL.createObjectURL).not.toHaveBeenCalled()
+  })
+})
+
+describe('tomar la foto en la app', () => {
+  // More than the API accepts, as a phone camera gives it.
+  const shot = fakeFile('JPEG_1.jpg', 'image/jpeg', 6)
+  const small = fakeFile('JPEG_1.jpg', 'image/jpeg')
+
+  it('en el navegador no aparece', async () => {
+    vi.mocked(isNative).mockReturnValue(false)
+    const { main } = await mountPhoto()
+    expect(main.text()).not.toContain('Tomar foto')
+    expect(main.find('input[capture]').exists()).toBe(false)
+  })
+
+  it('abre la cámara y sube la foto achicada', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { photo, picker } = await mountPhoto()
+    const camera = picker('Tomar foto')
+    expect(camera.attributes('accept')).toBe('image/*')
+    expect(camera.attributes('capture')).toBeDefined()
+
+    await chooseFile(camera, shot)
+    expect(shrinkPhoto).toHaveBeenCalledWith(shot)
+    expect(FakeXhr.last.file).toBe(small)
+
+    await FakeXhr.last.respond(200, withPhoto(NEW))
+    expect(photo().attributes('src')).toBe(`blob:${NEW}`)
+  })
+
+  it.each(['sube', 'falla'])('si %s, el foco sigue en la tarjeta', async (how) => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { picker } = await mountPhoto()
+    picker('Tomar foto').element.focus()
+
+    await chooseFile(picker('Tomar foto'), shot)
+    expect(document.activeElement).toBe(picker('Subiendo, 0 %').element)
+
+    if (how === 'sube') await FakeXhr.last.respond(200, withPhoto(NEW))
+    else await FakeXhr.last.fail()
+    expect(document.activeElement).toBe(picker('Cambiar foto').element)
+  })
+
+  it('si movió el foco mientras la achicaba, no se lo quita', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    const shrunk = deferred<File>()
+    vi.mocked(shrinkPhoto).mockReturnValue(shrunk.promise)
+    const { picker, button } = await mountPhoto()
+    picker('Tomar foto').element.focus()
+    await chooseFile(picker('Tomar foto'), shot)
+    const edit = button('Editar perfil')!.element
+    edit.focus()
+
+    shrunk.resolve(small)
+    await flushPromises()
+    expect(FakeXhr.sent).toHaveLength(1)
+    expect(document.activeElement).toBe(edit)
+  })
+
+  it('una foto de la galería se achica solo si pesa más de lo que acepta la API', async () => {
+    vi.mocked(isNative).mockReturnValue(true)
+    vi.mocked(shrinkPhoto).mockResolvedValue(small)
+    const { picker } = await mountPhoto()
+
+    await chooseFile(picker('Cambiar foto'), PNG)
+    expect(shrinkPhoto).not.toHaveBeenCalled()
+    expect(FakeXhr.last.file).toBe(PNG)
+    await FakeXhr.last.respond(200, withPhoto(NEW))
+
+    await chooseFile(picker('Cambiar foto'), shot)
+    expect(shrinkPhoto).toHaveBeenCalledWith(shot)
+    expect(FakeXhr.last.file).toBe(small)
+  })
+
+  it.each([
+    ['cerró sesión', () => startNewSession()],
+    ['salió de la pantalla', (leave: () => void) => leave()],
+  ])('no la sube si mientras la achicaba %s', async (_case, act) => {
+    vi.mocked(isNative).mockReturnValue(true)
+    const shrunk = deferred<File>()
+    vi.mocked(shrinkPhoto).mockReturnValue(shrunk.promise)
+    const { picker, leave } = await mountPhoto()
+
+    await chooseFile(picker('Tomar foto'), shot)
+    act(leave)
+    shrunk.resolve(small)
+    await flushPromises()
+    expect(FakeXhr.sent).toHaveLength(0)
   })
 })
