@@ -26,6 +26,7 @@ function pointer(el: HTMLElement, type: string, clientX: number, clientY = 0) {
 
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
 })
 
 describe('useSwipe', () => {
@@ -133,11 +134,66 @@ describe('useSwipe', () => {
     expect(swipe.offsetX.value).toBe(40)
   })
 
-  it('deja el scroll vertical al navegador', async () => {
+  it('deja al navegador el scroll vertical y ampliar con dos dedos', async () => {
     const { el } = mountSwipe()
     await nextTick()
 
-    expect(el.style.touchAction).toBe('pan-y')
+    expect(el.style.touchAction).toBe('pan-y pinch-zoom')
+  })
+
+  it('un segundo dedo cancela el arrastre', async () => {
+    const { el, onSwipe, swipe } = mountSwipe()
+    await nextTick()
+    const finger = (pointerId: number, type: string, clientX: number) =>
+      el.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId, pointerType: 'touch', clientX }),
+      )
+
+    finger(1, 'pointerdown', 200)
+    finger(1, 'pointermove', 150)
+    finger(2, 'pointerdown', 220)
+    expect(swipe.offsetX.value).toBe(0)
+    finger(1, 'pointermove', 50)
+    finger(2, 'pointermove', 380)
+    finger(1, 'pointerup', 50)
+    finger(2, 'pointerup', 380)
+
+    expect(onSwipe).not.toHaveBeenCalled()
+  })
+
+  it('con la página ampliada el dedo la mueve, y al volver a su tamaño decide', async () => {
+    const viewport = Object.assign(new EventTarget(), { scale: 2 })
+    vi.stubGlobal('visualViewport', viewport)
+    const { el, onSwipe, wrapper } = mountSwipe()
+    await nextTick()
+    const drag = (pointerType: string) => {
+      for (const [type, clientX] of [
+        ['pointerdown', 10],
+        ['pointermove', 160],
+        ['pointerup', 160],
+      ] as const)
+        el.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType, buttons: 1, clientX }),
+        )
+    }
+
+    expect(el.style.touchAction).toBe('manipulation')
+    drag('touch')
+    expect(onSwipe).not.toHaveBeenCalled()
+    // A mouse does not move the page, so it still decides.
+    drag('mouse')
+    expect(onSwipe).toHaveBeenCalledTimes(1)
+
+    viewport.scale = 1
+    viewport.dispatchEvent(new Event('resize'))
+    expect(el.style.touchAction).toBe('pan-y pinch-zoom')
+    drag('touch')
+    expect(onSwipe).toHaveBeenCalledTimes(2)
+
+    wrapper.unmount()
+    viewport.scale = 2
+    viewport.dispatchEvent(new Event('resize'))
+    expect(el.style.touchAction).toBe('pan-y pinch-zoom')
   })
 
   it('soltar fuera de la tarjeta antes de capturar no deja el arrastre trabado', async () => {
