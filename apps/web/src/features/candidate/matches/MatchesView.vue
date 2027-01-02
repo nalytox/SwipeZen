@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MatchDetail } from '@swipzen/shared/common'
-import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { getMatches } from '../../../api/candidate/matches'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -11,6 +11,8 @@ import LinkButton from '../../../components/ui/LinkButton.vue'
 import PageHeader from '../../../components/ui/PageHeader.vue'
 import { useToast } from '../../../composables/useToast'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { offersBeingSaved } from '../deck/decisions'
+import { isFocusLost } from '../isFocusLost'
 
 const toast = useToast()
 
@@ -20,18 +22,24 @@ const matches = shallowRef<MatchDetail[] | null>(null)
 const nextCursor = ref<string | null>(null)
 const loadError = ref<string | null>(null)
 const loadingMore = ref(false)
+// How many: two can be confirmed almost at once.
+const refreshing = ref(0)
 
 const loading = new AbortController()
 const { signal } = loading
 onBeforeUnmount(() => loading.abort())
 
 async function loadPage() {
-  const page = await getMatches(nextCursor.value ?? undefined, signal)
+  const cursor = nextCursor.value
+  const page = await getMatches(cursor ?? undefined, signal)
   if (signal.aborted) return
+  // A refresh brought the list first, and it is newer.
+  if (!cursor && matches.value?.length) return
   const shown = matches.value ?? []
   const ids = new Set(shown.map(({ id }) => id))
   matches.value = [...shown, ...page.items.filter(({ id }) => !ids.has(id))]
   nextCursor.value = page.nextCursor
+  if (matches.value.length > 0) loadError.value = null
 }
 
 async function load() {
@@ -39,26 +47,56 @@ async function load() {
   try {
     await loadPage()
   } catch (error) {
-    if (!signal.aborted) loadError.value = apiErrorMessage(error)
+    // A refresh may have brought the list meanwhile.
+    if (!signal.aborted && !matches.value?.length) loadError.value = apiErrorMessage(error)
   }
 }
+
+// The newest ones go first, and the pages already on screen stay as they are.
+async function refresh() {
+  refreshing.value++
+  try {
+    const page = await getMatches(undefined, signal)
+    if (signal.aborted) return
+    const shown = matches.value ?? []
+    const ids = new Set(shown.map(({ id }) => id))
+    const focused = document.activeElement
+    matches.value = [...page.items.filter(({ id }) => !ids.has(id)), ...shown]
+    if (shown.length === 0) nextCursor.value = page.nextCursor
+    // The first load may have failed while this one was on its way.
+    loadError.value = null
+    await nextTick()
+    if (focused?.isConnected === false) root.value?.querySelector('h1')?.focus()
+  } catch (error) {
+    if (!signal.aborted) {
+      const reason = apiErrorMessage(error)
+      // An empty list would say that there are none, and there may be one.
+      if (matches.value?.length) toast.show(`No pudimos actualizar la lista. ${reason}`, 'error')
+      else loadError.value = reason
+    }
+  }
+  refreshing.value--
+}
+
+// One confirmed in Postulaciones just before coming here. Also after one that failed: the API may
+// have saved it without its answer arriving. With an error on screen, its own button loads the list.
+const confirming = computed(() => offersBeingSaved('MATCH'))
+const isFirstOnItsWay = computed(() => confirming.value.length > 0 || refreshing.value > 0)
+watch(confirming, (now, before) => {
+  if (!loadError.value && before.some((id) => !now.includes(id))) void refresh()
+})
 
 // The button is about to go, so the focus waits in the title.
 function retry() {
   root.value?.querySelector('h1')?.focus()
+  matches.value = null
   void load()
-}
-
-// A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active.matches(':disabled')
 }
 
 async function loadMore(event: MouseEvent) {
   if (loadingMore.value) return
   const button = event.currentTarget as HTMLElement
-  const shownCount = matches.value?.length ?? 0
+  const lastShown = matches.value?.at(-1)?.id
   loadingMore.value = true
   try {
     await loadPage()
@@ -73,6 +111,8 @@ async function loadMore(event: MouseEvent) {
   await nextTick()
   if (!movesFocus) return
   const names = root.value?.querySelectorAll<HTMLElement>('article h2')
+  // Counted now: a refresh may have added some on top.
+  const shownCount = (matches.value?.findIndex(({ id }) => id === lastShown) ?? -1) + 1
   const firstNew = names?.[shownCount]
   if (firstNew) firstNew.focus()
   else if (button.isConnected) button.focus()
@@ -118,9 +158,9 @@ void load()
       @retry="retry"
     />
     <AppSpinner
-      v-else-if="!matches"
+      v-else-if="!matches || (matches.length === 0 && isFirstOnItsWay)"
       size="lg"
-      label="Buscando tus Matches"
+      :label="matches ? 'Confirmando tu Match' : 'Buscando tus Matches'"
       class="w-full justify-center py-12"
     />
     <EmptyState

@@ -338,6 +338,17 @@ describe('decidir', () => {
     },
   )
 
+  it('una respuesta perdida de otra oferta no cuenta para esta', async () => {
+    vi.mocked(swipeOffer).mockRejectedValueOnce(OFFLINE).mockRejectedValueOnce(ALREADY_SWIPED)
+    const { click, topCard } = await mountExplore()
+    await click('Me interesa')
+    for (const { id } of [...toasts.value]) dismiss(id)
+    expect(topCard().text()).toContain('Cargo 2')
+    await click('Descartar')
+    expect(swipeOffer).toHaveBeenLastCalledWith(offerCard(2).id, 'LEFT')
+    expect(messages()).toEqual([])
+  })
+
   it('avisa también si la que era distinta falló antes que otra igual', async () => {
     vi.mocked(getFeed).mockResolvedValue(page(cards(1)))
     vi.mocked(swipeOffer)
