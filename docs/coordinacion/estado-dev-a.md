@@ -31,7 +31,7 @@ Para seguir, ver "Por dónde seguir".
 | Kit de la web | En revisión (1, 2, navegación y avisos). El 3 espera a otros PR | chore/shared-formularios, chore/shared-navegacion | #49, #50, #62, #75 y #79 |
 | API común y archivos | En revisión | chore/shared-sesion, chore/shared-subidas, feat/storage-s3 | #52, #59, #60, #61, #70 y #83 |
 | Modelo del candidato | En revisión | feat/modelos-candidato | #51 |
-| Arreglos de la auditoría | En revisión | fix/… | #41, #53 a #56, #63, #65 a #67, #69, #72, #73, #74, #76 a #78, #80 a #82, #84 y #85 |
+| Arreglos de la auditoría | En revisión | fix/… | #41, #53 a #56, #63, #65 a #67, #69, #72, #73, #74, #76 a #78, #80 a #82 y #84 a #86 |
 
 Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusionada.
 
@@ -102,7 +102,7 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 4. Choques esperados: #59 con #60 en `package.json` (van las dos dependencias, y `npm install`), y #50 con #58 en los imports de `ProfileForm.vue`.
 5. Después del #52, correr `npm run db:migrate`.
 6. Kit 3: llevar a una zona común lo que usan los dos carriles (comunas, `MODALITY_LABELS`, `fetchFile`, la regla del teléfono, la lista de Matches, `wordWidth` y los límites de archivos). Espera a #37, #39 y B3.1.
-7. Auditoría: van diez rondas. La API lleva tres seguidas sin fallos (quinta, sexta y novena). En la web, la novena encontró un texto equivocado en Matches (#84) y la décima, en navegador, los botones del mazo fuera de la pantalla en un portátil (#85). Termina con dos seguidas sin nada nuevo.
+7. Auditoría: van once rondas. La API lleva tres seguidas sin fallos (quinta, sexta y novena). En la web, la novena encontró un texto equivocado en Matches (#84) y la décima, en navegador, los botones del mazo fuera de la pantalla en un portátil (#85). La undécima, que ampliar con dos dedos descartaba la oferta (#86, común) y unos botones de los filtros encimados a 1180 px (#85). Termina con dos seguidas sin nada nuevo.
 8. Modelo: multilingual-e5-small sin entrenar ya está medido, en `modelos/candidato/RESULTADOS.md` (#51). Sigue lo que corre Felipe en Colab.
 
 ## Notas
