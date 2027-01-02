@@ -27,6 +27,15 @@ const root = useTemplateRef<HTMLElement>('root')
 const isDesktop = useIsDesktop()
 const top = computed(() => remaining.value[0])
 
+// The buttons stay in view while reading on, and the next person would show up half read: without a
+// name in sight to decide on.
+watch(
+  () => top.value?.id,
+  (_id, previous) => {
+    if (previous) window.scrollTo(0, 0)
+  },
+)
+
 const CLICK_PAUSE_MS = 500
 let cardChangedAt = -Infinity
 

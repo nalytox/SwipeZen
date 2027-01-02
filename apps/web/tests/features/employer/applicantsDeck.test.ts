@@ -593,6 +593,8 @@ describe('en escritorio', () => {
     ])
     for (const text of [
       'Postuló el 18 de diciembre de 2026',
+      // With the region, which the card leaves out.
+      'Ciudad Arcilla, Valle Norte, Costa Lumbre',
       coverLetter!,
       answers[0]!.questionText,
       candidate.experiences[0]!.description!,
@@ -603,11 +605,19 @@ describe('en escritorio', () => {
     expect(card().find('a').exists()).toBe(false)
   })
 
-  it('al decidir pasa a la persona que sigue, y después de la última no queda nada', async () => {
+  it('al decidir pasa a la persona que sigue, desde arriba, y después de la última no queda nada', async () => {
+    vi.mocked(getApplicants).mockResolvedValue({
+      items: [applicant(1), { ...applicant(2), coverLetter: 'La carta de la segunda.' }],
+      nextCursor: null,
+    })
     const { main, click } = await open()
+    expect(window.scrollTo).not.toHaveBeenCalled()
 
     await click('Aceptar')
     expect(panelOf(main).attributes('aria-label')).toBe('Detalle de Persona 2 Solbrisa')
+    expect(panelOf(main).text()).toContain('La carta de la segunda.')
+    expect(panelOf(main).text()).not.toContain(applicant(1).coverLetter)
+    expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
     await click('Rechazar')
     expect(panelOf(main).exists()).toBe(false)
     expect(main.get('h2').text()).toBe('No quedan postulantes por revisar')

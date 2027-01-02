@@ -14,6 +14,8 @@ export function stubScreen({ desktop = false } = {}) {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }))
+  // jsdom does not scroll.
+  vi.stubGlobal('scrollTo', vi.fn())
 }
 
 // Mounts the whole employer area, so route params and the layout work as in the app.

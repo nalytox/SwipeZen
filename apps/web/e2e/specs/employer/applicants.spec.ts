@@ -454,28 +454,42 @@ test('en escritorio el detalle va al lado, no empuja la tarjeta y sigue a quien 
     },
     LAST_NAME,
   )
+  const second = mockApplication('Segunda', {
+    coverLetter: 'La carta de la segunda. '.repeat(160),
+  })
   await page.route(LIST_REQUEST, (route) =>
-    route.fulfill({ json: { items: [long, mockApplication('Segunda')], nextCursor: null } }),
+    route.fulfill({ json: { items: [long, second], nextCursor: null } }),
   )
   await simulateReview(page)
   await loginAs(page, SEED_EMPLOYER)
   await reviewSeedOffer(page)
 
-  for (const width of [1280, 1024]) {
-    await page.setViewportSize({ width, height: 800 })
+  // Last, a laptop: the card does not reach its full height, and a long detail could stretch it.
+  for (const [width, height] of [
+    [1280, 800],
+    [1024, 800],
+    [1366, 650],
+  ] as const) {
+    await page.setViewportSize({ width, height })
     await expect(panelOf(page, LONG_NAME)).toContainText(LONG_LINK)
     await expect(panelOf(page, LONG_NAME)).toContainText(LONG_WORD)
     await expect(page.getByRole('link', { name: /^Ver detalle/ })).toHaveCount(0)
     for (const name of ['Rechazar', 'Aceptar']) {
-      const { y, height } = (await button(page, name).boundingBox())!
-      expect(y + height, `${name} a ${width} px`).toBeLessThanOrEqual(800)
+      const box = (await button(page, name).boundingBox())!
+      expect(box.y + box.height, `${name} a ${width} × ${height}`).toBeLessThanOrEqual(height)
     }
     await expectCleanLayout(page)
     await expectNothingCut(page)
   }
 
+  // The buttons are still in view after reading on: the next person must not show up half read.
+  await page.mouse.move(1100, 400)
+  await page.mouse.wheel(0, 250)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
   await button(page, 'Aceptar').click()
   await expect(onCard(page)).toHaveText('Segunda Prueba')
-  await expect(panelOf(page, 'Segunda Prueba')).toBeVisible()
+  await expect(onCard(page)).toBeInViewport()
+  await expect(panelOf(page, 'Segunda Prueba')).toContainText('La carta de la segunda.')
   await expect(panelOf(page, LONG_NAME)).toHaveCount(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
 })
