@@ -134,7 +134,8 @@ test('de publicar una oferta a ver el contacto del Match, con los dos roles', as
 
   await test.step('la persona responde, escribe la carta, revisa y confirma', async () => {
     await menu(page, 'Candidato').getByRole('link', { name: 'Por completar' }).click()
-    await button(page, `Postular a ${title}`).click()
+    // Not exact: the company may come after the title.
+    await page.getByRole('button', { name: `Postular a ${title}` }).click()
 
     await expect(heading(page)).toHaveText('Dos preguntas')
     await expect(page.getByRole('main').locator('legend')).toHaveText([
