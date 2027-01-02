@@ -506,6 +506,65 @@ test('en escritorio el detalle sigue a la tarjeta y los filtros la cambian al mo
   await expectNoHorizontalOverflow(page)
 })
 
+test('en un portátil los botones quedan a la vista y no se mueven al llegar el detalle', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(isMobile, 'En el teléfono el detalle y los filtros ocupan la pantalla')
+  await page.setViewportSize({ width: 1366, height: 650 })
+  const [first] = await own.createOffers([
+    { title: 'Tapicera', benefits: 'Colación, movilización y seguro de salud. '.repeat(40) },
+  ])
+  await own.signUp()
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(`**/api/v1/jobs/${first!.id}`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(OWN_DECK)
+  await expectTopCard(page, 'Tapicera')
+  const button = decision(page, 'Me interesa')
+  await expect(button).toBeInViewport({ ratio: 1 })
+  const place = await button.boundingBox()
+
+  arrive()
+  await expect(offerPanel(page)).toContainText('Colación')
+  expect(await button.boundingBox()).toEqual(place)
+
+  await filtersLink(page, '1 filtro').click()
+  await expect(filtersPanel(page)).toBeVisible()
+  expect(await button.boundingBox()).toEqual(place)
+  // What sticks out below the screen can still be reached.
+  await filtersPanel(page).getByRole('button', { name: /^Ver/ }).scrollIntoViewIfNeeded()
+  await expect(filtersPanel(page).getByRole('button', { name: /^Ver/ })).toBeInViewport({
+    ratio: 1,
+  })
+})
+
+test('en un computador angosto los botones de Modalidad no tapan los de Distancia', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(isMobile, 'En el teléfono van uno debajo del otro')
+  await own.signUp()
+  await page.goto(`${OWN_DECK}&filtros=1`)
+  const modality = filtersPanel(page).getByRole('group', { name: 'Modalidad' })
+  const last = modality.getByRole('button').last()
+  // Around the width where the two halves go side by side.
+  for (const width of [1160, 1176, 1180, 1192, 1210, 1223, 1224, 1240]) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect
+      .poll(async () => {
+        const [half, button] = await Promise.all([modality.boundingBox(), last.boundingBox()])
+        return Math.round(button!.x + button!.width - half!.x - half!.width)
+      }, `a ${width} px`)
+      .toBe(0)
+  }
+})
+
 test('en escritorio, una decisión que falla después de cambiar un filtro avisa y la oferta vuelve', async ({
   page,
   isMobile,
