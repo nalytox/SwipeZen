@@ -543,6 +543,28 @@ test('en un portátil los botones quedan a la vista y no se mueven al llegar el 
   })
 })
 
+test('en un computador angosto los botones de Modalidad no tapan los de Distancia', async ({
+  page,
+  isMobile,
+  own,
+}) => {
+  test.skip(isMobile, 'En el teléfono van uno debajo del otro')
+  await own.signUp()
+  await page.goto(`${OWN_DECK}&filtros=1`)
+  const modality = filtersPanel(page).getByRole('group', { name: 'Modalidad' })
+  const last = modality.getByRole('button').last()
+  // Around the width where the two halves go side by side.
+  for (const width of [1160, 1176, 1180, 1192, 1210, 1223, 1224, 1240]) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect
+      .poll(async () => {
+        const [half, button] = await Promise.all([modality.boundingBox(), last.boundingBox()])
+        return Math.round(button!.x + button!.width - half!.x - half!.width)
+      }, `a ${width} px`)
+      .toBe(0)
+  }
+})
+
 test('en escritorio, una decisión que falla después de cambiar un filtro avisa y la oferta vuelve', async ({
   page,
   isMobile,
