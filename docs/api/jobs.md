@@ -262,7 +262,9 @@ HTTP/1.1 200 OK
 - 204. Después, su id da 404 en todas estas rutas
 - Errores: 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND
 - Sin postulaciones, la elimina con sus preguntas y sus swipes.
-- Con postulaciones, aunque estén rechazadas o retiradas, la deja en `CLOSED` y marcada con `deleted_at`: sale del mazo y las postulaciones se conservan. Si alguien está postulando en ese momento, espera a que termine y conserva esa postulación.
+- Con postulaciones, aunque estén rechazadas o retiradas, la deja en `CLOSED` y marcada con `deleted_at`: sale del mazo y las postulaciones se conservan.
+- Las que estaban en `PENDING` pasan a `REJECTED` en la misma transacción, como un rechazo normal: la persona recibe respuesta y la empresa deja de ver su CV y su foto (D-008). Las demás no cambian: una `ACCEPTED` todavía se puede confirmar y los Matches siguen.
+- Si alguien está postulando, retirándose o siendo evaluado en ese momento, espera a que termine y decide según cómo quedó.
 - Ejemplo:
 
 ```http

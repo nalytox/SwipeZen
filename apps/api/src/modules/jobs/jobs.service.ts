@@ -9,6 +9,7 @@ import {
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
 import { prisma } from '../../lib/prisma'
+import { applyTransition } from '../applications/application-status'
 
 // Con select, una columna nueva o interna no llega a la respuesta.
 const jobFields = {
@@ -199,13 +200,35 @@ export function replaceQuestions(
   })
 }
 
-export async function deleteJob(userId: string, id: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    // Borrar una oferta con postulaciones daría un 500 por la clave foránea.
-    if ((await lockOwnJob(tx, userId, id)) === 0) {
-      await tx.jobOffer.delete({ where: { id } })
-    } else {
-      await tx.jobOffer.update({ where: { id }, data: { status: 'CLOSED', deletedAt: new Date() } })
-    }
+// Nadie podrá responderles después: la oferta borrada les responde con un rechazo.
+async function rejectPending(tx: Prisma.TransactionClient, jobOfferId: string, employerId: string) {
+  // Espera a quien se esté retirando o siendo aceptado, que así queda fuera.
+  const pending = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM applications
+    WHERE job_offer_id = ${jobOfferId}::uuid AND status = 'PENDING'
+    FOR UPDATE`
+  for (const { id } of pending) await applyTransition(tx, id, 'REJECT')
+  await tx.applicationReview.createMany({
+    data: pending.map(({ id }) => ({ applicationId: id, employerId, decision: 'REJECT' as const })),
   })
+}
+
+export async function deleteJob(userId: string, id: string): Promise<void> {
+  await prisma.$transaction(
+    async (tx) => {
+      // Borrar una oferta con postulaciones daría un 500 por la clave foránea.
+      if ((await lockOwnJob(tx, userId, id)) === 0) {
+        await tx.jobOffer.delete({ where: { id } })
+        return
+      }
+      const { employerId } = await tx.jobOffer.update({
+        where: { id },
+        data: { status: 'CLOSED', deletedAt: new Date() },
+        select: { employerId: true },
+      })
+      await rejectPending(tx, id, employerId)
+    },
+    // Con cientos de personas esperando, los 5 s por defecto no alcanzan.
+    { timeout: 30_000 },
+  )
 }
