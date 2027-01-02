@@ -231,7 +231,6 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Privacidad:** no cambia quién ve qué. La lista trae solo Matches propios, y quien participa en uno ya podía ver ese contacto en su detalle. Sigue valiendo D-020.
 - **Qué hay que cambiar:** `list`, en `modules/matches/`, su test "sin contacto" y `docs/api/matches.md`. Lo hace el carril B. A4.2 y B4.4 dependen de ese cambio.
 
-<<<<<<< HEAD
 ### D-034 · Un solo servicio para la demo
 - **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
 - **Decisión:** una imagen de Docker entrega la API y la web desde el mismo dominio, aplica las migraciones al partir y corre sin privilegios. Los pasos están en `docs/DESPLIEGUE.md`.
@@ -253,11 +252,10 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
 - **Decisión:** con `STORAGE_PROVIDER=s3`, los archivos van a un bucket privado. La API los sigue entregando y revisa el permiso. No hay enlaces directos al bucket.
 - **Motivo:** el servicio de la demo puede perder su disco al reiniciar, y un CV no puede quedar en un enlace público.
-=======
+
 ### D-033 · El Match dice a qué postulación corresponde
 - **Fecha:** 2026-12-28 · **Origen:** apareció en B4.4. Arnaldo dio el OK y Felipe lo confirma al aprobar el PR.
 - **Decisión:** `MatchSummary`, y con él `MatchDetail`, trae `applicationId`.
 - **Motivo:** después de aceptar a alguien, la empresa no tenía cómo volver a su CV, su carta y sus respuestas. Con ese id, el nombre en Matches lleva al detalle de la postulación (B4.1).
 - **Privacidad:** no entrega nada nuevo. Cada parte ya recibía ese id en su vista de la postulación, y la API comprueba de quién es al pedirla.
 - **Qué cambia:** C-03, `modules/matches/` y los datos de prueba de los dos carriles. La pantalla del candidato queda igual.
->>>>>>> feat/b4.4-enlace-postulacion
