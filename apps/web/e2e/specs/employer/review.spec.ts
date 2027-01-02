@@ -95,6 +95,8 @@ test('desde el detalle: aceptar y rechazar quedan guardados', async ({ page, com
   const openDetail = async (name: string) => {
     await page.getByRole('link', { name: `Ver detalle de ${name}` }).click()
     await expect(heading(page)).toHaveText(name)
+    // Like the deck, the detail ignores clicks for a moment when the person shows up.
+    await pauseBetweenClicks(page)
   }
   const expectNoButtons = async () => {
     await expect(button(page, 'Aceptar')).toHaveCount(0)
@@ -157,6 +159,8 @@ test('desde el detalle: si no se guarda, lo dice y los botones siguen', async ({
   const [elena] = applicants
   await openDeck(page, title)
   await page.getByRole('link', { name: `Ver detalle de ${elena!.name}` }).click()
+  await expect(heading(page)).toHaveText(elena!.name)
+  await pauseBetweenClicks(page)
   await page.route(REVIEW_REQUEST, (route) => route.abort())
 
   await button(page, 'Aceptar').click()
@@ -308,6 +312,7 @@ test('si la persona se retira mientras la empresa la mira, lo dice', async ({
 
   await page.getByRole('link', { name: `Ver detalle de ${bruno!.name}` }).click()
   await expect(heading(page)).toHaveText(bruno!.name)
+  await pauseBetweenClicks(page)
   await withdrawByApi(page, bruno!)
   await button(page, 'Aceptar').click()
 

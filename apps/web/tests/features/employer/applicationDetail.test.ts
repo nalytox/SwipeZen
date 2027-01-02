@@ -32,6 +32,9 @@ type Deferred = ReturnType<typeof deferred<ApplicationForEmployer>>
 const [MAIRA, TEO] = SAMPLE_APPLICANTS as [ApplicationForEmployer, ApplicationForEmployer]
 const pathOf = (id: string) => `/empresa/postulaciones/${id}`
 
+// Stands in for performance.now: a click right after the person shows up does not count.
+let now = 0
+
 const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ kind, message }) => [kind, message])
 
@@ -42,6 +45,8 @@ async function open(application: ApplicationForEmployer = MAIRA) {
 
 async function visit(id: string) {
   const { wrapper, router } = await mountEmployer(pathOf(id))
+  // Long enough to see who it is.
+  now += 1000
   const main = wrapper.get('main')
   const button = (text: string) => main.findAll('button').find((item) => item.text() === text)
   const click = async (text: string) => {
@@ -54,6 +59,8 @@ async function visit(id: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
   vi.mocked(getApplicants).mockResolvedValue({ items: [], nextCursor: null })
   // Some tests leave this screen for Matches.
   vi.mocked(getJobs).mockResolvedValue([])
@@ -655,20 +662,30 @@ describe('CV del postulante en la app', () => {
   })
 })
 
-describe('el segundo clic de un doble clic en «Reintentar»', () => {
-  it('no decide sobre la persona que recién aparece', async () => {
-    let now = 10_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    vi.mocked(getApplication).mockRejectedValueOnce(OFFLINE).mockResolvedValue(MAIRA)
+describe('el segundo clic de un doble clic', () => {
+  it.each([
+    ['Ver detalle', () => visit(MAIRA.id)],
+    [
+      'Reintentar',
+      async () => {
+        vi.mocked(getApplication).mockRejectedValueOnce(OFFLINE)
+        const screen = await visit(MAIRA.id)
+        await screen.click('Reintentar')
+        now += 1000
+        return screen
+      },
+    ],
+  ])('en «%s» no decide sobre la persona que recién aparece', async (_link, enter) => {
+    vi.mocked(getApplication).mockResolvedValue(MAIRA)
     vi.mocked(reviewApplication).mockResolvedValue({ ...MAIRA, status: 'ACCEPTED' })
-    const { click } = await visit(MAIRA.id)
-    await click('Reintentar')
+    const { click } = await enter()
+    const shownAt = now - 1000
 
-    now += 200
+    now = shownAt + 200
     await click('Aceptar')
     expect(reviewApplication).not.toHaveBeenCalled()
 
-    now += 500
+    now = shownAt + 700
     await click('Aceptar')
     expect(reviewApplication).toHaveBeenCalledExactlyOnceWith(MAIRA.id, 'ACCEPT')
   })
