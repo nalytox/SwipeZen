@@ -6,12 +6,51 @@ from comun.inventar import TODAY as DAY
 from empresa import entrenar, textos
 
 
-def test_the_quoted_evidence_is_matched_by_its_words(profile):
-    profile["skills"] = ["Vue", "SQL"]
+def test_the_candidates_share_words_with_the_quote(profile):
+    profile["skills"] = ["Vue", "SQL", "UX"]
     found = textos.evidences(profile, date.fromisoformat(DAY))
-    assert found[entrenar.match_evidence(found, "Habilidades: vue")].short == "sabe Vue"
-    assert entrenar.match_evidence(found, "") is None
-    assert entrenar.match_evidence(found, "nada que ver") is None
+    every = list(range(len(found)))
+    assert [found[n].short for n in entrenar.candidates(found, "Habilidades: vue, SQL")] == [
+        "sabe Vue", "sabe SQL",
+    ]
+    assert [found[n].short for n in entrenar.candidates(found, "UX")] == ["sabe UX"]
+    assert entrenar.candidates(found, "") == every
+    assert entrenar.candidates(found, "nada que ver de la") == every
+
+
+def requirement_item(offer, profile, quoted, *texts):
+    return {
+        "offer": offer, "profile": profile, "marks": ["cumple"] * len(texts), "quoted": [quoted] * len(texts),
+        "requirements": [{"text": text, "desirable": False} for text in texts],
+    }
+
+
+def test_among_several_quoted_evidences_the_model_picks_one(offer, profile):
+    profile.update(profession=None, experiences=[], skills=["Alfa", "Bravo", "Delta", "Eco"])
+    item = requirement_item(offer, profile, "Habilidades: Alfa, Bravo, Delta", "Delta", "Bravo")
+    calls = []
+
+    def score(pairs):
+        calls.append(pairs)
+        # Confirma cuando la premisa nombra lo que pide la afirmación. Eco gana a todo, pero no se citó.
+        return [
+            (1.0 if "Eco" in premise else 0.9 if premise.split(": ")[1][:-1] in claim else 0.1, 0.0, 0.0)
+            for premise, claim in pairs
+        ]
+
+    rows = entrenar.examples([item], score, date.fromisoformat(DAY))
+    assert [premise for premise, _, _ in rows] == [
+        "Tiene la habilidad: Delta.", "Tiene la habilidad: Bravo.",
+    ]
+    # Todos los pares van juntos.
+    assert len(calls) == 1 and len(calls[0]) == 6
+
+
+def test_a_single_candidate_needs_no_score(offer, profile):
+    profile["skills"] = ["Zeta"]
+    item = requirement_item(offer, profile, "zeta", "tok")
+    rows = entrenar.examples([item], lambda pairs: pytest.fail("no hace falta"), date.fromisoformat(DAY))
+    assert rows == [("Tiene la habilidad: Zeta.", "Esta persona sabe tok.", "cumple")]
 
 
 def test_examples_use_the_quoted_evidence_or_the_hardest_one(offer, profile):

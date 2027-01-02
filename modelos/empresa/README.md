@@ -44,7 +44,7 @@ Lo que se genera queda en `datos/modelo_empresa/`: el modelo en `mejor/`, sus co
 
 Las dos usan el corte de `parecido` y no se entrenan aparte. La nota muestra cuánto coinciden con Qwen, y compara las experiencias que eligió el modelo con `relevantExperiences`.
 
-Para entrenar, la etiqueta es de todo el perfil pero el modelo lee una evidencia a la vez. Se usa la que citó Qwen, buscada por palabras en común; si no citó ninguna, la que el modelo sin entrenar cree que más confirma.
+Para entrenar, la etiqueta es de todo el perfil pero el modelo lee una evidencia a la vez. Son candidatas las que comparten palabras con la cita de Qwen, o todas si ninguna comparte, y de ellas se usa la que el modelo sin entrenar cree que más confirma.
 
 ## El examen
 

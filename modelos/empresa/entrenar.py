@@ -16,6 +16,7 @@ LABEL_FOR_MARK = dict(zip(MARKS, nli.LABELS, strict=True))
 _EMPTY_WORDS = {
     "con", "como", "del", "los", "las", "para", "por", "una", "habilidad", "habilidades",
     "experiencia", "experiencias", "perfil", "estudios", "sabe", "tiene",
+    "al", "de", "el", "en", "es", "la", "lo", "se", "su", "un",
 }
 
 
@@ -24,31 +25,26 @@ def _words(text):
     return {
         word
         for word in re.findall(r"[a-z0-9+#]+", plain)
-        if word not in _EMPTY_WORDS and (len(word) > 2 or word in {"r", "c", "c#", "go", "ti"})
+        # De una letra solo R y C son habilidades.
+        if word not in _EMPTY_WORDS and (len(word) > 1 or word in {"r", "c"})
     }
 
 
-def match_evidence(evidences, quoted):
-    """Cuál de nuestras evidencias citó quien etiquetó, por palabras en común. None si ninguna."""
+def candidates(evidences, quoted):
+    """Posiciones de las evidencias que comparten palabras con la cita; todas si ninguna comparte."""
     wanted = _words(quoted)
-    overlaps = []
-    for evidence in evidences:
-        words = _words(evidence.words)
-        common = len(wanted & words)
-        overlaps.append(common / min(len(wanted), len(words)) if common else 0)
-    if not any(overlaps):
-        return None
-    return max(range(len(overlaps)), key=overlaps.__getitem__)
+    found = [n for n, evidence in enumerate(evidences) if wanted & _words(evidence.words)]
+    return found or list(range(len(evidences)))
 
 
 def examples(items, score, today):
     """(evidencia, afirmación, marca) por requisito.
 
-    La etiqueta es de todo el perfil, pero el modelo lee una evidencia a la vez. Se usa la que citó
-    quien etiquetó; si no citó ninguna, la que el modelo sin entrenar cree que más confirma, que es
-    la que podría terminar en un "cumple" falso.
+    La etiqueta es de todo el perfil, pero el modelo lee una evidencia a la vez. La cita puede
+    nombrar varias, así que entre las candidatas se usa la que el modelo sin entrenar cree que más
+    confirma, que es la que podría terminar en un "cumple" falso.
     """
-    rows, unmatched = [], []
+    planned = []
     for item in items:
         evidences = textos.evidences(item["profile"], today)
         if not evidences:
@@ -56,18 +52,16 @@ def examples(items, score, today):
         for requirement, mark, quoted in zip(
             item["requirements"], item["marks"], item["quoted"], strict=True
         ):
-            claim = textos.claim(requirement["text"])
-            position = match_evidence(evidences, quoted)
-            if position is None:
-                unmatched.append((len(rows), evidences, claim))
-                rows.append((None, claim, mark))
-            else:
-                rows.append((evidences[position].text, claim, mark))
-    pairs = [(e.text, claim) for _, evidences, claim in unmatched for e in evidences]
+            texts = [evidences[n].text for n in candidates(evidences, quoted)]
+            planned.append((texts, textos.claim(requirement["text"]), mark))
+    pairs = [(text, claim) for texts, claim, _ in planned if len(texts) > 1 for text in texts]
     scores = iter(score(pairs) if pairs else [])
-    for number, evidences, claim in unmatched:
-        position, _ = nli.best([next(scores) for _ in evidences], 0.0)
-        rows[number] = (evidences[position].text, claim, rows[number][2])
+    rows = []
+    for texts, claim, mark in planned:
+        position = 0
+        if len(texts) > 1:
+            position, _ = nli.best([next(scores) for _ in texts], 0.0)
+        rows.append((texts[position], claim, mark))
     return rows
 
 
