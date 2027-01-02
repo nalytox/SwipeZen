@@ -52,6 +52,55 @@ afterEach(() => {
   for (const { id } of [...toasts.value]) dismiss(id)
 })
 
+describe('lo que se cierra o se guarda a medias', () => {
+  it('formación: un término a medio escribir no se guarda como actualidad', async () => {
+    const { click, field, description, submit } = await mountItems()
+
+    await click(EDIT_SCHOOL)
+    await field('Término').setValue('')
+    Object.defineProperty(field('Término').element, 'validity', { value: { badInput: true } })
+    await submit()
+
+    expect(updateEducation).not.toHaveBeenCalled()
+    expect(description('Término')).toContain('Escribe una fecha válida.')
+  })
+
+  it('formación: mientras guarda, Escape no cierra el modal', async () => {
+    const answer = deferred<Education>()
+    vi.mocked(updateEducation).mockReturnValueOnce(answer.promise)
+    const { dialog, click, field, submit } = await mountItems()
+
+    await click(EDIT_SCHOOL)
+    await field('Área de estudio').setValue('Climatización')
+    await submit()
+    await pressEscape()
+    await flushPromises()
+    expect(dialog().exists()).toBe(true)
+
+    answer.resolve({ ...PROFILE.educations[0]!, field: 'Climatización' })
+    await flushPromises()
+    expect(dialog().exists()).toBe(false)
+  })
+
+  it('mientras borra, Escape no cierra el diálogo y al terminar sale de la lista', async () => {
+    const answer = deferred<void>()
+    vi.mocked(deleteExperience).mockReturnValueOnce(answer.promise)
+    const { main, dialog, click } = await mountItems()
+
+    await click(DELETE_CURRENT)
+    await click('Borrar')
+    await pressEscape()
+    await flushPromises()
+    expect(dialog().exists()).toBe(true)
+
+    answer.resolve()
+    await flushPromises()
+    expect(dialog().exists()).toBe(false)
+    expect(main.text()).not.toContain('Jefa de mantención')
+    expect(toasts.value).toMatchObject([{ kind: 'success', message: 'Borramos tu experiencia.' }])
+  })
+})
+
 describe('experiencia', () => {
   it('muestra cada una con su periodo, y sin término dice actualidad', async () => {
     const { main, titles } = await mountItems()
