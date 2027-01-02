@@ -321,8 +321,10 @@ describe('cleanImage', () => {
       const image = await square('red')
       let most = 0
       const onChange = () => {
-        const { queue, process } = sharp.counters()
-        most = Math.max(most, queue + process)
+        // Cada imagen pasa de queue a process en otro hilo. En este orden nunca se cuenta dos veces.
+        const { process } = sharp.counters()
+        const { queue } = sharp.counters()
+        most = Math.max(most, process + queue)
       }
       sharp.queue.on('change', onChange)
       const results = await Promise.allSettled(
