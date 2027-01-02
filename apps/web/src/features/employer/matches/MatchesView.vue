@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { MatchDetail } from '@swipzen/shared/common'
 import type { JobOfferSummary } from '@swipzen/shared/employer'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getJobs } from '../../../api/employer/jobs'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -20,13 +21,9 @@ import { useMatches } from './useMatches'
 const MAX_UNFILTERED = 6
 
 const toast = useToast()
+const route = useRoute()
+const router = useRouter()
 const root = useTemplateRef<HTMLElement>('root')
-
-// Not '', which AppSelect keeps for its disabled placeholder.
-const filter = ref('ALL')
-const { matches, error, hasMore, reload, loadMore } = useMatches(() =>
-  filter.value === 'ALL' ? undefined : filter.value,
-)
 
 // Only for the filter: without them the list is shown the same.
 const jobs = shallowRef<JobOfferSummary[]>([])
@@ -41,6 +38,18 @@ const options = computed(() => [
   { value: 'ALL', label: 'Todas' },
   ...offers.value.map(({ id, title }) => ({ value: id, label: title })),
 ])
+
+// The chosen offer lives in the address, to still be there after going back or reloading. Only one
+// of the selector counts. Not '', which AppSelect keeps for its disabled placeholder.
+const filter = computed(() => {
+  const asked = offers.value.find(({ id }) => id === route.query.oferta)
+  return canFilter.value && asked ? asked.id : 'ALL'
+})
+const { matches, error, hasMore, reload, loadMore } = useMatches(() => {
+  // Until the offers arrive, there is no telling whether the one in the address is theirs.
+  if (route.query.oferta !== undefined && !jobsSettled.value) return null
+  return filter.value === 'ALL' ? undefined : filter.value
+})
 
 const leaving = new AbortController()
 onBeforeUnmount(() => leaving.abort())
@@ -65,10 +74,11 @@ function retry() {
 const loadingMore = ref(false)
 
 function changeFilter(value: string) {
-  filter.value = value
-  // What was on its way belongs to the previous list.
-  loadingMore.value = false
+  void router.replace({ query: value === 'ALL' ? {} : { oferta: value } })
 }
+
+// What was on its way belongs to the previous list.
+watch(filter, () => (loadingMore.value = false))
 
 // A button loses the focus when it is disabled. If the person moved it meanwhile, it stays there.
 function isFocusLost() {
@@ -172,7 +182,11 @@ void loadJobs()
                 :style="fitWord(match.counterpart.name, '1.5625rem')"
               >
                 <RouterLink
-                  :to="{ name: 'employer.application', params: { id: match.applicationId } }"
+                  :to="{
+                    name: 'employer.application',
+                    params: { id: match.applicationId },
+                    query: filter === 'ALL' ? {} : { oferta: filter },
+                  }"
                   class="link max-w-full font-bold underline-offset-[0.2em] outline-none"
                   >{{ match.counterpart.name }}</RouterLink
                 >

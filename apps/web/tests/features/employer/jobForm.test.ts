@@ -16,7 +16,7 @@ import {
 } from '@swipzen/shared/employer'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import {
   changeJobStatus,
   createJob,
@@ -1435,5 +1435,77 @@ describe('preguntas', () => {
 
     expect(replaceQuestions).toHaveBeenCalledTimes(1)
     expect(kinds()).toEqual(expected)
+  })
+})
+
+describe('si entretanto entra otra cuenta', () => {
+  it.each(['se guarda', 'falla'])('un guardado que %s no avisa ni publica', async (end) => {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(createJob).mockReturnValueOnce(answer.promise)
+    const { click, router } = await writeJob()
+    await click('Publicar')
+
+    await router.push('/empresa')
+    startNewSession()
+    if (end === 'se guarda') answer.resolve({ ...JOB, status: 'DRAFT' })
+    else answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(notices()).toEqual([])
+    expect(changeJobStatus).not.toHaveBeenCalled()
+  })
+
+  it('si pasa mientras se guardan las preguntas, no publica ni avisa', async () => {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(replaceQuestions).mockReturnValueOnce(answer.promise)
+    const { click, field, router } = await writeJob()
+    await click('Agregar pregunta')
+    await field('Pregunta 1 *').setValue('¿Sabes SQL?')
+    await click('Publicar')
+
+    await router.push('/empresa')
+    startNewSession()
+    answer.resolve({ ...JOB, status: 'DRAFT', areQuestionsLocked: true })
+    await flushPromises()
+
+    expect(replaceQuestions).toHaveBeenCalledTimes(1)
+    expect(notices()).toEqual([])
+    expect(changeJobStatus).not.toHaveBeenCalled()
+  })
+
+  it('al publicar una ya guardada tampoco avisa', async () => {
+    const answer = deferred<JobOfferForEmployer>()
+    vi.mocked(changeJobStatus).mockReturnValueOnce(answer.promise)
+    const { click, router } = await openJob({ status: 'ACTIVE' })
+    await click('Pausar')
+
+    await router.push('/empresa')
+    startNewSession()
+    answer.resolve({ ...JOB, status: 'PAUSED' })
+    await flushPromises()
+
+    expect(notices()).toEqual([])
+  })
+
+  it.each([
+    ['Cerrar oferta', 'se cierra'],
+    ['Eliminar oferta', 'se elimina'],
+  ])('%s: si %s después, no avisa', async (text) => {
+    const closing = deferred<JobOfferForEmployer>()
+    const deleting = deferred<void>()
+    vi.mocked(changeJobStatus).mockReturnValueOnce(closing.promise)
+    vi.mocked(deleteJob).mockReturnValueOnce(deleting.promise)
+    const { button, click, router } = await openJob({ status: 'ACTIVE' })
+    await click(text)
+    button(text)!.element.click()
+    await flushPromises()
+
+    await router.push('/empresa')
+    startNewSession()
+    closing.resolve({ ...JOB, status: 'CLOSED' })
+    deleting.resolve()
+    await flushPromises()
+
+    expect(notices()).toEqual([])
   })
 })

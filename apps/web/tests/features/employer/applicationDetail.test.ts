@@ -7,7 +7,7 @@ import {
   getApplication,
   reviewApplication,
 } from '../../../src/api/employer/applications'
-import { ApiRequestError } from '../../../src/api/client'
+import { ApiRequestError, startNewSession } from '../../../src/api/client'
 import { wordWidth } from '../../../src/components/swipe/titleSize'
 import { getJobs } from '../../../src/api/employer/jobs'
 import { getMatches } from '../../../src/api/employer/matches'
@@ -81,6 +81,22 @@ describe('detalle de postulación', () => {
     expect(vi.mocked(getApplication).mock.calls[0]![0]).toBe(MAIRA.id)
   })
 
+  it.each([
+    ['en el título, pasa al nombre', 'h1'],
+    ['en otra parte, no lo mueve', 'nav a'],
+  ])('si al cargar el foco está %s', async (_case, selector) => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(getApplication).mockReturnValueOnce(answer.promise)
+    const { wrapper, main } = await visit(MAIRA.id)
+    const focused = wrapper.get<HTMLElement>(selector).element
+    focused.focus()
+
+    answer.resolve(MAIRA)
+    await flushPromises()
+
+    expect(document.activeElement).toBe(selector === 'h1' ? main.get('h1').element : focused)
+  })
+
   it('muestra perfil, respuestas y carta, con el enlace a los postulantes', async () => {
     const { main } = await open()
 
@@ -110,6 +126,27 @@ describe('detalle de postulación', () => {
 
     expect(main.get('a').text()).toBe('Volver a Matches')
     expect(main.get('a').attributes('href')).toBe('/empresa/matches')
+  })
+
+  it.each([
+    ['con la oferta que venía elegida en Matches', MAIRA.jobOffer.id, true],
+    ['sin una oferta que no es la de la postulación', 'cualquiera', false],
+  ])('vuelve a Matches %s', async (_case, offer, isKept) => {
+    vi.mocked(getApplication).mockResolvedValue({ ...MAIRA, status: 'MATCH' })
+    const { main } = await visit(`${MAIRA.id}?oferta=${offer}`)
+
+    const query = isKept ? `?oferta=${offer}` : ''
+    expect(main.get('a').attributes('href')).toBe(`/empresa/matches${query}`)
+  })
+
+  it('una experiencia que aún no empieza dice «desde», no «actualidad»', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-02T15:00:00Z'), toFake: ['Date'] })
+    const [experience] = MAIRA.candidate.experiences
+    const experiences = [{ ...experience!, startDate: '2028-03-01', endDate: null }]
+    const { main } = await open({ ...MAIRA, candidate: { ...MAIRA.candidate, experiences } })
+
+    expect(main.text()).toContain(', desde mar 2028')
+    expect(main.text()).not.toContain('mar 2028 – actualidad')
   })
 
   it('sin preguntas no muestra "Lo que respondió"', async () => {
@@ -410,6 +447,23 @@ describe('decidir en el detalle', () => {
     expect(messages()).toEqual([
       ['error', 'No sabemos si se guardó tu decisión sobre Maira Solbrisa.'],
     ])
+  })
+})
+
+describe('si entretanto entra otra cuenta', () => {
+  it.each(['se guarda', 'falla'])('una decisión que %s no avisa ahí', async (end) => {
+    const answer = deferred<ApplicationForEmployer>()
+    vi.mocked(reviewApplication).mockReturnValueOnce(answer.promise)
+    const { router, click } = await open()
+    await click('Aceptar')
+
+    await router.push('/empresa/matches')
+    startNewSession()
+    if (end === 'se guarda') answer.resolve({ ...MAIRA, status: 'ACCEPTED' })
+    else answer.reject(OFFLINE)
+    await flushPromises()
+
+    expect(messages()).toEqual([])
   })
 })
 

@@ -2,7 +2,7 @@
 import type { ApplicationForEmployer, ReviewDecision } from '@swipzen/shared/common'
 import { nextTick, useTemplateRef } from 'vue'
 import { getApplication, reviewApplication } from '../../../api/employer/applications'
-import { ApiRequestError } from '../../../api/client'
+import { ApiRequestError, currentSession } from '../../../api/client'
 import SwipeDeck from '../../../components/swipe/SwipeDeck.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
 import EmptyState from '../../../components/ui/EmptyState.vue'
@@ -38,9 +38,12 @@ function ignoreQuickClick(event: MouseEvent) {
 async function decide({ id, candidate }: ApplicationForEmployer, decision: ReviewDecision) {
   cardChangedAt = performance.now()
   markDecided(id)
+  // A notice about this person must not show up for whoever signs in meanwhile.
+  const session = currentSession()
   try {
     await reviewApplication(id, decision)
   } catch (cause) {
+    if (session !== currentSession()) return
     const name = formatName(candidate)
     const { isSettled, notice } = reviewFailure(cause, name)
     if (!isSettled) {
@@ -52,7 +55,8 @@ async function decide({ id, candidate }: ApplicationForEmployer, decision: Revie
       return
     }
     const isReviewed = cause instanceof ApiRequestError && cause.code === 'ALREADY_REVIEWED'
-    toast.show((isReviewed && (await describeStandingAnswer(id, name))) || notice, 'info')
+    const standing = isReviewed ? await describeStandingAnswer(id, name) : undefined
+    if (session === currentSession()) toast.show(standing ?? notice, 'info')
   }
 }
 

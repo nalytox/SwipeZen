@@ -4,8 +4,10 @@ import type {
   ApplicationStatus,
   ReviewDecision,
 } from '@swipzen/shared/common'
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { reviewApplication } from '../../../api/employer/applications'
+import { currentSession } from '../../../api/client'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppSpinner from '../../../components/ui/AppSpinner.vue'
@@ -27,6 +29,7 @@ const RESUME_STATUSES: ApplicationStatus[] = ['PENDING', 'ACCEPTED', 'MATCH']
 const props = defineProps<{ id: string }>()
 
 const { show } = useToast()
+const route = useRoute()
 
 const { application, notFound, error, load, replace } = useApplication(() => props.id)
 const { isOpening, open: openFile } = useResume(() => props.id)
@@ -42,6 +45,12 @@ const savingDecision = computed(() => saving.value.get(props.id))
 const nameStyle = computed(() => ({
   fontSize: `max(16px, min(2.625rem, (100cqw - 3rem) / ${wordWidth(name.value)}))`,
 }))
+
+// With the offer that was chosen there, which is the one of this application.
+const matchesLocation = computed(() => {
+  const id = application.value?.jobOffer.id
+  return { name: 'employer.matches', query: route.query.oferta === id ? { oferta: id } : {} }
+})
 
 // The button is about to go, so the focus waits here.
 function retry() {
@@ -63,6 +72,15 @@ function isFocusLost() {
   return !active || active === document.body || active.matches(':disabled')
 }
 
+// The name comes in place of the loading title, which takes the focus away with it. This runs before
+// the screen changes, and without it a screen reader would not say who it is.
+watch(application, async () => {
+  const movesFocus = document.activeElement === root.value?.querySelector('h1')
+  if (!movesFocus) return
+  await nextTick()
+  root.value?.querySelector<HTMLElement>('h1')?.focus()
+})
+
 async function review(
   current: ApplicationForEmployer,
   decision: ReviewDecision,
@@ -72,8 +90,11 @@ async function review(
   if (saving.value.has(id)) return
   const button = event.currentTarget as HTMLElement
   saving.value.set(id, decision)
+  // A notice about this person must not show up for whoever signs in meanwhile.
+  const session = currentSession()
   try {
     const updated = await reviewApplication(id, decision)
+    if (session !== currentSession()) return
     const movesFocus = props.id === id && isFocusLost()
     replace(updated)
     const verb = decision === 'ACCEPT' ? 'Aceptaste' : 'Rechazaste'
@@ -82,6 +103,7 @@ async function review(
     // The buttons are gone.
     if (movesFocus) root.value?.querySelector<HTMLElement>('h1')?.focus()
   } catch (cause) {
+    if (session !== currentSession()) return
     const { isSettled, notice } = reviewFailure(cause, formatName(current.candidate))
     const isInView = root.value && props.id === id
     if (isSettled) show(notice, 'info')
@@ -110,6 +132,7 @@ const monthFormat = new Intl.DateTimeFormat('es-419', {
 
 function formatPeriod(start: string, end: string | null) {
   const format = (date: string) => monthFormat.format(new Date(date))
+  if (!end && new Date(start) > new Date()) return `desde ${format(start)}`
   return `${format(start)} – ${end ? format(end) : 'actualidad'}`
 }
 </script>
@@ -119,11 +142,7 @@ function formatPeriod(start: string, end: string | null) {
     <template v-if="application">
       <p class="px-2 pt-6.5 pb-4.5 lg:px-0 lg:pb-7.5">
         <!-- The deck only has who is still to be reviewed. -->
-        <RouterLink
-          v-if="application.status === 'MATCH'"
-          :to="{ name: 'employer.matches' }"
-          class="link"
-        >
+        <RouterLink v-if="application.status === 'MATCH'" :to="matchesLocation" class="link">
           Volver a Matches
         </RouterLink>
         <RouterLink

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { JobOfferForEmployer } from '@swipzen/shared/employer'
 import { computed, ref, useId } from 'vue'
+import { currentSession } from '../../../api/client'
 import { changeJobStatus, deleteJob } from '../../../api/employer/jobs'
 import AppButton from '../../../components/ui/AppButton.vue'
 import AppModal from '../../../components/ui/AppModal.vue'
@@ -48,13 +49,17 @@ async function confirm() {
   if (running.value) return
   apiError.value = null
   running.value = true
+  // The person may leave, sign out and in again while it is on its way.
+  const session = currentSession()
   try {
     if (asking.value === 'close') {
       const closed = await changeJobStatus(props.job.id, 'CLOSED')
+      if (session !== currentSession()) return
       toast.show('Cerramos la oferta.', 'success')
       emit('closed', closed)
     } else {
       await deleteJob(props.job.id)
+      if (session !== currentSession()) return
       toast.show('Eliminamos la oferta.', 'success')
       emit('deleted')
     }

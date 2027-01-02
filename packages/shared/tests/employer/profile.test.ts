@@ -42,6 +42,14 @@ describe('EmployerProfileInputSchema', () => {
     },
   )
 
+  it('acepta un teléfono pegado con marcas invisibles, y lo guarda sin ellas', () => {
+    const { data } = EmployerProfileInputSchema.safeParse({
+      companyName: 'Acme',
+      phone: '\u200E \u202A+56 9 0000 0000\u202C',
+    })
+    expect(data?.phone).toBe('+56 9 0000 0000')
+  })
+
   it.each([
     '--------',
     '((((((((',

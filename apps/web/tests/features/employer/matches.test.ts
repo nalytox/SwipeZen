@@ -46,8 +46,8 @@ const { toasts, dismiss } = useToast()
 const messages = () => toasts.value.map(({ message }) => message)
 const focused = () => document.activeElement?.textContent?.trim()
 
-async function open() {
-  const { wrapper, router } = await mountEmployer('/empresa/matches')
+async function open(path = '/empresa/matches') {
+  const { wrapper, router } = await mountEmployer(path)
   const main = wrapper.get('main')
   const button = (text: string) => main.findAll('button').find((b) => b.text() === text)
   const link = (text: string) => main.findAll('a').find((a) => a.text() === text)
@@ -381,5 +381,67 @@ describe('filtro por oferta', () => {
     expect(main.find('select').exists()).toBe(false)
     expect(main.find('[role="alert"]').exists()).toBe(false)
     expect(names()).toEqual(['Persona 1', 'Persona 2'])
+  })
+})
+
+describe('el filtro en la dirección', () => {
+  beforeEach(() => {
+    vi.mocked(getJobs).mockResolvedValue(FILTERABLE)
+  })
+
+  const FILTERED = `/empresa/matches?oferta=${idOf(101)}`
+
+  it('elegir una la deja en la dirección sin sumar historial, y "Todas" la quita', async () => {
+    const screen = await open()
+    const push = vi.spyOn(screen.router, 'push')
+    const replace = vi.spyOn(screen.router, 'replace')
+
+    await screen.choose(idOf(101))
+    expect(screen.router.currentRoute.value.fullPath).toBe(FILTERED)
+    await screen.choose('ALL')
+    expect(screen.router.currentRoute.value.fullPath).toBe('/empresa/matches')
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('con la oferta en la dirección la pide una sola vez, ya filtrada', async () => {
+    const jobs = deferred<JobOfferSummary[]>()
+    vi.mocked(getJobs).mockReturnValueOnce(jobs.promise)
+    const { main } = await open(FILTERED)
+    expect(getMatches).not.toHaveBeenCalled()
+
+    jobs.resolve(FILTERABLE)
+    await flushPromises()
+    expect(vi.mocked(getMatches).mock.calls.map(([query]) => query)).toEqual([
+      { jobOfferId: idOf(101), cursor: undefined },
+    ])
+    expect(main.get('select').element.value).toBe(idOf(101))
+  })
+
+  it.each([
+    ['mal formada', 'oferta=cualquiera'],
+    ['que no es suya', `oferta=${idOf(999)}`],
+    ['sin Matches', `oferta=${idOf(103)}`],
+    ['repetida', `oferta=${idOf(101)}&oferta=${idOf(102)}`],
+  ])('una oferta %s cuenta como sin filtro y no se pide', async (_case, query) => {
+    const { main, names } = await open(`/empresa/matches?${query}`)
+    expect(vi.mocked(getMatches).mock.calls.map(([asked]) => asked)).toEqual([{}])
+    expect(main.get('select').element.value).toBe('ALL')
+    expect(main.find('[role="alert"]').exists()).toBe(false)
+    expect(names()).toHaveLength(2)
+  })
+
+  it('si no llegan las ofertas, no pide con la de la dirección', async () => {
+    vi.mocked(getJobs).mockRejectedValue(OFFLINE)
+    const { names } = await open(FILTERED)
+    expect(vi.mocked(getMatches).mock.calls.map(([asked]) => asked)).toEqual([{}])
+    expect(names()).toHaveLength(2)
+  })
+
+  it('el nombre lleva a la postulación con la oferta elegida, para volver con ella', async () => {
+    const screen = await open(FILTERED)
+    expect(screen.link('Persona 2')!.attributes('href')).toBe(
+      `/empresa/postulaciones/${idOf(202)}?oferta=${idOf(101)}`,
+    )
   })
 })

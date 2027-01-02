@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
-import type { MatchDetail } from '@swipzen/shared/common'
+import type { ApplicationForEmployer, MatchDetail } from '@swipzen/shared/common'
 import { offerWithApplicants, onCard, openDeck } from '../../pages/employer/applications'
 import { button, expectCleanLayout, test } from '../../pages/employer/jobForm'
 import { JOBS_REQUEST, PANEL } from '../../pages/employer/jobsPanel'
@@ -229,6 +229,96 @@ test('con muchos Matches se filtra por oferta y "Ver más" trae el resto', async
   await filter(page).selectOption({ label: 'Todas' })
   await expect(names(page)).toHaveText(shown(all))
   expect(asked.at(-1)).toBe('')
+})
+
+test('la oferta elegida sigue puesta al volver de una postulación y al recargar', async ({
+  page,
+  company,
+}) => {
+  const front = mockJob('Desarrollo web', 5)
+  const support = mockJob('Soporte a clientes', 2)
+  const chosen = mockMatch('Camila Soto', front)
+  const all = [chosen, mockMatch('Diego Pérez', support)]
+  const asked: string[] = []
+  await page.route(JOBS_REQUEST, (route) => route.fulfill({ json: [front, support] }))
+  await page.route(MATCHES_REQUEST, (route) => {
+    const url = new URL(route.request().url())
+    asked.push(url.search)
+    const items = url.searchParams.has('jobOfferId') ? [chosen] : all
+    return route.fulfill({ json: { items, nextCursor: null } })
+  })
+  const application: ApplicationForEmployer = {
+    id: chosen.applicationId,
+    status: 'MATCH',
+    submittedAt: '2026-12-20T15:00:00.000Z',
+    decidedAt: '2026-12-21T15:00:00.000Z',
+    coverLetter: null,
+    resumeFileId: randomUUID(),
+    answers: [],
+    candidate: {
+      id: randomUUID(),
+      firstName: 'Camila',
+      lastName: 'Soto',
+      photoFileId: null,
+      profession: null,
+      areaOfInterest: null,
+      bio: null,
+      skills: [],
+      city: null,
+      region: null,
+      country: null,
+      experiences: [],
+      educations: [],
+    },
+    jobOffer: chosen.jobOffer,
+  }
+  await page.route(`**/api/v1/employer/applications/${application.id}`, (route) =>
+    route.fulfill({ json: application }),
+  )
+  const filtered = `${PATH}?oferta=${front.id}`
+  const expectFiltered = async () => {
+    await expect(page).toHaveURL(filtered)
+    await expect(filter(page)).toHaveValue(front.id)
+    await expect(names(page)).toHaveText([chosen.counterpart.name])
+  }
+  const openApplication = async () => {
+    await page.getByRole('link', { name: chosen.counterpart.name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(chosen.counterpart.name)
+  }
+
+  await company.signUp()
+  await page.goto(PANEL)
+  await goToMatches(page)
+  await expect(names(page)).toHaveCount(2)
+  await filter(page).focus()
+  await filter(page).selectOption({ label: front.title })
+  await expectFiltered()
+  await expect(filter(page)).toBeFocused()
+
+  // Choosing did not add to the history: back leaves Matches.
+  await page.goBack()
+  await expect(page).toHaveURL(PANEL)
+  await page.goForward()
+  await expectFiltered()
+
+  await openApplication()
+  await page.getByRole('link', { name: 'Volver a Matches' }).click()
+  await expectFiltered()
+
+  await openApplication()
+  await page.goBack()
+  await expectFiltered()
+
+  asked.length = 0
+  await page.reload()
+  await expectFiltered()
+  expect(asked).toEqual([`?jobOfferId=${front.id}`])
+
+  asked.length = 0
+  await page.goto(`${PATH}?oferta=cualquiera`)
+  await expect(names(page)).toHaveCount(2)
+  await expect(filter(page)).toHaveValue('ALL')
+  expect(asked).toEqual([''])
 })
 
 test('los textos muy largos no se cortan ni se enciman en 320 px y con letra grande', async ({
