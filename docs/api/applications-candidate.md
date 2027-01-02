@@ -15,7 +15,7 @@ Rutas bajo `/api/v1/applications`, todas con rol CANDIDATE. `ApplicationInput` y
 | `coverLetter` | Hasta 2000 caracteres (D-011). Vacía, en null o ausente se guarda en null |
 
 - 201: `ApplicationForCandidate`, en `PENDING`
-- Errores, en el orden en que se revisan: 401 UNAUTHENTICATED · 403 FORBIDDEN · 400 VALIDATION_ERROR (el body no cumple el esquema) · 404 NOT_FOUND (la oferta no existe, está borrada o nunca se publicó) · 409 APPLICATION_DUPLICATE (ya postuló, aunque la haya retirado) · 409 JOB_NOT_OPEN (pausada o cerrada) · 422 PROFILE_INCOMPLETE (sin perfil o sin el mínimo de C-08) · 422 RESUME_REQUIRED (sin CV vigente) · 400 VALIDATION_ERROR (falta una respuesta obligatoria o una pregunta es de otra oferta)
+- Errores, en el orden en que se revisan: 401 UNAUTHENTICATED · 403 FORBIDDEN · 400 VALIDATION_ERROR (el body no cumple el esquema) · 409 APPLICATION_DUPLICATE (ya postuló, aunque la haya retirado o la empresa haya borrado la oferta) · 404 NOT_FOUND (la oferta no existe, está borrada o nunca se publicó) · 409 JOB_NOT_OPEN (pausada o cerrada) · 422 PROFILE_INCOMPLETE (sin perfil o sin el mínimo de C-08) · 422 RESUME_REQUIRED (sin CV vigente) · 400 VALIDATION_ERROR (falta una respuesta obligatoria o una pregunta es de otra oferta)
 - Una pregunta opcional puede faltar. Responder "No" no impide postular.
 - En `details`, cada obligatoria sin responder viene con `path: "answers"`, y cada pregunta de otra oferta, con `path: "answers.<índice>.questionId"`.
 - Guarda el CV vigente y el texto de cada pregunta como estaban al postular.

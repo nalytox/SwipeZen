@@ -97,10 +97,10 @@ export async function apply(
       SELECT status FROM job_offers
       WHERE id = ${jobOfferId}::uuid AND deleted_at IS NULL AND published_at IS NOT NULL
       FOR SHARE`
-    if (!job) throw new AppError('NOT_FOUND')
-    // Antes que el estado: a quien ya postuló le sirve más saber eso.
+    // Antes que el resto: a quien ya postuló le sirve más saber eso, aunque la hayan borrado.
     const previous = await tx.application.count({ where: { jobOfferId, candidate: { userId } } })
     if (previous > 0) throw new AppError('APPLICATION_DUPLICATE')
+    if (!job) throw new AppError('NOT_FOUND')
     if (job.status !== 'ACTIVE') throw new AppError('JOB_NOT_OPEN')
     const { candidateId, resumeId } = await readyCandidate(tx, userId)
     const rows = await checkedAnswers(tx, jobOfferId, answers)
