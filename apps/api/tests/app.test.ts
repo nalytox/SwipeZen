@@ -1,9 +1,10 @@
 import type { Role } from '@swipzen/shared/common'
 import type { Router } from 'express'
 import request from 'supertest'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
 import { env } from '../src/config/env'
+import { logger } from '../src/lib/logger'
 import { candidateApplicationsRouter } from '../src/modules/applications/candidate/applications.routes'
 import { employerApplicationsRouter } from '../src/modules/applications/employer/applications.routes'
 import { candidatesRouter } from '../src/modules/candidates/candidates.routes'
@@ -17,6 +18,10 @@ import { loginAs } from './helpers/auth'
 
 const WEB = 'http://localhost:5173'
 const PROBE = '/ruta/de/prueba'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 // El router de auth se crea en cada createApp: la ruta de prueba se agrega al salir de la fábrica.
 vi.mock('../src/modules/auth/auth.routes', async (importOriginal) => {
@@ -41,6 +46,21 @@ describe('createApp', () => {
     expect(res.status).toBe(400)
     expect(res.body.error.code).toBe('VALIDATION_ERROR')
   })
+
+  it.each(['gzip', 'deflate', 'br', 'zstd'])(
+    'un body que dice venir en %s da 400 sin quedar como error interno',
+    async (encoding) => {
+      const error = vi.spyOn(logger, 'error')
+      const req = request(testApp())
+        .post('/api/v1/auth/login')
+        .set({ 'Content-Type': 'application/json', 'Content-Encoding': encoding })
+      req.write('{"email":"ana@example.com"}')
+      const res = await req
+      expect(res.status).toBe(400)
+      expect(res.body.error.code).toBe('VALIDATION_ERROR')
+      expect(error).not.toHaveBeenCalled()
+    },
+  )
 
   it('las respuestas llevan las cabeceras de helmet', async () => {
     const res = await request(testApp()).get('/api/v1/nada')
