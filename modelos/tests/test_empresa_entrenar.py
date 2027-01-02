@@ -1,10 +1,12 @@
+import sys
+import types
 from datetime import date
 
 import pytest
 
 from comun import guardado
 from comun.inventar import TODAY as DAY
-from empresa import entrenar, textos
+from empresa import entrenar, nli, textos
 
 
 def test_the_candidates_share_words_with_the_quote(profile):
@@ -181,3 +183,42 @@ def test_a_checkpoint_without_fingerprint_stops_the_training(tmp_path):
     assert_says_what_to_delete(error, tmp_path)
     assert (tmp_path / "puntos" / "checkpoint-5").exists()
     assert not (tmp_path / "puntos" / "huella.txt").exists()
+
+
+def test_the_loss_is_divided_between_the_accumulation_steps(tmp_path, monkeypatch):
+    """Con una pérdida propia, Trainer solo divide si se le dice: si no, salen al doble."""
+    built = []
+
+    class Trainer:
+        def __init__(self, **kwargs):
+            built.append(self)
+
+        def train(self, **kwargs):
+            pass
+
+        def save_model(self, path):
+            pass
+
+    class Weights(list):
+        def __init__(self, size):
+            super().__init__([0.0] * size)
+
+    torch = types.ModuleType("torch")
+    torch.float32, torch.zeros = None, Weights
+    torch.cuda = types.SimpleNamespace(is_available=lambda: True, empty_cache=lambda: None)
+    config = types.SimpleNamespace(id2label=dict(enumerate(nli.LABELS)))
+    transformers = types.ModuleType("transformers")
+    transformers.Trainer = Trainer
+    transformers.TrainingArguments = lambda **kwargs: kwargs
+    transformers.DataCollatorWithPadding = lambda tokenizer: None
+    transformers.AutoTokenizer = types.SimpleNamespace(
+        from_pretrained=lambda *a, **k: lambda *a, **k: {}
+    )
+    transformers.AutoModelForSequenceClassification = types.SimpleNamespace(
+        from_pretrained=lambda *a, **k: types.SimpleNamespace(config=config)
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    rows = [("a", "b", mark) for mark in ("cumple", "parecido", "no")]
+    entrenar.train(rows, rows, tmp_path)
+    assert built[0].loss_is_scaled_for_ga is False

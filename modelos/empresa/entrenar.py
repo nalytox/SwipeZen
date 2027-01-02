@@ -208,6 +208,10 @@ def train(training, validation, folder, **overrides):
         ]
 
     class WeightedTrainer(Trainer):
+        # La pérdida es el promedio de su lote. Sin esto, Trainer supone que ya viene dividida por
+        # los pasos de acumulación, y salen al doble ella y los gradientes.
+        loss_is_scaled_for_ga = False
+
         def compute_loss(self, model, inputs, return_outputs=False, **kwargs):
             labels = inputs.pop("labels")
             outputs = model(**inputs)
