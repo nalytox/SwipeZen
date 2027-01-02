@@ -184,6 +184,8 @@ const currencyOptions = toOptions([...new Set(['CLP', 'USD', 'EUR', form.value.s
       </SplitCard>
     </section>
 
+    <slot name="questions" />
+
     <section class="pt-3">
       <h2 class="mb-3 px-6 text-lg font-semibold lg:px-0">Descripción</h2>
       <SplitCard tone="fields">

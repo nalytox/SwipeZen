@@ -72,8 +72,12 @@ export const JobOfferForEmployerSchema = JobOfferPublicSchema.omit({
   companyImageFileId: true,
   companyImageShape: true,
   employer: true,
-  questions: true,
-}).extend({ comunaCode: z.string().nullable(), status: JobStatusSchema })
+}).extend({
+  comunaCode: z.string().nullable(),
+  status: JobStatusSchema,
+  // Con una postulación, las preguntas ya no se pueden cambiar.
+  areQuestionsLocked: z.boolean(),
+})
 export type JobOfferForEmployer = z.infer<typeof JobOfferForEmployerSchema>
 
 // Una oferta en el panel. MATCH cuenta los Matches: cada uno es una postulación en ese estado.

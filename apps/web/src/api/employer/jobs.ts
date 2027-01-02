@@ -5,6 +5,7 @@ import {
   type JobOfferForEmployer,
   type JobOfferInput,
   type JobOfferSummary,
+  type JobQuestionsInput,
 } from '@swipzen/shared/employer'
 import { apiFetch } from '../client'
 
@@ -30,6 +31,13 @@ export function getJob(id: string): Promise<JobOfferForEmployer> {
 
 export function updateJob(id: string, input: JobOfferInput): Promise<JobOfferForEmployer> {
   return apiFetch(jobPath(id), { method: 'PUT', body: input, schema })
+}
+
+export function replaceQuestions(
+  id: string,
+  input: JobQuestionsInput,
+): Promise<JobOfferForEmployer> {
+  return apiFetch(`${jobPath(id)}/questions`, { method: 'PUT', body: input, schema })
 }
 
 export function changeJobStatus(id: string, status: JobStatus): Promise<JobOfferForEmployer> {

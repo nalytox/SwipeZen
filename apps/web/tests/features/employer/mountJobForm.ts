@@ -32,6 +32,8 @@ export const JOB: JobOfferForEmployer = {
   imageFileId: null,
   status: 'DRAFT',
   publishedAt: null,
+  questions: [],
+  areQuestionsLocked: false,
 }
 
 export const NEW_PATH = '/empresa/ofertas/nueva'

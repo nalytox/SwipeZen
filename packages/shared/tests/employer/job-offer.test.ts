@@ -191,6 +191,15 @@ describe('JobOfferForEmployerSchema', () => {
       sectionBenefits: null,
       status: 'DRAFT',
       publishedAt: null,
+      questions: [
+        {
+          id: '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d',
+          text: '¿Sabes SQL?',
+          position: 1,
+          isRequired: true,
+        },
+      ],
+      areQuestionsLocked: false,
     }
     expect(JobOfferForEmployerSchema.parse(job)).toEqual(job)
     const old = {
