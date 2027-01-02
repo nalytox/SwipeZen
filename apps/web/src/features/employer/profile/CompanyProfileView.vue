@@ -144,7 +144,7 @@ void load()
       class="max-w-3xl"
       title="No pudimos cargar el perfil"
       :description="loadError"
-      @retry="load"
+      @retry="reload"
     />
     <CompanyProfileForm
       v-else-if="!profile || editing === 'profile'"

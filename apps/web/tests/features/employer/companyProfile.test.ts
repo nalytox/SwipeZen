@@ -777,3 +777,28 @@ describe('editar sin deshacer lo guardado', () => {
     expect(writable()).toHaveLength(0)
   })
 })
+
+describe('que el fallo se vea', () => {
+  it('al guardar con Enter, lleva el motivo a la vista', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    vi.mocked(saveOwnProfile).mockRejectedValue(OFFLINE)
+    const { main, edit, field, submit } = await mountProfile()
+    await edit()
+    field('Nombre de la empresa *').element.focus()
+
+    await submit()
+
+    expect(scrollIntoView.mock.contexts).toContain(main.get('[role="alert"]').element)
+    scrollIntoView.mockRestore()
+  })
+
+  it('al reintentar la carga, el foco espera en el título', async () => {
+    vi.mocked(getOwnProfile).mockRejectedValueOnce(OFFLINE)
+    const { main, button } = await mountProfile()
+
+    await button('Reintentar').trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement).toBe(main.get('h1').element)
+  })
+})

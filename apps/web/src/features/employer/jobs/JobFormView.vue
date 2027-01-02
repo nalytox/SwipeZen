@@ -34,6 +34,7 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
+import { showSaveError } from '../../candidate/profile/showSaveError'
 import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { describeStatus } from '../format'
 import JobActions from './JobActions.vue'
@@ -221,11 +222,13 @@ async function run(action: Action) {
   await nextTick()
   if (focus('[aria-invalid="true"]')) return
   // Disabled and inert lose the focus. If it is elsewhere, the person took it there.
-  if (document.activeElement && document.activeElement !== document.body) return
-  // A new status is told under the title.
-  const isNews = !current.apiError && current.job?.status !== statusBefore
-  if (!isNews && (refocus(focused) || focus(`[data-action="${action}"]`))) return
-  focus('h1')
+  if (!document.activeElement || document.activeElement === document.body) {
+    // A new status is told under the title.
+    const isNews = !current.apiError && current.job?.status !== statusBefore
+    if (isNews || !(refocus(focused) || focus(`[data-action="${action}"]`))) focus('h1')
+  }
+  // Last, because focusing scrolls too, and after Enter in a field the reason is off screen.
+  if (current.apiError) void showSaveError(root.value)
 }
 
 async function send(current: Page, action: Action, written?: Written) {
@@ -361,6 +364,12 @@ async function focusTitle() {
   focus('h1')
 }
 
+// The button is about to go, so the focus waits in the title.
+function retry() {
+  focus('h1')
+  void load()
+}
+
 async function onClosed(job: JobOfferForEmployer) {
   receive(page.value, job)
   await focusTitle()
@@ -415,7 +424,7 @@ onBeforeUnmount(() => {
       v-else-if="page.loadError"
       :title="id ? 'No pudimos cargar la oferta' : 'No pudimos abrir el formulario'"
       :description="page.loadError"
-      @retry="load"
+      @retry="retry"
     />
     <AppSpinner v-else-if="!page.form" size="lg" class="w-full justify-center py-16" />
 

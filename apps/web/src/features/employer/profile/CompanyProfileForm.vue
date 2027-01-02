@@ -12,6 +12,7 @@ import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, fieldErrors, type FieldErrors } from '../../auth/formErrors'
 import { useStillHere } from '../../candidate/applications/useStillHere'
 import { trackSave } from '../../candidate/profile/runningSaves'
+import { showSaveError } from '../../candidate/profile/showSaveError'
 import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { isNoAnswer } from '../jobs/jobErrors'
 import { useCloseOnBack } from './useCloseOnBack'
@@ -76,6 +77,7 @@ async function submit() {
   } catch (error) {
     if (await isStillHere()) {
       apiError.value = apiErrorMessage(error)
+      void showSaveError(root.value)
     } else if (session === currentSession()) {
       const failure = isNoAnswer(error) ? 'No sabemos si se guardó' : 'No guardamos'
       toast.show(`${failure} el perfil de tu empresa. ${apiErrorMessage(error)}`, 'error')

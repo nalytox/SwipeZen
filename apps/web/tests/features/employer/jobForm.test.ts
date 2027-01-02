@@ -1600,6 +1600,20 @@ describe('volver a una oferta que se está guardando', () => {
 })
 
 describe('un fallo que no se puede dejar de ver', () => {
+  it('al guardar con Enter, lleva el motivo a la vista', async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    vi.mocked(updateJob).mockRejectedValue(OFFLINE)
+    const { main, field } = await openJob({ status: 'ACTIVE' })
+    await field('Título *').setValue('Analista de reservas')
+    field('Título *').element.focus()
+
+    await main.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(scrollIntoView.mock.contexts).toContain(main.get('[role="alert"]').element)
+    scrollIntoView.mockRestore()
+  })
+
   it.each([
     ['Cerrar oferta', changeJobStatus, 'No sabemos si se cerró tu oferta.'],
     ['Eliminar oferta', deleteJob, 'No sabemos si se eliminó tu oferta.'],
@@ -1631,5 +1645,15 @@ describe('un fallo que no se puede dejar de ver', () => {
     await click('Eliminar oferta')
 
     expect(alert()).toBe('No pudimos conectar con el servidor.')
+  })
+
+  it('al reintentar la carga, el foco espera en el título', async () => {
+    vi.mocked(getJob).mockRejectedValueOnce(OFFLINE)
+    stored = { ...JOB }
+    const { click } = await mountJobForm(EDIT_PATH)
+
+    await click('Reintentar')
+
+    expect(document.activeElement?.tagName).toBe('H1')
   })
 })
