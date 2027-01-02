@@ -112,6 +112,17 @@ describe('detalle de postulación', () => {
     expect(main.get('a').attributes('href')).toBe('/empresa/matches')
   })
 
+  it.each([
+    ['con la oferta que venía elegida en Matches', MAIRA.jobOffer.id, true],
+    ['sin una oferta que no es la de la postulación', 'cualquiera', false],
+  ])('vuelve a Matches %s', async (_case, offer, isKept) => {
+    vi.mocked(getApplication).mockResolvedValue({ ...MAIRA, status: 'MATCH' })
+    const { main } = await visit(`${MAIRA.id}?oferta=${offer}`)
+
+    const query = isKept ? `?oferta=${offer}` : ''
+    expect(main.get('a').attributes('href')).toBe(`/empresa/matches${query}`)
+  })
+
   it('sin preguntas no muestra "Lo que respondió"', async () => {
     const { headings } = await open({ ...MAIRA, answers: [] })
 

@@ -5,6 +5,7 @@ import type {
   ReviewDecision,
 } from '@swipzen/shared/common'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
 import { reviewApplication } from '../../../api/employer/applications'
 import { wordWidth } from '../../../components/swipe/titleSize'
 import AppButton from '../../../components/ui/AppButton.vue'
@@ -27,6 +28,7 @@ const RESUME_STATUSES: ApplicationStatus[] = ['PENDING', 'ACCEPTED', 'MATCH']
 const props = defineProps<{ id: string }>()
 
 const { show } = useToast()
+const route = useRoute()
 
 const { application, notFound, error, load, replace } = useApplication(() => props.id)
 const { isOpening, open: openFile } = useResume(() => props.id)
@@ -42,6 +44,12 @@ const savingDecision = computed(() => saving.value.get(props.id))
 const nameStyle = computed(() => ({
   fontSize: `max(16px, min(2.625rem, (100cqw - 3rem) / ${wordWidth(name.value)}))`,
 }))
+
+// With the offer that was chosen there, which is the one of this application.
+const matchesLocation = computed(() => {
+  const id = application.value?.jobOffer.id
+  return { name: 'employer.matches', query: route.query.oferta === id ? { oferta: id } : {} }
+})
 
 // The button is about to go, so the focus waits here.
 function retry() {
@@ -119,11 +127,7 @@ function formatPeriod(start: string, end: string | null) {
     <template v-if="application">
       <p class="px-2 pt-6.5 pb-4.5 lg:px-0 lg:pb-7.5">
         <!-- The deck only has who is still to be reviewed. -->
-        <RouterLink
-          v-if="application.status === 'MATCH'"
-          :to="{ name: 'employer.matches' }"
-          class="link"
-        >
+        <RouterLink v-if="application.status === 'MATCH'" :to="matchesLocation" class="link">
           Volver a Matches
         </RouterLink>
         <RouterLink
