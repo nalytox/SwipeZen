@@ -1,6 +1,9 @@
+import sys
+import types
+
 import pytest
 
-from empresa import nli
+from empresa import entrenar, nli
 
 
 def test_label_order_is_read_from_the_config():
@@ -60,3 +63,36 @@ def test_the_cuts_are_saved_for_later(tmp_path):
 def test_a_tie_takes_the_strictest_cut_for_meets():
     examples = [([(0.9, 0.0, 0.1)], "cumple"), ([(0.1, 0.0, 0.9)], "no")]
     assert nli.find_cuts(examples).meets == pytest.approx(0.9)
+
+
+@pytest.fixture
+def no_gpu(monkeypatch):
+    """torch y transformers de mentira: sin GPU, y que avisan si se llega a cargar el modelo."""
+
+    def reached(*args, **kwargs):
+        raise LookupError("se cargó el modelo")
+
+    torch = types.ModuleType("torch")
+    torch.float32 = None
+    torch.cuda = types.SimpleNamespace(is_available=lambda: False, empty_cache=lambda: None)
+    transformers = types.ModuleType("transformers")
+    loader = types.SimpleNamespace(from_pretrained=reached)
+    for name in ("AutoModelForSequenceClassification", "AutoTokenizer", "DataCollatorWithPadding",
+                 "Trainer", "TrainingArguments"):
+        setattr(transformers, name, loader if name.startswith("Auto") else object)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+
+
+def test_without_gpu_it_stops_instead_of_running_on_cpu(no_gpu, tmp_path):
+    with pytest.raises(RuntimeError, match="No hay GPU"):
+        nli.load_nli()
+    with pytest.raises(RuntimeError, match="No hay GPU"):
+        entrenar.train([("a", "b", "no")], [], tmp_path)
+
+
+def test_the_cpu_has_to_be_asked_for(no_gpu, tmp_path):
+    with pytest.raises(LookupError):
+        nli.load_nli(device="cpu")
+    with pytest.raises(LookupError):
+        entrenar.train([("a", "b", "no")], [], tmp_path, use_cpu=True)

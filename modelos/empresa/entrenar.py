@@ -10,6 +10,7 @@ from pathlib import Path
 
 from comun import guardado
 from comun.niveles import MARKS
+from comun.qwen import NO_GPU
 from empresa import nli, textos
 
 # Cada marca usa una etiqueta que el modelo ya trae: así se aprovecha su última capa.
@@ -141,7 +142,8 @@ def last_checkpoint(folder):
 def train(training, validation, folder, **overrides):
     """Entrena y deja en `folder`/mejor el de mejor F1 macro en validación. Devuelve su carpeta.
 
-    `overrides` cambia argumentos de TrainingArguments, para probar con pocos pasos.
+    `overrides` cambia argumentos de TrainingArguments, para probar con pocos pasos. Sin GPU se
+    detiene, a menos que venga `use_cpu=True`.
     """
     folder = Path(folder)
     check_points(folder, training, validation)
@@ -156,6 +158,8 @@ def train(training, validation, folder, **overrides):
         TrainingArguments,
     )
 
+    if not overrides.get("use_cpu") and not torch.cuda.is_available():
+        raise RuntimeError(NO_GPU)
     # Suelta el modelo que haya quedado en la GPU antes de cargar este.
     gc.collect()
     torch.cuda.empty_cache()

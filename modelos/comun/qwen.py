@@ -1,6 +1,7 @@
 """Qwen3-8B en la GPU gratis de Colab."""
 
 MODEL = "Qwen/Qwen3-8B"
+NO_GPU = "No hay GPU. En Colab: Entorno de ejecución, Cambiar tipo, GPU T4."
 
 
 def load_qwen(max_new_tokens=1500):
@@ -9,7 +10,7 @@ def load_qwen(max_new_tokens=1500):
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, set_seed
 
     if not torch.cuda.is_available():
-        raise RuntimeError("No hay GPU. En Colab: Entorno de ejecución, Cambiar tipo, GPU T4.")
+        raise RuntimeError(NO_GPU)
 
     tokenizer = AutoTokenizer.from_pretrained(MODEL, padding_side="left")
     # En media precisión los pesos ya ocupan unos 16 GB, toda la T4. En 4 bits caben con holgura.
