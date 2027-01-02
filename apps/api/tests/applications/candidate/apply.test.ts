@@ -174,6 +174,20 @@ describe('POST /applications', () => {
     expect(await stored(jobOfferId)).toEqual(NOTHING)
   })
 
+  // Quien reintenta tras perder la respuesta creería que nunca llegó.
+  it('si ya postuló y la empresa borró la oferta, dice que ya postuló', async () => {
+    const { headers, jobOfferId, input } = await setup()
+    expect((await apply(headers, input)).status).toBe(201)
+    await testPrisma.jobOffer.update({
+      where: { id: jobOfferId },
+      data: { status: 'CLOSED', deletedAt: new Date() },
+    })
+    const res = await apply(headers, input)
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('APPLICATION_DUPLICATE')
+    expect((await stored(jobOfferId)).applications).toHaveLength(1)
+  })
+
   it('una oferta que no existe da 404', async () => {
     const { headers, input } = await setup()
     const res = await apply(headers, { ...input, jobOfferId: randomUUID() })
