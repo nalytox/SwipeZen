@@ -122,6 +122,8 @@ enableAutoUnmount(afterEach)
 
 afterEach(() => {
   for (const { id } of [...toasts.value]) dismiss(id)
+  // What a test leaves on its way does not belong to the next one.
+  startNewSession()
 })
 
 function openJob(changes: Partial<JobOfferForEmployer> = {}) {
@@ -1500,5 +1502,55 @@ describe('si entretanto entra otra cuenta', () => {
     await flushPromises()
 
     expect(notices()).toEqual([])
+  })
+})
+
+describe('un doble clic en las preguntas', () => {
+  const QUESTIONS = [
+    '¿Tienes licencia clase B?',
+    '¿Puedes trabajar los sábados?',
+    '¿Usas SAP?',
+  ].map((text, index) => ({
+    id: `8a1b2c3d-4e5f-4a6b-8c7d-00000000000${index}`,
+    text,
+    position: index + 1,
+    isRequired: true,
+  }))
+
+  async function openQuestions() {
+    const { main } = await openJob({ questions: QUESTIONS })
+    const written = () =>
+      main
+        .findAll<HTMLTextAreaElement>('[data-question] textarea')
+        .map(({ element }) => element.value)
+    const press = (label: string, detail: number) =>
+      main.get(`[aria-label="${label}"]`).trigger('click', { detail })
+    return { written, press }
+  }
+
+  it('en «Quitar» quita una sola', async () => {
+    const { written, press } = await openQuestions()
+
+    // The next question takes the place of the one that goes, with its button under the pointer.
+    for (const detail of [1, 2]) await press('Quitar pregunta 1', detail)
+
+    expect(written()).toEqual(['¿Puedes trabajar los sábados?', '¿Usas SAP?'])
+  })
+
+  it('en «Bajar» el segundo no deshace el primero', async () => {
+    const { written, press } = await openQuestions()
+
+    await press('Bajar pregunta 1', 1)
+    await press('Bajar pregunta 1', 2)
+
+    expect(written()[1]).toBe('¿Tienes licencia clase B?')
+  })
+
+  it('con el teclado, repetir sí cuenta', async () => {
+    const { written, press } = await openQuestions()
+
+    for (const detail of [0, 0]) await press('Quitar pregunta 1', detail)
+
+    expect(written()).toEqual(['¿Usas SAP?'])
   })
 })

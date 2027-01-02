@@ -31,11 +31,21 @@ function update(key: number, changes: Partial<Omit<DraftQuestion, 'key'>>) {
   questions.value = questions.value.map((q) => (q.key === key ? { ...q, ...changes } : q))
 }
 
+let changedAt = -Infinity
+
+// After moving or removing, another button is under the pointer, and a double click would press it.
+// With the keyboard (detail is 0) the focus follows the question, and repeating is on purpose.
+function isQuickClick(event: MouseEvent) {
+  return event.detail > 0 && performance.now() - changedAt < 500
+}
+
 // Moving an element takes the focus away from it.
-async function move(index: number, step: Step) {
+async function move(index: number, step: Step, event: MouseEvent) {
+  if (isQuickClick(event)) return
   const next = [...questions.value]
   const [moved] = next.splice(index, 1)
   if (!moved) return
+  changedAt = performance.now()
   next.splice(index + step, 0, moved)
   questions.value = next
   await nextTick()
@@ -45,7 +55,9 @@ async function move(index: number, step: Step) {
   target?.focus()
 }
 
-function remove(index: number) {
+function remove(index: number, event: MouseEvent) {
+  if (isQuickClick(event)) return
+  changedAt = performance.now()
   const next = questions.value.filter((_, at) => at !== index)
   questions.value = next
   // The clicked button is gone. The one that takes its place keeps the person where they were.
@@ -121,7 +133,7 @@ function onRequiredChange(key: number, event: Event) {
                     data-step="-1"
                     :disabled="index === 0"
                     :aria-label="`Subir pregunta ${index + 1}`"
-                    @click="move(index, -1)"
+                    @click="move(index, -1, $event)"
                   >
                     Subir
                   </AppButton>
@@ -130,7 +142,7 @@ function onRequiredChange(key: number, event: Event) {
                     data-step="1"
                     :disabled="index === questions.length - 1"
                     :aria-label="`Bajar pregunta ${index + 1}`"
-                    @click="move(index, 1)"
+                    @click="move(index, 1, $event)"
                   >
                     Bajar
                   </AppButton>
@@ -140,7 +152,7 @@ function onRequiredChange(key: number, event: Event) {
                   class="grow-1!"
                   data-remove
                   :aria-label="`Quitar pregunta ${index + 1}`"
-                  @click="remove(index)"
+                  @click="remove(index, $event)"
                 >
                   Quitar
                 </AppButton>
