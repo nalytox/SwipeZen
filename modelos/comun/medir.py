@@ -1,12 +1,13 @@
 """Mide un modelo contra el examen.
 
-    python -m comun.medir examen.jsonl predicciones.jsonl
+    python -m comun.medir examen.jsonl predicciones.jsonl [--empresa]
 
-examen.jsonl:        {"pairId": "...", "level": 0 a 3}   nivel acordado entre personas
+examen.jsonl:        {"pairId": "...", "level": 0 a 3, "employerLevel": 0 a 3}   acordado entre personas
 predicciones.jsonl:  {"pairId": "...", "variant": "base", "level": 0 a 3}
 
 `variant` es "base" para la pareja original y "nombre", "sexo", "edad" o "comuna" para la misma
 pareja con ese dato cambiado (comun/variantes.py). El nivel 0 es "de otro rubro".
+Con --empresa las predicciones se comparan con "employerLevel" en vez de "level".
 """
 
 import argparse
@@ -85,7 +86,7 @@ def report(result):
     return "\n".join(lines)
 
 
-def _load(path, key):
+def _load(path, key, field="level"):
     records = {}
     for number, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
@@ -93,7 +94,9 @@ def _load(path, key):
         record = json.loads(line)
         if key(record) in records:
             raise ValueError(f"{path}, línea {number}: {key(record)} está repetida")
-        records[key(record)] = record["level"]
+        if field not in record:
+            raise ValueError(f"{path}, línea {number}: falta {field}")
+        records[key(record)] = record[field]
     return records
 
 
@@ -101,8 +104,12 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description="Mide un modelo contra el examen.")
     parser.add_argument("examen")
     parser.add_argument("predicciones")
+    parser.add_argument(
+        "--empresa", action="store_true", help="compara con el nivel del lado de la empresa"
+    )
     options = parser.parse_args(arguments)
-    exam = _load(options.examen, lambda record: record["pairId"])
+    field = "employerLevel" if options.empresa else "level"
+    exam = _load(options.examen, lambda record: record["pairId"], field)
     predictions = _load(
         options.predicciones, lambda record: (record["pairId"], record.get("variant", BASE))
     )
