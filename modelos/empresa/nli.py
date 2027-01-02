@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from comun.niveles import MARKS, MEETS, MISSING, SIMILAR
+from comun.qwen import NO_GPU
 
 MODEL = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
 # Fija, para que la nota se pueda repetir aunque publiquen otra.
@@ -29,15 +30,20 @@ def label_order(id2label):
     return [positions[label] for label in LABELS]
 
 
-def load_nli(path=None, batch_size=32):
+def load_nli(path=None, batch_size=32, device=None):
     """Función que pasa pares (evidencia, afirmación) a (confirma, neutral, contradice).
 
-    `path` es la carpeta de un modelo reentrenado; sin ella se usa el original.
+    `path` es la carpeta de un modelo reentrenado; sin ella se usa el original. Sin GPU se detiene,
+    a menos que se pida `device="cpu"`.
     """
     # Se importan aquí para que los tests corran sin torch.
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+    if device is None:
+        if not torch.cuda.is_available():
+            raise RuntimeError(NO_GPU)
+        device = "cuda"
     source = {"pretrained_model_name_or_path": path} if path else {
         "pretrained_model_name_or_path": MODEL,
         "revision": REVISION,
@@ -45,7 +51,7 @@ def load_nli(path=None, batch_size=32):
     tokenizer = AutoTokenizer.from_pretrained(**source)
     # float32 a propósito: en media precisión mDeBERTa puede dar NaN.
     model = AutoModelForSequenceClassification.from_pretrained(**source, dtype=torch.float32)
-    model.to("cuda" if torch.cuda.is_available() else "cpu").eval()
+    model.to(device).eval()
     order = label_order(model.config.id2label)
 
     def score(pairs):

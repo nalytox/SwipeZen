@@ -2,6 +2,7 @@
 
     python -m comun.examen requisitos
     python -m comun.examen parejas
+    python -m comun.examen comparar
     python -m comun.examen unir
 
 Ninguna IA propone requisitos ni marcas: los ponen Arnaldo y Felipe.
@@ -18,7 +19,7 @@ from pathlib import Path
 
 from comun import guardado
 from comun.etiquetar import visible_profile
-from comun.inventar import TODAY
+from comun.inventar import EXAM_PROFILES, TODAY
 from comun.niveles import (
     MARKS,
     REQUIRED_YEARS,
@@ -29,7 +30,11 @@ from comun.niveles import (
 )
 
 SEED = 20261226
-PAIRS = 200
+PAIRS = 400
+# De esas, las que marcan los dos por separado, para ver cuánto coinciden. El resto se reparte.
+COMMON = 100
+# Las del examen en comun/1_inventar.ipynb.
+OFFERS = 80
 # Mitad de la misma ocupación, un cuarto de cercanas y un cuarto de otras.
 SHARES = {"misma": 0.5, "cercana": 0.25, "otra": 0.25}
 LABELERS = ("arnaldo", "felipe")
@@ -44,6 +49,8 @@ PAIR_COLUMNS = ["pareja", "oferta", "perfil", "requisito", "tipo", "marca", FIEL
 DIFFERENCE_COLUMNS = ["pareja", "tipo", "requisito", "oferta", "perfil", *LABELERS, "acuerdo"]
 # Excel y Sheets toman como fórmula una celda que empieza así.
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# Una planilla en blanco tiene cientos.
+SHOWN_PROBLEMS = 30
 
 
 def write_sheet(path, columns, rows):
@@ -65,18 +72,54 @@ def _unescape(text):
     return text[1:] if text[:1] == "'" and text[1:].startswith(FORMULA_STARTS) else text
 
 
+def other_names(path):
+    """Los .csv con el nombre de `path` adentro: Sheets y Drive suben copias con otro nombre."""
+    stem = path.stem.casefold()
+    return sorted(
+        other.name
+        for other in path.parent.glob("*")
+        if other.suffix.lower() == ".csv" and other.name != path.name
+        and stem in other.stem.casefold()
+    )
+
+
+def lost_characters(text, original):
+    """Al guardar sin UTF-8, cada letra con acento y cada signo raro queda como otro."""
+    return (
+        text != original
+        and len(text) == len(original)
+        and all(new == old or not old.isascii() for new, old in zip(text, original, strict=True))
+    )
+
+
+def utf8_hint(original):
+    return (
+        f"trae otros signos donde va «{original}». Se guardó sin UTF-8: corrige el texto y "
+        "guárdala como «CSV UTF-8»"
+    )
+
+
 def read_sheet(path, columns):
     """Lee lo que dejan Excel (con ";", a veces sin UTF-8) y Google Sheets (con ",")."""
+    others = other_names(path)
+    if others:
+        raise ValueError(
+            f"En {path.parent} sobra {', '.join(others)}. La planilla tiene que llamarse "
+            f"{path.name}: deja una sola, con ese nombre."
+        )
     content = _existing(path, "¿Corriste el paso anterior?").read_bytes()
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        text = content.decode("cp1252")
+        text = content.decode("cp1252", errors="replace")
     delimiter = ";" if ";" in text.split("\n", 1)[0] else ","
     reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
     absent = [column for column in columns if column not in (reader.fieldnames or [])]
     if absent:
-        raise ValueError(f"{path.name} no trae las columnas {absent}")
+        raise ValueError(
+            f"{path.name} no trae las columnas {absent}. Si las ves al abrirla, guárdala como "
+            "«CSV UTF-8»."
+        )
     return [
         {name: _unescape(value or "") for name, value in row.items() if name is not None}
         for row in reader
@@ -96,7 +139,7 @@ def _records(folder, name):
     return records
 
 
-def _offer_text(offer):
+def offer_text(offer):
     parts = [
         ("Experiencia pedida", offer["experienceLevel"]),
         ("Estudios", offer["educationLevel"]),
@@ -109,7 +152,7 @@ def _offer_text(offer):
     return "\n".join(f"{label}: {value}" for label, value in parts if value)
 
 
-def _profile_text(profile):
+def profile_text(profile):
     profile = visible_profile(profile)
     lines = [
         f"Profesión: {profile['profession'] or 'sin datos'}",
@@ -132,14 +175,26 @@ def _profile_text(profile):
     return "\n".join(lines)
 
 
+def _warn_if_few(folder):
+    offers = len(guardado.read(folder / "ofertas.jsonl"))
+    profiles = len(guardado.read(folder / "perfiles.jsonl"))
+    if offers < OFFERS or profiles < OFFERS * EXAM_PROFILES:
+        print(
+            f"Aviso: hay {offers} ofertas de {OFFERS} y {profiles} perfiles de "
+            f"{OFFERS * EXAM_PROFILES}. Son {EXAM_PROFILES} perfiles por ocupación: corre de "
+            "nuevo 1_inventar.ipynb antes de armar las parejas."
+        )
+
+
 def make_requirements_sheet(folder):
+    _warn_if_few(folder)
     path = folder / "requisitos.csv"
     if path.exists():
         print(f"{path} ya existe y no se toca.")
         return 0
     slots = [f"{kind}_{n}" for kind, count in SLOTS.items() for n in range(1, count + 1)]
     rows = [
-        {"id": r["id"], "titulo": r["offer"]["title"], "texto": _offer_text(r["offer"])}
+        {"id": r["id"], "titulo": r["offer"]["title"], "texto": offer_text(r["offer"])}
         for r in sorted(_records(folder, "ofertas.jsonl"), key=lambda r: r["id"])
     ]
     write_sheet(path, ["id", "titulo", "texto", *slots], rows)
@@ -214,9 +269,35 @@ def choose_pairs(offers, profiles, seed, total=PAIRS):
     return sorted(chosen, key=lambda p: (hashlib.sha256(p[1]["id"].encode()).digest(), turn(p)))
 
 
+def share_out(chosen):
+    """{oferta: quiénes marcan sus parejas}. Por ofertas enteras, para que cada uno lea menos avisos."""
+    sizes = Counter(offer["id"] for _, offer in chosen)
+    turns, common, own = {}, 0, Counter()
+    # Vienen en un orden al azar, así que las primeras se parecen al resto.
+    for offer, size in sizes.items():
+        if common < len(chosen) * COMMON / PAIRS:
+            turns[offer] = list(LABELERS)
+            common += size
+        else:
+            name = min(LABELERS, key=lambda name: own[name])
+            turns[offer] = [name]
+            own[name] += size
+    return turns
+
+
+def common_sheet(folder, name):
+    return folder / f"comunes_{name}.csv"
+
+
+def own_sheet(folder, name):
+    return folder / f"propias_{name}.csv"
+
+
 def make_pair_sheets(folder):
-    paths = [folder / f"parejas_{name}.csv" for name in LABELERS]
-    existing = [path.name for path in [*paths, folder / "parejas.jsonl"] if path.exists()]
+    paths = [sheet(folder, name) for sheet in (common_sheet, own_sheet) for name in LABELERS]
+    # Con otras parejas, los acuerdos de antes quedarían en la que no corresponde.
+    paths += [folder / "parejas.jsonl", folder / "desacuerdos.csv"]
+    existing = [path.name for path in paths if path.exists()]
     if existing:
         print(f"Ya existe {', '.join(existing)} y no se toca nada.")
         return 0
@@ -229,36 +310,43 @@ def make_pair_sheets(folder):
         [offers[offer] for offer in requirements], _records(folder, "perfiles.jsonl"), SEED
     )
 
-    pairs, rows = [], []
+    turns = share_out(chosen)
+    pairs, common, own = [], [], {name: [] for name in LABELERS}
     for number, (person, offer) in enumerate(chosen, 1):
         pair_id = f"p{number:03}"
-        wanted = requirements[offer["id"]]
+        wanted, labelers = requirements[offer["id"]], turns[offer["id"]]
         pairs.append({
             "pairId": pair_id,
             "offerId": offer["id"],
             "profileId": person["id"],
+            "labelers": labelers,
             "requirements": [{"kind": kind, "text": text} for kind, text in wanted],
         })
         shared = {
             "pareja": pair_id,
-            "oferta": f"{offer['offer']['title']}\n{_offer_text(offer['offer'])}",
-            "perfil": _profile_text(person["profile"]),
+            "oferta": f"{offer['offer']['title']}\n{offer_text(offer['offer'])}",
+            "perfil": profile_text(person["profile"]),
         }
+        rows = common if len(labelers) > 1 else own[labelers[0]]
         rows += [{**shared, "requisito": text, "tipo": kind} for kind, text in wanted]
 
-    for path in paths:
-        write_sheet(path, PAIR_COLUMNS, rows)
+    for name in LABELERS:
+        write_sheet(common_sheet(folder, name), PAIR_COLUMNS, common)
+        write_sheet(own_sheet(folder, name), PAIR_COLUMNS, own[name])
     # Es la lista oficial: así se nota si alguien borra una fila, aunque sea en las dos planillas.
-    _write_lines(folder / "parejas.jsonl", pairs)
+    write_lines(folder / "parejas.jsonl", pairs)
     kinds = Counter(closeness(person, offer) for person, offer in chosen)
     print(
-        f"{len(pairs)} parejas ({kinds['misma']} de la misma ocupación, {kinds['cercana']} "
-        f"cercanas y {kinds['otra']} de otras), {len(rows)} marcas para cada uno."
+        f"{len(pairs)} parejas: {kinds['misma']} de la misma ocupación, {kinds['cercana']} "
+        f"cercanas y {kinds['otra']} de otras."
     )
+    counts = Counter(tuple(pair["labelers"]) for pair in pairs)
+    alone = " y ".join(f"{counts[name,]} solo {name.capitalize()}" for name in LABELERS)
+    print(f"{counts[LABELERS]} las marcan los dos, {alone}.")
     return 0
 
 
-def _write_lines(path, records):
+def write_lines(path, records):
     draft = path.with_name(path.name + ".borrador")
     draft.write_text(
         "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records),
@@ -267,7 +355,7 @@ def _write_lines(path, records):
     draft.replace(path)
 
 
-def _word(value):
+def word(value):
     return value.strip().lower().replace("í", "i")
 
 
@@ -278,10 +366,10 @@ def _answer(tipo, value):
         if not 0 <= years <= 60:
             raise ValueError
         return round(years, 1)
-    word = _word(value)
-    if word not in (ANSWERS if tipo == FIELD else MARKS):
+    answer = word(value)
+    if answer not in (ANSWERS if tipo == FIELD else MARKS):
         raise ValueError
-    return word
+    return answer
 
 
 EXPECTED = {FIELD: "si o no", YEARS: "un número, como 2,5"}
@@ -302,8 +390,12 @@ def _read_answers(path, pairs):
         key = (pair, kind, text)
         where = f"{path.name}, fila {number} ({pair}, «{text}»)"
         if key not in expected:
-            problems.append(f"{where}: no corresponde. No cambies pareja, requisito ni tipo")
-            continue
+            original = _saved_without_utf8(key, expected)
+            problems.append(f"{where}: {_why_not(original)}")
+            if not original:
+                continue
+            # Se sigue con el original, para no culpar además por la fila que falta.
+            key = original
         if key in seen:
             problems.append(f"{where}: está repetida")
             continue
@@ -335,7 +427,30 @@ def _read_answers(path, pairs):
                 answers[pair, name, ""] = next(iter(values))
             elif values:
                 problems.append(f"{path.name}, fila {number} ({pair}): {name} tiene dos valores")
-    return answers, problems
+    return answers, _shorten(path, problems)
+
+
+def _saved_without_utf8(key, expected):
+    """La de `expected` que es `key` antes de perder los acentos, o None."""
+    for original in expected:
+        pairs = zip(key, original, strict=True)
+        if all(text == other or lost_characters(text, other) for text, other in pairs):
+            return original
+    return None
+
+
+def _why_not(original):
+    if original is None:
+        return "no corresponde. No cambies pareja, requisito ni tipo"
+    _, kind, text = original
+    return utf8_hint(text or kind)
+
+
+def _shorten(path, problems):
+    hidden = len(problems) - SHOWN_PROBLEMS
+    if hidden <= 0:
+        return problems
+    return [*problems[:SHOWN_PROBLEMS], f"{path.name}: y {hidden} más."]
 
 
 def kappa(first, second):
@@ -355,18 +470,65 @@ def _report_agreement(keys, first, second):
         (YEARS, [key for key in keys if key[1] == YEARS]),
     ]:
         same = sum(first[key] == second[key] for key in group)
-        print(f"Coinciden en {label}: {same} de {len(group)}")
+        print(f"Coinciden en {label}: {same} de {len(group)} ({same / len(group):.0%})")
     value = kappa([first[key] for key in marks], [second[key] for key in marks])
     text = "no se puede calcular, usaron una sola palabra" if value is None else f"{value:.2f}"
     print(f"Kappa de Cohen: {text}")
+    if first == second:
+        print("Ojo: las dos traen las mismas respuestas en todo. ¿Una es copia de la otra?")
 
 
-def _agreements(folder, sheet, differences):
-    """Las respuestas acordadas. Deja en desacuerdos.csv lo que todavía falta."""
+def _read_agreements(path, keys):
+    """{(pareja, tipo, requisito): (fila, lo escrito)}"""
+    rows = read_sheet(path, DIFFERENCE_COLUMNS) if path.exists() or other_names(path) else []
+    written, problems = {}, []
+    for number, row in enumerate(rows, 2):
+        if not any(value.strip() for value in row.values()):
+            continue
+        key = tuple(row[name].strip() for name in ("pareja", "tipo", "requisito"))
+        if key in written:
+            problems.append(f"{path.name}, fila {number}: está repetida")
+        elif key in keys:
+            written[key] = number, row
+        else:
+            reason = _why_not(_saved_without_utf8(key, keys))
+            problems.append(f"{path.name}, fila {number}: {reason}")
+    if problems:
+        _stop(_shorten(path, problems))
+    return written
+
+
+def _agreements(folder, sheet, keys, first, second):
+    """Lo acordado y lo que falta. Nunca bota una fila con un acuerdo escrito."""
     path = folder / "desacuerdos.csv"
-    saved = read_sheet(path, DIFFERENCE_COLUMNS) if path.exists() else []
+    written = _read_agreements(path, keys)
+    rows, agreed, pending = [], {}, []
+    for key in keys:
+        number, old = written.get(key, (None, {}))
+        answer = old.get("acuerdo", "")
+        # Si ahora coinciden, el acuerdo queda por si fue un error y vuelven a diferir.
+        if first[key] == second[key] and not answer.strip():
+            continue
+        pair, kind, text = key
+        rows.append({
+            **{name: value for name, value in old.items() if name},
+            "pareja": pair,
+            "tipo": kind,
+            "requisito": text,
+            **sheet[pair],
+            # Con coma decimal: un Excel en español lee "3.0" como otra cosa.
+            LABELERS[0]: str(first[key]).replace(".", ","),
+            LABELERS[1]: str(second[key]).replace(".", ","),
+            "acuerdo": answer,
+        })
+        if first[key] != second[key]:
+            try:
+                agreed[key] = _answer(kind, answer)
+            except ValueError:
+                expected = EXPECTED.get(kind, "cumple, parecido o no")
+                pending.append(f"{path.name}, fila {number}: en acuerdo va {expected}")
 
-    def identity(row):
+    def content(row):
         values = [row[name].strip() for name in ("pareja", "tipo", "requisito")]
         for name in LABELERS:
             try:
@@ -375,44 +537,37 @@ def _agreements(folder, sheet, differences):
                 values.append(row[name])
         return tuple(values)
 
-    written = {identity(row): (number, row["acuerdo"]) for number, row in enumerate(saved, 2)}
-    rows, agreed, problems = [], {}, []
-    for (pair, kind, text), values in differences.items():
-        number, answer = written.get((pair, kind, text, *values), (None, ""))
-        rows.append({
-            "pareja": pair,
-            "tipo": kind,
-            "requisito": text,
-            **sheet[pair],
-            # Con coma decimal: un Excel en español lee "3.0" como otra cosa.
-            **{name: str(value).replace(".", ",") for name, value in zip(LABELERS, values, strict=True)},
-            "acuerdo": answer,
-        })
-        try:
-            agreed[pair, kind, text] = _answer(kind, answer)
-        except ValueError:
-            if number:
-                expected = EXPECTED.get(kind, "cumple, parecido o no")
-                problems.append(f"desacuerdos.csv, fila {number}: en acuerdo va {expected}")
-    # Solo se reescribe si cambiaron los desacuerdos: si no, el archivo es de ustedes.
-    if differences and {identity(row) for row in rows} != set(written):
-        write_sheet(path, DIFFERENCE_COLUMNS, rows)
-        problems.append(f"{path}: {len(rows) - len(agreed)} filas por resolver juntos.")
-    return agreed, problems
+    # Solo se reescribe si cambió algo: si no, el archivo es de ustedes.
+    if rows and {content(row) for row in rows} != {content(row) for _, row in written.values()}:
+        own_columns = [name for row in rows for name in row if name not in DIFFERENCE_COLUMNS]
+        write_sheet(path, [*DIFFERENCE_COLUMNS, *dict.fromkeys(own_columns)], rows)
+        pending = pending and [f"{path}: {len(pending)} filas por resolver juntos."]
+    return agreed, _shorten(path, pending)
 
 
-def join(folder):
-    pairs = guardado.read(_existing(folder / "parejas.jsonl", "Corre antes el paso de parejas."))
+def _stop(problems):
+    raise ValueError("\n".join([*problems, "No se escribió nada."]))
+
+
+def _pairs(folder):
+    return guardado.read(_existing(folder / "parejas.jsonl", "Corre antes el paso de parejas."))
+
+
+def _marked_by(pairs, *labelers):
+    return [pair for pair in pairs if pair["labelers"] == [*labelers]]
+
+
+def _common_answers(folder, pairs):
+    """Las respuestas de las parejas en común, o None si falta acordar alguna."""
+    pairs = _marked_by(pairs, *LABELERS)
     (first, problems), (second, more) = (
-        _read_answers(folder / f"parejas_{name}.csv", pairs) for name in LABELERS
+        _read_answers(common_sheet(folder, name), pairs) for name in LABELERS
     )
     if problems + more:
-        print("\n".join([*problems, *more, "No se escribió nada."]))
-        return 1
-    offers = {r["id"]: r["offer"] for r in _records(folder, "ofertas.jsonl")}
+        _stop(problems + more)
     sheet = {
         row["pareja"].strip(): {"oferta": row["oferta"], "perfil": row["perfil"]}
-        for row in read_sheet(folder / f"parejas_{LABELERS[0]}.csv", PAIR_COLUMNS)
+        for row in read_sheet(common_sheet(folder, LABELERS[0]), PAIR_COLUMNS)
     }
     keys = [
         (pair["pairId"], kind, text)
@@ -424,13 +579,37 @@ def join(folder):
         ]
     ]
     _report_agreement(keys, first, second)
-    differences = {key: (first[key], second[key]) for key in keys if first[key] != second[key]}
-    agreed, problems = _agreements(folder, sheet, differences)
-    if len(agreed) < len(differences):
-        print("\n".join(problems))
+    agreed, pending = _agreements(folder, sheet, keys, first, second)
+    if pending:
+        print("\n".join(pending))
         print("Completa la columna acuerdo de desacuerdos.csv y vuelve a correr este paso.")
+        return None
+    return {**first, **agreed}
+
+
+def compare(folder):
+    if _common_answers(folder, _pairs(folder)) is not None:
+        print(
+            "Listas las que marcan los dos. Ahora cada uno llena su propias_<nombre>.csv, y al "
+            "final va el paso unir."
+        )
+    return 0
+
+
+def join(folder):
+    pairs = _pairs(folder)
+    offers = {r["id"]: r["offer"] for r in _records(folder, "ofertas.jsonl")}
+    answers = _common_answers(folder, pairs)
+    if answers is None:
         return 0
-    _write_exam(folder, pairs, offers, {**first, **agreed})
+    problems = []
+    for name in LABELERS:
+        own, more = _read_answers(own_sheet(folder, name), _marked_by(pairs, name))
+        answers.update(own)
+        problems += more
+    if problems:
+        _stop(problems)
+    _write_exam(folder, pairs, offers, answers)
     return 0
 
 
@@ -469,7 +648,7 @@ def _write_exam(folder, pairs, offers, answers):
             "years": years,
             **levels,
         })
-    _write_lines(folder / "examen.jsonl", exam)
+    write_lines(folder / "examen.jsonl", exam)
     write_sheet(folder / "sin_nivel.csv", ["pareja", "motivo"], undecided)
     print(f"{folder / 'examen.jsonl'}: {len(exam)} parejas.")
     if undecided:
@@ -479,7 +658,12 @@ def _write_exam(folder, pairs, offers, answers):
         )
 
 
-STEPS = {"requisitos": make_requirements_sheet, "parejas": make_pair_sheets, "unir": join}
+STEPS = {
+    "requisitos": make_requirements_sheet,
+    "parejas": make_pair_sheets,
+    "comparar": compare,
+    "unir": join,
+}
 
 
 def main(arguments=None):

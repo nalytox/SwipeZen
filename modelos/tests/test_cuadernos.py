@@ -10,6 +10,7 @@ import pytest
 
 from comun import guardado, qwen
 from comun.esquema import offer_errors, profile_errors
+from test_examen import read_csv
 
 FOLDER = Path(__file__).resolve().parents[1] / "comun"
 NOTEBOOKS = sorted(FOLDER.glob("*.ipynb"))
@@ -19,7 +20,7 @@ def cells(path):
     return json.loads(path.read_text(encoding="utf-8"))["cells"]
 
 
-def write_esco(folder, count=360):
+def write_esco(folder, count=400):
     folder.mkdir(parents=True)
     rows = range(count)
     (folder / "occupations_es.csv").write_text(
@@ -97,24 +98,25 @@ def test_both_notebooks_run_and_resume(colab):
     assert not any(offer_errors(record["offer"]) for record in offers)
     assert not any(profile_errors(record["profile"]) for record in profiles)
     exam = guardado.read(data / "examen" / "ofertas.jsonl")
-    assert len(exam) == 40
+    assert len(exam) == 80
     people = guardado.read(data / "examen" / "perfiles.jsonl")
-    assert len(people) == len({record["id"] for record in people}) == 120
+    assert len(people) == len({record["id"] for record in people}) == 240
     assert not {o["occupation"] for o in exam} & {o["occupation"] for o in offers}
     assert len(guardado.read(data / "entrenamiento" / "etiquetas.jsonl")) == 3000
-    assert len(guardado.read(data / "entrenamiento" / "revision.jsonl")) == 100
+    # Cada oferta de juguete pide un solo requisito: 100 parejas son 100 filas.
+    assert len(read_csv(data / "entrenamiento" / "revision.csv")) == 100
     # El examen no lo etiqueta la IA.
     assert sorted(path.name for path in (data / "examen").iterdir()) == [
         "ofertas.jsonl",
         "perfiles.jsonl",
     ]
-    review = data / "entrenamiento" / "revision.jsonl"
-    review.write_text('{"id": "ya revisado"}\n', encoding="utf-8")
+    review = data / "entrenamiento" / "revision.csv"
+    review.write_text("ya revisado\n", encoding="utf-8")
     colab.clear()
     play(first)
     play(second)
     assert colab == []
-    assert guardado.read(review) == [{"id": "ya revisado"}]
+    assert review.read_text(encoding="utf-8") == "ya revisado\n"
 
 
 def test_the_notebook_stops_with_leftovers_of_another_split(colab):

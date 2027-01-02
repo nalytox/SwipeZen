@@ -8,6 +8,7 @@ from comun import guardado
 from comun.etiquetar import TRAINING
 from comun.inventar import TODAY as LABELED_ON
 from comun.niveles import REQUIRED_YEARS, Undecided, employer_level
+from empresa import textos
 
 # La misma fecha con que comun/ contó los años de las etiquetas.
 TODAY = date.fromisoformat(LABELED_ON)
@@ -40,6 +41,7 @@ def load(folder):
         items.append({
             "id": pair,
             "offer_id": label["offerId"],
+            "profile_id": label["profileId"],
             "offer": offer["offer"],
             "profile": person["profile"],
             "requirements": asked,
@@ -67,6 +69,29 @@ def split(items, seed):
         part: [item for item in items if names[item["offer_id"]] == part]
         for part in ("medicion", "validacion", "entrenamiento")
     }
+
+
+def _asked(item, requirement):
+    """Quién es y qué afirmación lee el modelo."""
+    return item["profile_id"], textos.claim(requirement["text"]).casefold()
+
+
+def drop_seen(parts):
+    """(partes, filas sacadas): las personas se repiten entre ofertas, y un requisito común daría la
+    misma fila en lo que se mide y en lo que entrena o valida. Gana la medición y después la
+    validación."""
+    seen, clean, removed = set(), {}, 0
+    for name in ("medicion", "validacion", "entrenamiento"):
+        kept = []
+        for item in parts[name]:
+            rows = [n for n, r in enumerate(item["requirements"]) if _asked(item, r) not in seen]
+            removed += len(item["requirements"]) - len(rows)
+            if rows:
+                columns = ("requirements", "marks", "quoted")
+                kept.append({**item, **{c: [item[c][n] for n in rows] for c in columns}})
+        clean[name] = kept
+        seen |= {_asked(item, r) for item in kept for r in item["requirements"]}
+    return clean, removed
 
 
 def sample(items, count, seed):

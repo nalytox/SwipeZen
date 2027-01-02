@@ -7,6 +7,7 @@ El código para armar los dos modelos de `docs/AFINIDAD.md`. No corre dentro de 
 | `comun/CASOS.md` | 30 casos dudosos para resolver por separado |
 | `comun/examen.py` | Arma la planilla del examen y junta las respuestas |
 | `comun/medir.py` | Mide un modelo contra el examen |
+| `comun/revisar.py` | Cuenta la revisión a mano de las marcas de Qwen |
 | `comun/1_inventar.ipynb` | Qwen3-8B inventa ofertas y perfiles desde ocupaciones de ESCO. El examen lleva tres perfiles por ocupación |
 | `comun/2_etiquetar.ipynb` | Qwen3-8B marca los requisitos y el código calcula el nivel |
 | `comun/niveles.py` | Las reglas de los niveles |
@@ -62,13 +63,17 @@ Colab es una página de Google que corre Python en un computador prestado. Se us
 
 La primera celda de cada cuaderno ya conecta Drive, entra a la carpeta e instala lo que falta.
 
-Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 760 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
+Si Colab se corta, vuelve a ejecutar todo: sigue desde el último ejemplo guardado. No está medido cuánto demora. Son 920 textos en el primer cuaderno y unos 3.300 en el segundo, así que cuenta con más de una sesión.
+
+### Para que la otra persona la vea
+
+Comparte la carpeta `swipezen` con su cuenta de Google, como editora. A ella le aparece en *Compartidos conmigo*: ahí, clic derecho, *Organizar > Agregar acceso directo* y elegir *Mi unidad*. Sin el acceso directo, la ruta `/content/drive/MyDrive/swipezen` de los cuadernos no existe para ella.
 
 ### Probar primero con pocos
 
-1. En `1_inventar.ipynb`, cambia `EXAM = 40` y `TRAINING = 300` por 5 y 5, y corre los dos cuadernos.
-2. Para la corrida completa, vuelve a poner 40 y 300.
-3. En Drive, borra `datos/examen` y `datos/entrenamiento`, las dos. Deja `datos/esco`. Hazlo solo mientras sea la prueba: después, en `datos/examen` están las respuestas de ustedes.
+1. En `1_inventar.ipynb`, cambia `EXAM = 80` y `TRAINING = 300` por 5 y 5, y corre los dos cuadernos.
+2. Para la corrida completa, vuelve a poner 80 y 300.
+3. En Drive, borra `datos/examen`, `datos/entrenamiento` y, si probaste el modelo de la empresa, `datos/modelo_empresa`. Deja `datos/esco`. Hazlo solo mientras sea la prueba: después, en `datos/examen` están las respuestas de ustedes.
 4. Corre los dos cuadernos de nuevo.
 
 Si te saltas el paso 3, el primer cuaderno se detiene cuando encuentra una ocupación que no es de su grupo. Sin ese freno, una ocupación de la prueba terminaría en el examen y también en el entrenamiento.
@@ -81,13 +86,25 @@ Los textos de Qwen no están garantizados. Salen iguales solo si coinciden tambi
 
 Los títulos chilenos ("Ingeniero de ejecución") no están en ESCO. Por ahora el prompt le pide a Qwen el nombre que tendría el cargo en Chile. Revísalo al leer los ejemplos.
 
+## Revisar las etiquetas de Qwen
+
+`2_etiquetar.ipynb` deja en `datos/entrenamiento/` la planilla `revision.csv`: 100 parejas al azar, con una fila por requisito, el aviso, el perfil, la marca de Qwen y lo que citó. En `correcta` escriban `si` o `no`, sin tocar las otras columnas. Guárdenla como se explica en [El examen](#el-examen) para las otras planillas. Después:
+
+```bash
+python -m comun.revisar
+```
+
+Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por fila lo que falta o no corresponde. Sirven si coinciden con Qwen tanto como entre ustedes: ese porcentaje lo muestra `python -m comun.examen comparar`. La planilla que ya existe no se vuelve a escribir. Si cambian las etiquetas y quieren revisar de nuevo, borren `revision.csv` y `revision.jsonl`.
+
 ## El examen
 
-Son unas 200 parejas de oferta y persona que etiquetan Arnaldo y Felipe a mano. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
+Son 400 parejas de oferta y persona que Arnaldo y Felipe etiquetan a mano. Hay 100 que marcan los dos, cada uno por su lado, para ver cuánto coinciden. Las otras 300 se reparten, 150 para cada uno. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
 
-Se hace después de correr `1_inventar.ipynb` completo. Antes del paso 1, revisa que `datos/examen/` tenga 40 ofertas y 120 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
+En total son 250 parejas por persona. A 3 minutos cada una serían unas 12 horas y media, aunque no está medido. Conviene repartirlo en varios días.
 
-Los tres comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
+Se hace después de correr `1_inventar.ipynb` completo. El paso 1 avisa si en `datos/examen/` hay menos de 80 ofertas o de 240 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
+
+Los cuatro comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
 
 ```python
 from google.colab import drive
@@ -100,6 +117,8 @@ Después, cada comando va en su propia celda con un `!` adelante, como `!python 
 
 Las planillas (`.csv`) se abren con Excel o Google Sheets. Guárdalas con el mismo nombre y como CSV, en `datos/examen/`. Con Google Sheets: *Archivo > Descargar > Valores separados por comas*, y al subirla a Drive elige actualizar la que ya está.
 
+En la carpeta tiene que quedar una sola planilla de cada una, con su nombre. Sheets las baja como `comunes_felipe - comunes_felipe.csv`: cámbiale el nombre antes de subirla. Si queda otro `.csv` cuyo nombre contiene el de la planilla, los comandos se detienen y dicen cuál sobra. En Excel elige *CSV UTF-8*: con *CSV* a secas, signos como "≥" quedan como "?".
+
 ### Paso 1: los requisitos (juntos)
 
 ```bash
@@ -108,15 +127,15 @@ python -m comun.examen requisitos
 
 Crea `datos/examen/requisitos.csv`, con una fila por oferta. En `obligatorio_1`, `obligatorio_2`, etc. copien lo que el aviso pide sí o sí, y en `deseable_1`, etc. lo que presenta como deseable. Un requisito por celda: si una frase pide dos cosas, van en dos. Los estudios y el idioma cuentan si los pide. Los años de experiencia no se anotan, porque se cuentan aparte.
 
-Son 40 avisos, y cada requisito que agreguen se marca después en unas 5 parejas.
+Son 80 avisos, y cada requisito que agreguen se marca después en unas 5 parejas.
 
-### Paso 2: las marcas (cada uno por su lado)
+### Paso 2: las 100 en común (cada uno por su lado)
 
 ```bash
 python -m comun.examen parejas
 ```
 
-Crea `parejas_arnaldo.csv` y `parejas_felipe.csv`, iguales. Cada uno abre solo la suya. Hay una fila por requisito de cada pareja, y se llena así:
+Crea dos planillas por persona, y cada uno abre solo las suyas. Primero va `comunes_arnaldo.csv` o `comunes_felipe.csv`, que traen lo mismo. Hay una fila por requisito de cada pareja, y se llena así:
 
 | Columna | Qué va |
 |---|---|
@@ -126,25 +145,37 @@ Crea `parejas_arnaldo.csv` y `parejas_felipe.csv`, iguales. Cada uno abre solo l
 
 Al lado de cada experiencia aparece cuánto duró. Si dos se cruzan en el tiempo, ese tramo se cuenta una vez.
 
-Es el paso largo: 200 parejas por persona, con 200 respuestas de `mismo_rubro`, 200 de `años` y una marca por requisito (con 4 por aviso serían 800). No está medido cuánto demora. A 3 minutos por pareja serían unas 10 horas cada uno, así que conviene repartirlo en varios días.
+### Paso 3: comparar (juntos)
 
-### Paso 3: juntar (juntos)
+```bash
+python -m comun.examen comparar
+```
+
+Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Muestra hasta 30 por planilla. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez. Si después corrigen una marca, lo que ya acordaron se mantiene.
+
+Háganlo antes de seguir, porque las que faltan las mira una sola persona y los dos tienen que marcar con el mismo criterio. Como guía, un kappa de 0,6 o más suele contarse como un buen acuerdo. Con menos, conviene aclarar primero en qué leen distinto.
+
+### Paso 4: las 150 de cada uno (por su lado)
+
+Cada uno llena `propias_arnaldo.csv` o `propias_felipe.csv`, igual que las comunes. No hay que correr nada.
+
+### Paso 5: juntar (juntos)
 
 ```bash
 python -m comun.examen unir
 ```
 
-Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez: ahí queda `examen.jsonl`. El trabajo depende de cuánto no coincidan.
+Revisa también las planillas propias y deja `examen.jsonl`. Una en blanco o con errores detiene todo y dice qué falta.
 
 En `sin_nivel.csv` quedan las parejas que caen en algo de "Por decidir": no entran al examen. Cuando lo decidan y el código cambie, basta con correr `unir` de nuevo, sin volver a marcar.
 
 ## Medir
 
 ```bash
-python -m comun.medir datos/examen/examen.jsonl datos/examen/predicciones.jsonl
+python -m comun.medir datos/examen/examen.jsonl datos/modelo_empresa/examen/entrenado/predicciones.jsonl --empresa
 ```
 
-Así se mide el modelo del candidato. Con `--empresa` al final, compara con el nivel del lado de la empresa, donde quien cumple todo queda en 3 aunque venga de otro rubro, y el rubro solo pesa si faltan dos o más requisitos obligatorios.
+Así se repite la nota del modelo de la empresa, después de correr `empresa/3_examen.ipynb`. Para el del candidato será `datos/examen/predicciones.jsonl` sin `--empresa`: ese archivo lo dejará su modelo cuando exista. Con `--empresa`, compara con el nivel del lado de la empresa, donde quien cumple todo queda en 3 aunque venga de otro rubro, y el rubro solo pesa si faltan dos o más requisitos obligatorios.
 
 Una línea por pareja en cada archivo:
 
@@ -154,6 +185,8 @@ examen.jsonl        {"pairId": "p001", "offerId": "...", "profileId": "...", "ma
 predicciones.jsonl  {"pairId": "p001", "variant": "base", "level": 2}
                     {"pairId": "p001", "variant": "sexo", "level": 2}
 ```
+
+`"level": null` significa que el modelo no deja la pareja en ningún filtro: cuenta como no encontrada en los niveles 1, 2 y 3, y la nota dice cuántas hubo. Pasar de tener nivel a no tenerlo, o al revés, cuenta como cambio. El examen nunca lleva `null`.
 
 `comun/variantes.py` arma los perfiles con otro nombre, sexo, edad y comuna. La variante de sexo cambia los cargos y títulos de una lista corta, como "Vendedor" por "Vendedora". Si el perfil no trae ninguno de la lista, esa variante no se crea. La de edad mueve los estudios terminados 28 años atrás, y no se crea si alguno empezó antes de 1998, para no inventar a alguien de más de 70. `medir.py` no cuenta las variantes que faltan.
 

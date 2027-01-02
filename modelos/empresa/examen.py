@@ -46,9 +46,9 @@ def _write(path, records):
 
 
 def run(folder, output, score, cuts, today):
-    """Deja en `output` los archivos que lee `comun.medir --empresa` y devuelve su informe.
+    """Deja en `output` las predicciones que lee `comun.medir --empresa` y devuelve su informe.
 
-    Las parejas a las que el modelo no les pone nivel quedan fuera y se nombran aparte.
+    A quien el modelo no le pone nivel va con null.
     """
     exam, items = load(folder)
     asked = [("base", item) for item in items]
@@ -61,37 +61,11 @@ def run(folder, output, score, cuts, today):
     levels = {
         (item["id"], name): p.result.level for (name, item), p in zip(asked, found, strict=True)
     }
-    without = sorted(
-        pair for (pair, name), level in levels.items() if name == "base" and level is None
-    )
-    if len(without) == len(exam):
-        raise ValueError("El modelo no le puso nivel a ninguna pareja del examen")
-    lost = sorted(
-        f"{pair} ({name})"
-        for (pair, name), level in levels.items()
-        if level is None and pair not in without
-    )
-    measured = {pair: level for pair, level in exam.items() if pair not in without}
-    predictions = {
-        key: level for key, level in levels.items() if key[0] not in without and level is not None
-    }
-    output = Path(output)
     _write(
-        output / "examen_medido.jsonl",
-        [{"pairId": pair, "employerLevel": level} for pair, level in measured.items()],
-    )
-    _write(
-        output / "predicciones.jsonl",
+        Path(output) / "predicciones.jsonl",
         [
             {"pairId": pair, "variant": name, "level": level}
-            for (pair, name), level in predictions.items()
+            for (pair, name), level in levels.items()
         ],
     )
-    text = medir.report(medir.measure(measured, predictions))
-    for title, pairs in (
-        ("Sin nivel y fuera de la medición", without),
-        ("Perdieron el nivel al cambiar un dato personal", lost),
-    ):
-        if pairs:
-            text += f"\n{title}: {len(pairs)} -> {', '.join(pairs)}"
-    return text
+    return medir.report(medir.measure(exam, levels))

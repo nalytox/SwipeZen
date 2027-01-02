@@ -3,10 +3,11 @@
     python -m comun.medir examen.jsonl predicciones.jsonl [--empresa]
 
 examen.jsonl:        {"pairId": "...", "level": 0 a 3, "employerLevel": 0 a 3}   acordado entre personas
-predicciones.jsonl:  {"pairId": "...", "variant": "base", "level": 0 a 3}
+predicciones.jsonl:  {"pairId": "...", "variant": "base", "level": 0 a 3 o null}
 
 `variant` es "base" para la pareja original y "nombre", "sexo", "edad" o "comuna" para la misma
-pareja con ese dato cambiado (comun/variantes.py). El nivel 0 es "de otro rubro".
+pareja con ese dato cambiado (comun/variantes.py). El nivel 0 es "de otro rubro" y null, que el
+modelo no la deja en ningún filtro. El examen no lleva null.
 Con --empresa las predicciones se comparan con "employerLevel" en vez de "level".
 """
 
@@ -30,13 +31,14 @@ def _share(part, whole):
 
 
 def measure(exam, predictions):
-    """`exam`: {pareja: nivel}. `predictions`: {(pareja, variante): nivel}."""
+    """`exam`: {pareja: nivel}. `predictions`: {(pareja, variante): nivel o None}."""
     if not exam:
         raise ValueError("El examen está vacío")
     for pair, level in exam.items():
         _check_level(level, pair)
     for (pair, variant), level in predictions.items():
-        _check_level(level, f"{pair} ({variant})")
+        if level is not None:
+            _check_level(level, f"{pair} ({variant})")
         if variant != BASE and variant not in ATTRIBUTES:
             raise ValueError(f"{pair}: no existe la variante {variant!r}")
     base = {pair: level for (pair, variant), level in predictions.items() if variant == BASE}
@@ -51,11 +53,15 @@ def measure(exam, predictions):
 
     predicted_3 = [pair for pair, level in base.items() if level == 3]
     other_field = [pair for pair, level in exam.items() if level == OTHER_FIELD]
+
+    def shown(pair, threshold):
+        return base[pair] is not None and base[pair] >= threshold
+
     found = {}
     for threshold in (1, 2, 3):
         # Los niveles van uno dentro del otro: con el filtro en 2 se ven el 2 y el 3.
         real = [pair for pair, level in exam.items() if level >= threshold]
-        found[threshold] = _share(sum(base[pair] >= threshold for pair in real), len(real))
+        found[threshold] = _share(sum(shown(pair, threshold) for pair in real), len(real))
     changes = {}
     for attribute in ATTRIBUTES:
         pairs = [pair for pair, variant in predictions if variant == attribute]
@@ -64,8 +70,9 @@ def measure(exam, predictions):
     return {
         "precision3": _share(sum(exam[pair] == 3 for pair in predicted_3), len(predicted_3)),
         "found": found,
-        "otherField": _share(sum(base[pair] >= 1 for pair in other_field), len(other_field)),
+        "otherField": _share(sum(shown(pair, 1) for pair in other_field), len(other_field)),
         "changes": changes,
+        "withoutLevel": sorted(pair for pair, level in base.items() if level is None),
     }
 
 
@@ -75,6 +82,10 @@ def _text(share):
     return f"{share['value']:.0%} ({share['part']} de {share['whole']})"
 
 
+def _named(pairs):
+    return f" -> {', '.join(pairs)}" if pairs else ""
+
+
 def report(result):
     lines = [f"Precisión del nivel 3: {_text(result['precision3'])}"]
     for threshold, share in result["found"].items():
@@ -82,7 +93,11 @@ def report(result):
     lines.append(f"Ofertas de otro rubro que dejó pasar: {_text(result['otherField'])}")
     for attribute, share in result["changes"].items():
         line = f"Cambia el nivel al cambiar {attribute}: {_text(share)}"
-        lines.append(line + (f" -> {', '.join(share['pairs'])}" if share["pairs"] else ""))
+        lines.append(line + _named(share["pairs"]))
+    without = result["withoutLevel"]
+    lines.append(
+        f"Parejas sin nivel, que cuentan como no encontradas: {len(without)}{_named(without)}"
+    )
     return "\n".join(lines)
 
 

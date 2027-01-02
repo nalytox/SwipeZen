@@ -21,6 +21,7 @@ Se anota el porcentaje con sus cantidades, como "80% (40 de 50)". Lo primero que
 
 | Medida | Sin entrenar | Entrenado |
 |---|---|---|
+| F1 macro por requisito | | |
 | Cumple falsos | | |
 | Precisión de cumple | | |
 | Cobertura de cumple | | |
@@ -65,12 +66,19 @@ Por cada grupo de errores: cuántos se leyeron, la causa que se repite, cuántos
 
 ## El examen, una sola vez
 
-Contra `employerLevel`. Las parejas sin nivel del modelo se anotan aparte en la celda de Modelo.
+Contra `employerLevel`, con lo que imprime `3_examen.ipynb`. Las parejas sin nivel cuentan como no encontradas.
 
-| Fecha | Modelo | Precisión del nivel 3 | Encontró nivel 1 / 2 / 3 | Otro rubro que dejó pasar | Cambió con nombre / sexo / edad / comuna |
-|---|---|---|---|---|---|
-| | | | | | |
+| Fecha | Modelo | Precisión del nivel 3 | Encontró nivel 1 / 2 / 3 | Otro rubro que dejó pasar | Cambió con nombre / sexo / edad / comuna | Sin nivel |
+|---|---|---|---|---|---|---|
+| | Sin entrenar | | | | | |
+| | Entrenado | | | | | |
 
 ## Decisión
 
-¿El entrenado le gana al de partida? ¿Se acepta? Fecha y por qué.
+Decide el F1 macro por requisito, siempre que los "cumple" falsos no suban más de lo que puede ser azar. Los números los imprime la última celda de `2_entrenar.ipynb`.
+
+| Fecha | Diferencia de F1 macro | Intervalo del 95 % | Ofertas medidas | Lo que dice el cuaderno |
+|---|---|---|---|---|
+| | | | | |
+
+¿Se acepta el entrenado? Fecha y por qué.
