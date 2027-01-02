@@ -6,7 +6,7 @@ import type {
 } from '@swipzen/shared/common'
 import argon2 from 'argon2'
 import { env } from '../../config/env'
-import { Prisma } from '../../generated/prisma/client'
+import { Prisma, type User } from '../../generated/prisma/client'
 import { AppError } from '../../lib/errors'
 import { signAccessToken } from '../../lib/jwt'
 import { logger } from '../../lib/logger'
@@ -40,11 +40,27 @@ function refreshTokenRow(token: string) {
   return { tokenHash: hashToken(token), expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS) }
 }
 
-async function startSession(user: AuthUser): Promise<Session> {
-  const { sessionId, token } = createRefreshToken()
-  await prisma.refreshToken.create({
-    data: { ...refreshTokenRow(token), id: sessionId, userId: user.id },
+// Una fila vencida ya no sirve para nada. Si no se puede borrar, la borra el próximo intento.
+async function deleteExpired(deletion: Promise<unknown>): Promise<void> {
+  await deletion.catch((err: unknown) => {
+    logger.error({ err }, 'No se pudieron borrar los tokens vencidos')
   })
+}
+
+async function startSession({ passwordHash, ...user }: User): Promise<Session> {
+  const { sessionId, token } = createRefreshToken()
+  await prisma.$transaction(async (tx) => {
+    // Si la contraseña cambió mientras se revisaba, esta sesión escaparía al cierre (D-023).
+    // FOR SHARE espera un cambio en curso, y uno que llegue después espera a esta sesión.
+    const unchanged = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM users
+      WHERE id = ${user.id}::uuid AND password_hash = ${passwordHash} FOR SHARE`
+    if (unchanged.length === 0) throw new AppError('INVALID_CREDENTIALS')
+    await tx.refreshToken.create({
+      data: { ...refreshTokenRow(token), id: sessionId, userId: user.id },
+    })
+  })
+  await deleteExpired(prisma.refreshToken.deleteMany({ where: { expiresAt: { lte: new Date() } } }))
   return toSession(user, token)
 }
 
@@ -117,6 +133,9 @@ export async function logout(refreshToken: string | undefined): Promise<void> {
 export async function requestPasswordReset(email: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { email } })
   if (!user) return
+  await deleteExpired(
+    prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lte: new Date() } } }),
+  )
   const { token, tokenHash } = createOpaqueToken()
   await prisma.passwordResetToken.create({
     data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
@@ -140,14 +159,21 @@ export async function resetPassword({ token, password }: ResetPasswordInput): Pr
   const passwordHash = await argon2.hash(password)
   await prisma.$transaction(async (tx) => {
     const now = new Date()
-    const [used] = await tx.passwordResetToken.updateManyAndReturn({
-      where: { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: now } },
-      data: { usedAt: now },
+    const valid = { tokenHash: hashToken(token), usedAt: null, expiresAt: { gt: now } }
+    const link = await tx.passwordResetToken.findFirst({
+      where: valid,
       select: { userId: true },
     })
-    if (!used) throw new AppError('TOKEN_INVALID')
-    const { userId } = used
+    if (!link) throw new AppError('TOKEN_INVALID')
+    const { userId } = link
+    // La cuenta va primero: dos enlaces de la misma persona hacen fila aquí y no se bloquean entre sí.
     await tx.user.update({ where: { id: userId }, data: { passwordHash } })
+    // Otro enlace pudo ganar durante la espera; el error deshace el cambio de contraseña.
+    const { count } = await tx.passwordResetToken.updateMany({
+      where: valid,
+      data: { usedAt: now },
+    })
+    if (count === 0) throw new AppError('TOKEN_INVALID')
     await tx.passwordResetToken.updateMany({
       where: { userId, usedAt: null },
       data: { usedAt: now },
