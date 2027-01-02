@@ -118,4 +118,4 @@ Los tres primeros puntos son reglas y los resuelven Arnaldo y Felipe. Mientras t
 | Qwen3-8B | [Hugging Face](https://huggingface.co/Qwen/Qwen3-8B) | Apache 2.0 | En el [README oficial](https://github.com/QwenLM/Qwen3#license-agreement) |
 | multilingual-e5-small | [Hugging Face](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | En un buscador, que mostró partes de la ficha. También de ahí salen los prefijos `query: ` y `passage: ` y el límite de 512 tokens |
 
-Sin acceso a `huggingface.co`, `zenodo.org` ni `esco.ec.europa.eu`, quedó sin probar con los archivos reales: la descarga de TalentCLEF, los nombres de los archivos y columnas de ESCO, y la carga de los dos modelos. Si algo no calza, el código se detiene y dice qué esperaba.
+La descarga de TalentCLEF y la carga de e5 se probaron con los archivos reales: la medición está en [`candidato/RESULTADOS.md`](candidato/RESULTADOS.md). Quedan sin probar con los archivos reales los nombres de los archivos y columnas de ESCO y la carga de Qwen3-8B. Si algo no calza, el código se detiene y dice qué esperaba.
