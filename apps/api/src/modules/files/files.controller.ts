@@ -1,4 +1,4 @@
-import { pipeline } from 'node:stream'
+import { pipeline, Readable } from 'node:stream'
 import type { NextFunction, Request, Response } from 'express'
 import { openFile } from './files.service'
 
@@ -8,6 +8,11 @@ export async function downloadFile(
   next: NextFunction,
 ): Promise<void> {
   const { file, isPublic, stream } = await openFile(req.params.id, req.user)
+  // Quien canceló mientras llegaba el archivo: con Node 24, pipeline falla y no cierra el stream.
+  if (res.destroyed && stream instanceof Readable) {
+    stream.destroy()
+    return
+  }
   // helmet manda same-origin, y así la web no podría mostrar un logo.
   if (isPublic) res.set('Cross-Origin-Resource-Policy', 'cross-origin')
   else res.set('Cache-Control', 'private, no-store')
