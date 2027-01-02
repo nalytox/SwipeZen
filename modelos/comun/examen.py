@@ -18,7 +18,7 @@ from pathlib import Path
 
 from comun import guardado
 from comun.etiquetar import visible_profile
-from comun.inventar import TODAY
+from comun.inventar import EXAM_PROFILES, TODAY
 from comun.niveles import (
     MARKS,
     REQUIRED_YEARS,
@@ -30,6 +30,8 @@ from comun.niveles import (
 
 SEED = 20261226
 PAIRS = 200
+# Las del examen en comun/1_inventar.ipynb.
+OFFERS = 40
 # Mitad de la misma ocupación, un cuarto de cercanas y un cuarto de otras.
 SHARES = {"misma": 0.5, "cercana": 0.25, "otra": 0.25}
 LABELERS = ("arnaldo", "felipe")
@@ -165,7 +167,19 @@ def profile_text(profile):
     return "\n".join(lines)
 
 
+def _warn_if_few(folder):
+    offers = len(guardado.read(folder / "ofertas.jsonl"))
+    profiles = len(guardado.read(folder / "perfiles.jsonl"))
+    if offers < OFFERS or profiles < OFFERS * EXAM_PROFILES:
+        print(
+            f"Aviso: hay {offers} ofertas de {OFFERS} y {profiles} perfiles de "
+            f"{OFFERS * EXAM_PROFILES}. Son {EXAM_PROFILES} perfiles por ocupación: corre de "
+            "nuevo 1_inventar.ipynb antes de armar las parejas."
+        )
+
+
 def make_requirements_sheet(folder):
+    _warn_if_few(folder)
     path = folder / "requisitos.csv"
     if path.exists():
         print(f"{path} ya existe y no se toca.")

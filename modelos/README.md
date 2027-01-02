@@ -96,7 +96,7 @@ Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por
 
 Son unas 200 parejas de oferta y persona que etiquetan Arnaldo y Felipe a mano. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
 
-Se hace después de correr `1_inventar.ipynb` completo. Antes del paso 1, revisa que `datos/examen/` tenga 40 ofertas y 120 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
+Se hace después de correr `1_inventar.ipynb` completo. El paso 1 avisa si en `datos/examen/` hay menos de 40 ofertas o de 120 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
 
 Los tres comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
 

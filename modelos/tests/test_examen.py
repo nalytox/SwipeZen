@@ -391,3 +391,25 @@ def test_agreements_saved_without_utf8_are_not_thrown_away(accented, capsys):
     assert run(accented, "unir") == 1
     assert "CSV UTF-8" in capsys.readouterr().out
     assert path.read_bytes() == before
+
+
+def test_too_few_offers_or_profiles_are_said_without_stopping(folder, capsys):
+    assert run(folder, "requisitos") == 0
+    printed = capsys.readouterr().out
+    assert "2 ofertas de 40" in printed and "6 perfiles de 120" in printed
+    # Se sigue diciendo aunque la planilla ya exista.
+    assert run(folder, "requisitos") == 0
+    assert "2 ofertas de 40" in capsys.readouterr().out
+
+
+def test_without_profiles_the_offers_sheet_is_still_made(folder, capsys):
+    (folder / "perfiles.jsonl").unlink()
+    assert run(folder, "requisitos") == 0
+    assert "0 perfiles de 120" in capsys.readouterr().out
+    assert (folder / "requisitos.csv").exists()
+
+
+def test_a_complete_set_gives_no_warning(tmp_path, offer, profile, capsys):
+    save_exam(tmp_path, offer, profile, occupations=40, copies=3)
+    assert run(tmp_path, "requisitos") == 0
+    assert "Aviso" not in capsys.readouterr().out
