@@ -248,12 +248,12 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Decisión:** las imágenes se guardan derechas, sin metadatos y en un solo cuadro. El tope es de 25 megapíxeles, y menor en los formatos que ocupan más memoria al abrirlos. Ningún lado puede pasar de 16.383 píxeles. Cada cuenta puede subir 30 archivos cada 15 minutos. Las imágenes se procesan de a una, con 10 en espera.
 - **Motivo:** una foto de celular puede traer la ubicación, y una imagen enorme puede agotar la memoria del servidor.
 
-### D-037 · Archivos en S3
-- **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
-- **Decisión:** con `STORAGE_PROVIDER=s3`, los archivos van a un bucket privado. La API los sigue entregando y revisa el permiso. No hay enlaces directos al bucket.
-- **Motivo:** el servicio de la demo puede perder su disco al reiniciar, y un CV no puede quedar en un enlace público.
-
 ### D-038 · Tope de enlaces de recuperación
 - **Fecha:** 2027-01-02 · **Origen:** propuesta de Claude en la auditoría. La confirman Felipe y Arnaldo al revisar el #106.
 - **Decisión:** a cada cuenta le llegan a lo más 3 enlaces cada 15 minutos. Pasado el tope, la API responde 204 igual.
 - **Motivo:** el límite de D-023 es por IP. Sin este, cualquiera podía llenarle el correo a otra persona y gastar el cupo de envíos de la demo.
+
+### D-037 · Archivos en S3
+- **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
+- **Decisión:** con `STORAGE_PROVIDER=s3`, los archivos van a un bucket privado. La API los sigue entregando y revisa el permiso. No hay enlaces directos al bucket.
+- **Motivo:** el servicio de la demo puede perder su disco al reiniciar, y un CV no puede quedar en un enlace público.
