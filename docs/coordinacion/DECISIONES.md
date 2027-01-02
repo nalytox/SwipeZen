@@ -230,3 +230,10 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Motivo:** las láminas `candidato/09` y `empresa/05` muestran el correo y el teléfono en la lista. Sin esto, cada pantalla tendría que pedir un detalle por Match.
 - **Privacidad:** no cambia quién ve qué. La lista trae solo Matches propios, y quien participa en uno ya podía ver ese contacto en su detalle. Sigue valiendo D-020.
 - **Qué hay que cambiar:** `list`, en `modules/matches/`, su test "sin contacto" y `docs/api/matches.md`. Lo hace el carril B. A4.2 y B4.4 dependen de ese cambio.
+
+### D-033 · El Match dice a qué postulación corresponde
+- **Fecha:** 2026-12-28 · **Origen:** apareció en B4.4. Arnaldo dio el OK y Felipe lo confirma al aprobar el PR.
+- **Decisión:** `MatchSummary`, y con él `MatchDetail`, trae `applicationId`.
+- **Motivo:** después de aceptar a alguien, la empresa no tenía cómo volver a su CV, su carta y sus respuestas. Con ese id, el nombre en Matches lleva al detalle de la postulación (B4.1).
+- **Privacidad:** no entrega nada nuevo. Cada parte ya recibía ese id en su vista de la postulación, y la API comprueba de quién es al pedirla.
+- **Qué cambia:** C-03, `modules/matches/` y los datos de prueba de los dos carriles. La pantalla del candidato queda igual.

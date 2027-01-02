@@ -11,6 +11,7 @@ const PAGE_SIZE = 20
 const matchFields = {
   id: true,
   createdAt: true,
+  applicationId: true,
   jobOffer: { select: { id: true, title: true, companyName: true } },
 } satisfies Prisma.MatchSelect
 
@@ -34,13 +35,19 @@ const candidateFields = {
 } satisfies Prisma.MatchSelect
 
 function toDetail(
-  { id, createdAt, jobOffer }: Prisma.MatchGetPayload<{ select: typeof matchFields }>,
+  {
+    id,
+    createdAt,
+    applicationId,
+    jobOffer,
+  }: Prisma.MatchGetPayload<{ select: typeof matchFields }>,
   counterpart: MatchDetail['counterpart'],
   counterpartContact: MatchDetail['counterpartContact'],
 ): MatchDetail {
   return {
     id,
     createdAt: createdAt.toISOString(),
+    applicationId,
     jobOffer: { id: jobOffer.id, title: jobOffer.title },
     counterpart,
     counterpartContact,
