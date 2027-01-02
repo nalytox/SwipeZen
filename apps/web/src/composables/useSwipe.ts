@@ -53,27 +53,31 @@ export function useSwipe(target: MaybeRefOrGetter<HTMLElement | null>, options: 
     activePointerId = null
     isDragging.value = false
     offsetX.value = 0
+    window.removeEventListener('pointerdown', onSecondPointer)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerCancel)
   }
 
   function onPointerDown(event: PointerEvent) {
-    // A second finger is a pinch, not a decision.
-    if (activePointerId !== null) {
-      reset()
-      return
-    }
+    if (activePointerId !== null) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
-    if (event.pointerType === 'touch' && isZoomedIn()) return
+    // Not the primary one while another finger is still down.
+    if (event.pointerType === 'touch' && (!event.isPrimary || isZoomedIn())) return
 
     activePointerId = event.pointerId
     startX = event.clientX
     // On window because the pointer is not captured yet: a fast mouse can leave the target
     // before the drag starts, and its release must still end the gesture.
+    window.addEventListener('pointerdown', onSecondPointer)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
+  }
+
+  // Two fingers are a pinch, not a decision, also with one of them outside the card.
+  function onSecondPointer(event: PointerEvent) {
+    if (event.pointerId !== activePointerId) reset()
   }
 
   function onPointerMove(event: PointerEvent) {
