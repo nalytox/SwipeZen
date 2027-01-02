@@ -299,6 +299,17 @@ describe('una subida del CV en curso', () => {
     },
   )
 
+  it('si la API lo rechaza después de salir, el aviso dice de qué es', async () => {
+    const { picker, leave } = await mountResumes()
+    await chooseFile(picker('Subir otra versión'), PDF)
+    leave()
+    await FakeXhr.last.respond(415, {})
+    await flushPromises()
+    expect(toasts.value).toMatchObject([
+      { kind: 'error', message: expect.stringMatching(/^No pudimos subir tu CV\. /) },
+    ])
+  })
+
   it('si falla después de salir, avisa que el CV no se subió', async () => {
     const { picker, leave } = await mountResumes()
     await chooseFile(picker('Subir otra versión'), PDF)
