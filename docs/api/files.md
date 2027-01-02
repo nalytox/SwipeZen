@@ -31,6 +31,21 @@ Content-Disposition: attachment; filename="Curr?culum ?and?.pdf"; filename*=UTF-
 Cache-Control: private, no-store
 ```
 
+## Dónde se guardan
+
+En desarrollo, en la carpeta `STORAGE_DIR`. Con `STORAGE_PROVIDER=s3`, en un bucket S3 o compatible, con las variables `S3_*` de `.env.example`. El endpoint es el mismo en los dos casos: la API revisa el permiso y entrega el contenido, sin URL del bucket.
+
+- El bucket se crea antes y queda privado. La clave necesita leer, escribir y borrar objetos, y también listar el bucket: sin eso, S3 responde 403 en vez de 404 por un archivo que falta, y la API daría 500.
+- Cambiar de `local` a `s3` no copia los archivos que ya existen.
+- Los tests usan un S3 simulado. Para correrlos también contra uno de verdad, por ejemplo RustFS en Docker:
+
+```bash
+docker run -d --name swipzen-s3 -p 127.0.0.1:9100:9000 -e RUSTFS_ACCESS_KEY=id-de-prueba -e RUSTFS_SECRET_KEY=secreto-de-prueba rustfs/rustfs
+export S3_TEST_ENDPOINT=http://127.0.0.1:9100 S3_TEST_ACCESS_KEY_ID=id-de-prueba S3_TEST_SECRET_ACCESS_KEY=secreto-de-prueba
+npm test -w @swipzen/api
+docker rm -fv swipzen-s3
+```
+
 ## Subir un archivo
 
 No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el formato y los errores que siguen.

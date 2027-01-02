@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import dotenv from 'dotenv'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseEnv } from '../../src/config/env'
 
 const valid = {
@@ -133,13 +133,6 @@ describe('parseEnv', () => {
 
     it('uno desconocido lanza', () => {
       expect(() => parseEnv({ ...valid, STORAGE_PROVIDER: 'ftp' })).toThrow(/STORAGE_PROVIDER/)
-    })
-
-    it('elegir s3 impide partir mientras no exista, en vez de guardar en el disco', async () => {
-      vi.resetModules()
-      for (const [name, value] of Object.entries(s3)) vi.stubEnv(name, value)
-      await expect(import('../../src/config/env')).rejects.toThrow(/STORAGE_PROVIDER=s3/)
-      vi.unstubAllEnvs()
     })
   })
 
