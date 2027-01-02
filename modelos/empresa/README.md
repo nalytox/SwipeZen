@@ -19,7 +19,7 @@ Revisa cada requisito del aviso contra el perfil y marca `cumple`, `parecido` o 
 
 ## Antes de empezar
 
-En `datos/entrenamiento/` de tu Drive tienen que estar `ofertas.jsonl`, `perfiles.jsonl`, `requisitos.jsonl` y `etiquetas.jsonl`. Los dejan `comun/1_inventar.ipynb` y `comun/2_etiquetar.ipynb`. Antes de entrenar, revisen las 100 parejas de `revision.jsonl`: si Qwen se equivoca mucho, el modelo va a aprender esos errores.
+En `datos/entrenamiento/` de tu Drive tienen que estar `ofertas.jsonl`, `perfiles.jsonl`, `requisitos.jsonl` y `etiquetas.jsonl`. Los dejan `comun/1_inventar.ipynb` y `comun/2_etiquetar.ipynb`. Antes de entrenar, revisen las 100 parejas de `revision.csv` ([cómo](../README.md#revisar-las-etiquetas-de-qwen)): si Qwen se equivoca mucho, el modelo va a aprender esos errores.
 
 ## Pasos
 

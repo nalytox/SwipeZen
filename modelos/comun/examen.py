@@ -96,7 +96,7 @@ def _records(folder, name):
     return records
 
 
-def _offer_text(offer):
+def offer_text(offer):
     parts = [
         ("Experiencia pedida", offer["experienceLevel"]),
         ("Estudios", offer["educationLevel"]),
@@ -109,7 +109,7 @@ def _offer_text(offer):
     return "\n".join(f"{label}: {value}" for label, value in parts if value)
 
 
-def _profile_text(profile):
+def profile_text(profile):
     profile = visible_profile(profile)
     lines = [
         f"Profesión: {profile['profession'] or 'sin datos'}",
@@ -139,7 +139,7 @@ def make_requirements_sheet(folder):
         return 0
     slots = [f"{kind}_{n}" for kind, count in SLOTS.items() for n in range(1, count + 1)]
     rows = [
-        {"id": r["id"], "titulo": r["offer"]["title"], "texto": _offer_text(r["offer"])}
+        {"id": r["id"], "titulo": r["offer"]["title"], "texto": offer_text(r["offer"])}
         for r in sorted(_records(folder, "ofertas.jsonl"), key=lambda r: r["id"])
     ]
     write_sheet(path, ["id", "titulo", "texto", *slots], rows)
@@ -241,15 +241,15 @@ def make_pair_sheets(folder):
         })
         shared = {
             "pareja": pair_id,
-            "oferta": f"{offer['offer']['title']}\n{_offer_text(offer['offer'])}",
-            "perfil": _profile_text(person["profile"]),
+            "oferta": f"{offer['offer']['title']}\n{offer_text(offer['offer'])}",
+            "perfil": profile_text(person["profile"]),
         }
         rows += [{**shared, "requisito": text, "tipo": kind} for kind, text in wanted]
 
     for path in paths:
         write_sheet(path, PAIR_COLUMNS, rows)
     # Es la lista oficial: así se nota si alguien borra una fila, aunque sea en las dos planillas.
-    _write_lines(folder / "parejas.jsonl", pairs)
+    write_lines(folder / "parejas.jsonl", pairs)
     kinds = Counter(closeness(person, offer) for person, offer in chosen)
     print(
         f"{len(pairs)} parejas ({kinds['misma']} de la misma ocupación, {kinds['cercana']} "
@@ -258,7 +258,7 @@ def make_pair_sheets(folder):
     return 0
 
 
-def _write_lines(path, records):
+def write_lines(path, records):
     draft = path.with_name(path.name + ".borrador")
     draft.write_text(
         "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records),
@@ -267,7 +267,7 @@ def _write_lines(path, records):
     draft.replace(path)
 
 
-def _word(value):
+def word(value):
     return value.strip().lower().replace("í", "i")
 
 
@@ -278,10 +278,10 @@ def _answer(tipo, value):
         if not 0 <= years <= 60:
             raise ValueError
         return round(years, 1)
-    word = _word(value)
-    if word not in (ANSWERS if tipo == FIELD else MARKS):
+    answer = word(value)
+    if answer not in (ANSWERS if tipo == FIELD else MARKS):
         raise ValueError
-    return word
+    return answer
 
 
 EXPECTED = {FIELD: "si o no", YEARS: "un número, como 2,5"}
@@ -355,7 +355,7 @@ def _report_agreement(keys, first, second):
         (YEARS, [key for key in keys if key[1] == YEARS]),
     ]:
         same = sum(first[key] == second[key] for key in group)
-        print(f"Coinciden en {label}: {same} de {len(group)}")
+        print(f"Coinciden en {label}: {same} de {len(group)} ({same / len(group):.0%})")
     value = kappa([first[key] for key in marks], [second[key] for key in marks])
     text = "no se puede calcular, usaron una sola palabra" if value is None else f"{value:.2f}"
     print(f"Kappa de Cohen: {text}")
@@ -469,7 +469,7 @@ def _write_exam(folder, pairs, offers, answers):
             "years": years,
             **levels,
         })
-    _write_lines(folder / "examen.jsonl", exam)
+    write_lines(folder / "examen.jsonl", exam)
     write_sheet(folder / "sin_nivel.csv", ["pareja", "motivo"], undecided)
     print(f"{folder / 'examen.jsonl'}: {len(exam)} parejas.")
     if undecided:

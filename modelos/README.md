@@ -7,6 +7,7 @@ El código para armar los dos modelos de `docs/AFINIDAD.md`. No corre dentro de 
 | `comun/CASOS.md` | 30 casos dudosos para resolver por separado |
 | `comun/examen.py` | Arma la planilla del examen y junta las respuestas |
 | `comun/medir.py` | Mide un modelo contra el examen |
+| `comun/revisar.py` | Cuenta la revisión a mano de las marcas de Qwen |
 | `comun/1_inventar.ipynb` | Qwen3-8B inventa ofertas y perfiles desde ocupaciones de ESCO. El examen lleva tres perfiles por ocupación |
 | `comun/2_etiquetar.ipynb` | Qwen3-8B marca los requisitos y el código calcula el nivel |
 | `comun/niveles.py` | Las reglas de los niveles |
@@ -80,6 +81,16 @@ Si te saltas el paso 3, el primer cuaderno se detiene cuando encuentra una ocupa
 Los textos de Qwen no están garantizados. Salen iguales solo si coinciden también las versiones, la GPU y los grupos de a cuatro en que se piden, y esos grupos cambian cuando Colab se corta. Lo que falla se reintenta en la corrida siguiente con otras semillas. Por eso lo que vale son los archivos guardados: respalda `datos/`.
 
 Los títulos chilenos ("Ingeniero de ejecución") no están en ESCO. Por ahora el prompt le pide a Qwen el nombre que tendría el cargo en Chile. Revísalo al leer los ejemplos.
+
+## Revisar las etiquetas de Qwen
+
+`2_etiquetar.ipynb` deja en `datos/entrenamiento/` la planilla `revision.csv`: 100 parejas al azar, con una fila por requisito, el aviso, el perfil, la marca de Qwen y lo que citó. En `correcta` escriban `si` o `no`, sin tocar las otras columnas. Guárdenla como se explica en [El examen](#el-examen) para las otras planillas. Después:
+
+```bash
+python -m comun.revisar
+```
+
+Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por fila lo que falta o no corresponde. Sirven si coinciden con Qwen tanto como entre ustedes: ese porcentaje lo muestra `python -m comun.examen unir`. La planilla que ya existe no se vuelve a escribir. Si cambian las etiquetas y quieren revisar de nuevo, borren `revision.csv` y `revision.jsonl`.
 
 ## El examen
 
