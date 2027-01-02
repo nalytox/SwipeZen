@@ -445,6 +445,8 @@ describe('SwipeDeck', () => {
       }
     }
 
+    const OTHER: Item = { id: 'otra', title: 'Otra' }
+
     it('al decidir con el botón, lo anuncia', async () => {
       const { wrapper, live } = mountTitled()
       expect(live()).toBe('')
@@ -474,7 +476,7 @@ describe('SwipeDeck', () => {
 
     it('sin haber decidido nada, un cambio de la lista no se anuncia', async () => {
       const { wrapper, live } = mountTitled()
-      await wrapper.setProps({ items: [{ id: 'otra', title: 'Otra' }] })
+      await wrapper.setProps({ items: [OTHER] })
       await flushPromises()
       expect(topCard(wrapper).text()).toBe('Otra')
       expect(live()).toBe('')
@@ -487,7 +489,7 @@ describe('SwipeDeck', () => {
       expect(live()).toBe('Tarjeta actual: Segunda')
 
       ;(topCard(wrapper).element as HTMLElement).focus()
-      await wrapper.setProps({ items: [{ id: 'otra', title: 'Otra' }] })
+      await wrapper.setProps({ items: [OTHER] })
       await flushPromises()
       expect(live()).toBe('')
     })
