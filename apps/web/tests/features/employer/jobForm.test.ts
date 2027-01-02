@@ -60,8 +60,10 @@ const LOCKED = new ApiRequestError(
   'QUESTIONS_LOCKED',
   'No puedes editar las preguntas de una oferta con postulaciones.',
 )
-const LOCKED_NOTICE =
-  'Tu oferta quedó guardada, pero las preguntas siguen como estaban porque ya recibiste una postulación.'
+const LOST =
+  'Lo que escribiste en las preguntas de tu oferta no se guardó: ya recibiste una postulación.'
+const KEPT = 'Guardamos lo demás.'
+const UNPUBLISHED = 'Guardamos lo demás. Todavía no publicamos tu oferta.'
 const NO_QUESTIONS = 'Tu oferta quedó guardada, pero sin las preguntas.'
 
 const asSaved = (questions: JobQuestionsInput['questions']) =>
@@ -436,10 +438,10 @@ describe('crear', () => {
     element.click()
     await flushPromises()
     element.click()
-    // Those of the fields are inert, which also stops them.
-    for (const item of main.findAll('button')) {
-      if (!item.element.closest('[inert]')) expect(item.attributes('disabled')).toBeDefined()
-    }
+    // The other buttons are in the inert fields.
+    const actions = main.findAll('[data-action]')
+    expect(actions).toHaveLength(2)
+    for (const item of actions) expect(item.attributes('disabled')).toBeDefined()
 
     stored = JOB
     answer.resolve(JOB)
@@ -1255,11 +1257,11 @@ describe('preguntas', () => {
   })
 
   it.each([
-    [SERVER_ERROR, `${NO_QUESTIONS} Algo salió mal.`],
+    [SERVER_ERROR, `${NO_QUESTIONS} Todavía no la publicamos. Algo salió mal.`],
     [
       OFFLINE,
       'Tu oferta quedó guardada, pero no pudimos confirmar si se guardaron las preguntas. ' +
-        OFFLINE.message,
+        `Todavía no la publicamos. ${OFFLINE.message}`,
     ],
   ])('si fallan lo dice, no publica y reintentar no crea otra oferta', async (error, notice) => {
     vi.mocked(replaceQuestions).mockRejectedValueOnce(error)
@@ -1291,48 +1293,123 @@ describe('preguntas', () => {
     expect(replaceQuestions).not.toHaveBeenCalled()
   })
 
-  // With the offer already locked in its answer, or only when the questions arrive.
-  it.each(['al guardar la oferta', 'al guardar las preguntas'])(
-    'si alguien postula y se sabe %s, avisa y queda bloqueado con las guardadas',
-    async (when) => {
-      const form = await openJob({ status: 'PAUSED', questions: SAVED })
-      await form.fill({ 'Pregunta 1 *': '¿Sabes SQL?' })
-      if (when === 'al guardar la oferta') stored = { ...stored!, areQuestionsLocked: true }
-      else {
-        vi.mocked(replaceQuestions).mockImplementationOnce(async () => {
-          stored = { ...stored!, areQuestionsLocked: true }
-          throw LOCKED
-        })
-      }
+  const lockedByNow = () => (stored = { ...stored!, areQuestionsLocked: true })
+  const kinds = () => toasts.value.map(({ kind, message }) => [kind, message])
 
-      await form.click('Volver a publicar')
+  // The editor is read only, with what the offer has and not what was written.
+  const expectSavedOnly = ({ main }: Form) => {
+    expect(main.find('fieldset').exists()).toBe(false)
+    expect(main.text()).toContain('¿Vives en San Fernando?')
+    expect(main.text()).not.toContain('¿Sabes SQL?')
+  }
 
-      expect(replaceQuestions).toHaveBeenCalledTimes(1)
-      expect(form.alert()).toBe(LOCKED_NOTICE)
-      expect(notices()).toEqual([])
-      expect(changeJobStatus).not.toHaveBeenCalled()
-      expect(form.main.find('fieldset').exists()).toBe(false)
-      expect(form.main.text()).toContain('¿Vives en San Fernando?')
-      expect(form.main.text()).not.toContain('¿Sabes SQL?')
-    },
-  )
-
-  it('si después del 409 no se puede leer la oferta, igual avisa', async () => {
-    const form = await openJob({ questions: SAVED })
+  async function writeOver(changes: Partial<JobOfferForEmployer>) {
+    const form = await openJob({ questions: SAVED, ...changes })
     await form.fill({ 'Pregunta 1 *': '¿Sabes SQL?' })
-    vi.mocked(replaceQuestions).mockRejectedValueOnce(LOCKED)
-    vi.mocked(getJob).mockRejectedValueOnce(OFFLINE)
+    return form
+  }
 
-    await form.click('Guardar borrador')
+  it('al pausar, si ya hay una postulación, avisa que lo escrito no se guardó', async () => {
+    const form = await writeOver({ status: 'ACTIVE' })
+    lockedByNow()
 
-    expect(form.alert()).toBe(LOCKED_NOTICE)
-    expect(written(form)[0]).toBe('¿Sabes SQL?')
+    await form.click('Pausar')
+
+    expect(kinds()).toEqual([
+      ['error', LOST],
+      ['success', 'Pausamos la oferta.'],
+    ])
+    expectSavedOnly(form)
+  })
+
+  it('lo mismo al descubrirlo porque otra pestaña la cambió', async () => {
+    const form = await writeOver({ status: 'ACTIVE' })
+    stored = { ...lockedByNow(), status: 'PAUSED' }
+
+    await form.click('Pausar')
+
+    expect(notices()).toEqual([LOST, 'Esta oferta ya había cambiado. Ahora está pausada.'])
+    expectSavedOnly(form)
+  })
+
+  it('sin nada escrito en las preguntas, que lleguen bloqueadas no avisa', async () => {
+    const form = await openJob({ status: 'ACTIVE', questions: SAVED })
+    lockedByNow()
+
+    await form.click('Pausar')
+
+    expect(notices()).toEqual(['Pausamos la oferta.'])
   })
 
   it.each([
-    [LOCKED, LOCKED_NOTICE],
-    [SERVER_ERROR, `${NO_QUESTIONS} Algo salió mal.`],
-  ])('si la persona ya se fue, se envían igual y el aviso sale aparte', async (error, notice) => {
+    ['Guardar cambios', KEPT],
+    ['Volver a publicar', UNPUBLISHED],
+  ])('«%s»: si la oferta vuelve bloqueada, no envía las preguntas', async (text, kept) => {
+    const form = await writeOver({ status: 'PAUSED' })
+    lockedByNow()
+
+    await form.click(text)
+
+    expect(updateJob).toHaveBeenCalledTimes(1)
+    expect(replaceQuestions).not.toHaveBeenCalled()
+    expect(changeJobStatus).not.toHaveBeenCalled()
+    expect(kinds()).toEqual([
+      ['error', LOST],
+      ['info', kept],
+    ])
+    expect(form.alert()).toBeNull()
+    expectSavedOnly(form)
+  })
+
+  it('con 409 queda bloqueado con las guardadas, sin volver a pedir la oferta', async () => {
+    vi.mocked(replaceQuestions).mockRejectedValueOnce(LOCKED)
+    const form = await writeOver({ status: 'PAUSED' })
+
+    await form.click('Volver a publicar')
+
+    expect(getJob).toHaveBeenCalledTimes(1)
+    expect(changeJobStatus).not.toHaveBeenCalled()
+    expect(notices()).toEqual([LOST, UNPUBLISHED])
+    expect(form.alert()).toBeNull()
+    expectSavedOnly(form)
+  })
+
+  it('si se guardaron pero se perdió la respuesta, al reintentar no avisa de más', async () => {
+    vi.mocked(replaceQuestions).mockImplementationOnce(async (_, input) => {
+      stored = { ...stored!, questions: asSaved(input.questions) }
+      throw OFFLINE
+    })
+    const form = await writeOver({ status: 'ACTIVE' })
+    await form.click('Guardar cambios')
+    lockedByNow()
+
+    await form.click('Guardar cambios')
+
+    expect(replaceQuestions).toHaveBeenCalledTimes(1)
+    expect(notices()).toEqual(['Guardamos los cambios.'])
+    expect(form.main.text()).toContain('¿Sabes SQL?')
+  })
+
+  it('guardar dos veces seguidas las envía una sola vez', async () => {
+    const form = await writeOver({ status: 'ACTIVE' })
+
+    await form.click('Guardar cambios')
+    await form.click('Guardar cambios')
+
+    expect(updateJob).toHaveBeenCalledTimes(2)
+    expect(replaceQuestions).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [
+      LOCKED,
+      [
+        ['error', LOST],
+        ['info', KEPT],
+      ],
+    ],
+    [SERVER_ERROR, [['error', `${NO_QUESTIONS} Algo salió mal.`]]],
+  ])('si la persona ya se fue, se envían igual y el aviso sale aparte', async (error, expected) => {
     const answer = deferred<JobOfferForEmployer>()
     vi.mocked(updateJob).mockReturnValueOnce(answer.promise)
     vi.mocked(replaceQuestions).mockRejectedValueOnce(error)
@@ -1345,6 +1422,6 @@ describe('preguntas', () => {
     await flushPromises()
 
     expect(replaceQuestions).toHaveBeenCalledTimes(1)
-    expect(toasts.value).toMatchObject([{ kind: 'error', message: notice }])
+    expect(kinds()).toEqual(expected)
   })
 })

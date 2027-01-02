@@ -45,10 +45,12 @@ async function move(index: number, step: Step) {
   target?.focus()
 }
 
-function remove(key: number) {
-  questions.value = questions.value.filter((q) => q.key !== key)
-  // The clicked button is gone, so keyboard users would lose their place.
-  void focus('[data-add-question]')
+function remove(index: number) {
+  const next = questions.value.filter((_, at) => at !== index)
+  questions.value = next
+  // The clicked button is gone. The one that takes its place keeps the person where they were.
+  const neighbour = next[index] ?? next.at(-1)
+  void focus(neighbour ? `[data-question="${neighbour.key}"] [data-remove]` : '[data-add-question]')
 }
 
 function onRequiredChange(key: number, event: Event) {
@@ -62,6 +64,7 @@ function onRequiredChange(key: number, event: Event) {
     <p class="mb-3 px-6 text-sm text-ink-muted lg:px-0">
       <template v-if="!locked">
         Quien postule las responderá antes de enviar. Puedes agregar hasta {{ MAX_JOB_QUESTIONS }}.
+        Desde la primera postulación ya no se pueden cambiar.
       </template>
       <template v-else-if="questions.length > 0">
         Ya recibiste postulaciones, así que las preguntas no se pueden cambiar.
@@ -135,8 +138,9 @@ function onRequiredChange(key: number, event: Event) {
                 <AppButton
                   variant="secondary"
                   class="grow-1!"
+                  data-remove
                   :aria-label="`Quitar pregunta ${index + 1}`"
-                  @click="remove(question.key)"
+                  @click="remove(index)"
                 >
                   Quitar
                 </AppButton>

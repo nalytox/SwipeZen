@@ -64,8 +64,7 @@ const ACTIONS: Record<JobStatus | 'NEW', { action: Action; label: string }[]> = 
   CLOSED: [],
 }
 
-// The questions go only if they changed.
-type Written = { offer: JobOfferInput; questions?: JobQuestionsInput }
+type Written = { offer: JobOfferInput; questions: JobQuestionsInput }
 
 // What to say when the offer was saved and the next step was not.
 const HALF_SAVED = {
@@ -80,8 +79,8 @@ const HALF_SAVED = {
   },
 }
 
-const LOCKED_NOTICE =
-  'Tu oferta quedó guardada, pero las preguntas siguen como estaban porque ya recibiste una postulación.'
+const LOST_QUESTIONS =
+  'Lo que escribiste en las preguntas de tu oferta no se guardó: ya recibiste una postulación.'
 
 type Page = {
   // Null until the first save.
@@ -159,16 +158,10 @@ async function run(action: Action) {
     ? current.drafts.map((draft) => ({ ...draft, error: undefined }))
     : questions.drafts
 
-  if (isPause || (input && questions.input)) {
-    // Decided before sending: the offer may come back locked, with other drafts, and the person
-    // still has to hear that theirs were not saved.
-    const changed = haveChanged(current.drafts, current.job?.questions ?? [])
-    const written =
-      !isPause && input
-        ? { offer: input, questions: changed ? questions.input : undefined }
-        : undefined
+  const written = input && questions.input && { offer: input, questions: questions.input }
+  if (isPause || written) {
     current.running = action
-    await send(current, action, written)
+    await send(current, action, isPause ? undefined : written)
     current.running = null
   }
   if (current !== page.value) return
@@ -192,9 +185,9 @@ async function send(current: Page, action: Action, written?: Written) {
       saved = await (saved ? updateJob(saved.id, written.offer) : createJob(written.offer))
       // All that is written is in it, as the API keeps it.
       current.form = toJobForm(saved)
-      await show(current, saved)
+      if (await show(current, saved)) return tellKept(action)
       // Before publishing, so that the offer is never seen without them.
-      if (written.questions) {
+      if (haveChanged(current.drafts, saved.questions)) {
         step = 'questions'
         receive(current, await replaceQuestions(saved.id, written.questions))
       }
@@ -206,8 +199,12 @@ async function send(current: Page, action: Action, written?: Written) {
     }
     toast.show(doneNotice(action, statusBefore, current.job?.status), 'success')
   } catch (error) {
-    if (saved && isQuestionsLocked(error)) return tellLocked(current, saved.id)
-    const context = step ? HALF_SAVED[step][isNoAnswer(error) ? 'unanswered' : 'failed'] : ''
+    if (saved && isQuestionsLocked(error)) {
+      receive(current, { ...saved, areQuestionsLocked: true })
+      return tellKept(action)
+    }
+    let context = step ? HALF_SAVED[step][isNoAnswer(error) ? 'unanswered' : 'failed'] : ''
+    if (step === 'questions' && action === 'publish') context += 'Todavía no la publicamos. '
     if (current === page.value) return explain(current, error, context)
     // On another screen, the notice has to say what it is about.
     const failed = action === 'pause' ? 'No pudimos pausar' : 'No guardamos'
@@ -215,15 +212,10 @@ async function send(current: Page, action: Action, written?: Written) {
   }
 }
 
-// Someone applied meanwhile. The offer is read again to show the questions that stay.
-async function tellLocked(current: Page, id: string) {
-  try {
-    receive(current, await getJob(id))
-  } catch {
-    // The notice is still true, and saving again reads it again.
-  }
-  if (current === page.value) current.apiError = LOCKED_NOTICE
-  else toast.show(LOCKED_NOTICE, 'error')
+// After the notice about the questions, this one says what did happen.
+function tellKept(action: Action) {
+  const notice = 'Guardamos lo demás.'
+  toast.show(action === 'publish' ? `${notice} Todavía no publicamos tu oferta.` : notice)
 }
 
 function doneNotice(action: Action, before?: JobStatus, after?: JobStatus): string {
@@ -236,24 +228,31 @@ function doneNotice(action: Action, before?: JobStatus, after?: JobStatus): stri
   return `${notice} Esta oferta ahora está ${describeStatus(after).toLowerCase()}`
 }
 
-function receive(current: Page, job: JobOfferForEmployer) {
+// True when it dropped written questions, which it tells by itself.
+function receive(current: Page, job: JobOfferForEmployer): boolean {
   if (current.job && current.form) {
     updateJobForm(current.form, toJobForm(current.job), toJobForm(job))
   }
   // Like the fields, the questions nobody touched follow the offer. Equal ones are not replaced,
   // which would take the focus from them.
-  const untouched = !haveChanged(current.drafts, current.job?.questions ?? [])
-  if ((untouched || job.areQuestionsLocked) && haveChanged(current.drafts, job.questions)) {
+  const isWritten = haveChanged(current.drafts, current.job?.questions ?? [])
+  const isDifferent = haveChanged(current.drafts, job.questions)
+  if ((!isWritten || job.areQuestionsLocked) && isDifferent) {
     current.drafts = toDrafts(job.questions)
   }
   current.job = job
+  const isLost = isWritten && isDifferent && job.areQuestionsLocked
+  if (isLost) toast.show(LOST_QUESTIONS, 'error')
+  return isLost
 }
 
-async function show(current: Page, job: JobOfferForEmployer) {
-  receive(current, job)
-  if (current !== page.value || current.leaving || props.id === job.id) return
-  // Replaced, so that going back does not open the empty form again.
-  await router.replace({ name: 'employer.job.edit', params: { id: job.id } })
+async function show(current: Page, job: JobOfferForEmployer): Promise<boolean> {
+  const isLost = receive(current, job)
+  if (current === page.value && !current.leaving && props.id !== job.id) {
+    // Replaced, so that going back does not open the empty form again.
+    await router.replace({ name: 'employer.job.edit', params: { id: job.id } })
+  }
+  return isLost
 }
 
 async function explain(current: Page, error: unknown, context: string) {

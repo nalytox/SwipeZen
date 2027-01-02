@@ -45,7 +45,8 @@ describe('editor de preguntas', () => {
 
     expect(wrapper.get('h2').text()).toBe('Preguntas Sí/No')
     expect(wrapper.text()).toContain(
-      'Quien postule las responderá antes de enviar. Puedes agregar hasta 10.',
+      'Quien postule las responderá antes de enviar. Puedes agregar hasta 10. ' +
+        'Desde la primera postulación ya no se pueden cambiar.',
     )
   })
 
@@ -105,8 +106,8 @@ describe('editor de preguntas', () => {
     expect(document.activeElement).toBe(button(focused).element)
   })
 
-  it('quita solo la pregunta elegida y lleva el foco a «Agregar pregunta»', async () => {
-    const { wrapper, button, texts, checked, write, press } = mountEditor()
+  it('quita solo la pregunta elegida', async () => {
+    const { wrapper, texts, checked, write, press } = mountEditor()
     await write('Uno', 'Dos', 'Tres')
     await wrapper.findAll('input[type="checkbox"]')[2]!.setValue(false)
 
@@ -114,7 +115,19 @@ describe('editor de preguntas', () => {
 
     expect(texts()).toEqual(['Uno', 'Tres'])
     expect(checked()).toEqual([true, false])
-    expect(document.activeElement).toBe(button('Agregar pregunta').element)
+  })
+
+  it.each([
+    ['la que ocupa su lugar', ['Uno', 'Dos', 'Tres'], 2, 'Quitar pregunta 2'],
+    ['la nueva última', ['Uno', 'Dos', 'Tres'], 3, 'Quitar pregunta 2'],
+    ['«Agregar pregunta» si no queda ninguna', ['Uno'], 1, 'Agregar pregunta'],
+  ])('al quitar, el foco va a %s', async (_, texts, number, focused) => {
+    const { button, write, press } = mountEditor()
+    await write(...texts)
+
+    await press(`Quitar pregunta ${number}`)
+
+    expect(document.activeElement).toBe(button(focused).element)
   })
 
   it('no deja pasar de 10 preguntas', async () => {
