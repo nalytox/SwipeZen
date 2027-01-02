@@ -4,4 +4,6 @@
     <string name="title_activity_main">SwipeZen</string>
     <string name="package_name">cl.swipezen.app</string>
     <string name="custom_url_scheme">cl.swipezen.app</string>
+    <string name="dialog_accept">Aceptar</string>
+    <string name="dialog_cancel">Cancelar</string>
 </resources>
