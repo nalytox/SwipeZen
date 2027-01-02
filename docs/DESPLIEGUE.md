@@ -83,7 +83,7 @@ Es `DATABASE_URL`. Trae la clave: no la pegues en un chat, un PR ni un archivo d
 | Variable | Valor |
 |---|---|
 | `DATABASE_URL` | La de Neon, sin `-pooler` |
-| `WEB_ORIGIN` | `https://<nombre>.onrender.com`, sin barra al final. Va en los enlaces de los correos. Se confirma en el punto 6 |
+| `WEB_ORIGIN` | `https://<nombre>.onrender.com`, sin barra al final. Va en los enlaces de los correos. Se confirma en el punto 6. Para usar también la app Android, agrega `,https://localhost` al final |
 | `JWT_ACCESS_SECRET` | Uno nuevo: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `TRUST_PROXY_HOPS` | `1` para partir; se ajusta en el paso 5 |
 | `MAIL_TRANSPORT` | `memory`, o `smtp` con las del paso 6 |
