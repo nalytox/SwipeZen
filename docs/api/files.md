@@ -64,7 +64,7 @@ No hay un endpoint general: cada módulo tiene el suyo, y todos comparten el for
 - Los límites de peso valen para el archivo que llega. Una imagen se vuelve a comprimir al limpiarla, y lo guardado puede pesar más de 3 MB.
 - También se rechaza, como una imagen dañada, un archivo hecho para ocupar a la API: un JPEG de más de 100 pasadas o un WebP de más de 1000 cuadros. Una foto progresiva normal tiene unas 10 pasadas. Se cuentan las marcas de pasada o de cuadro en todo el archivo, también en los metadatos y después del final.
 - La API abre las imágenes de a una, para no quedarse sin memoria ni frenar el ingreso. Si ya hay 10 esperando, responde 429 enseguida.
-- Cada cuenta puede subir 30 archivos cada 15 minutos, sumando todos los tipos y también los intentos que fallan.
+- Cada cuenta puede subir 30 archivos cada 15 minutos, sumando todos los tipos y también los intentos que fallan. A la vez, a lo más 3: cada archivo se arma en memoria.
 - `COMPANY_IMAGE`, la imagen de la empresa (D-028), se sube con `POST /employers/me/image` ([employers.md](employers.md)).
 - Errores: 400 VALIDATION_ERROR (sin archivo, con el formulario mal armado, o una imagen dañada o con demasiados píxeles: el mensaje dice cuál) · 413 FILE_TOO_LARGE · 415 UNSUPPORTED_FILE_TYPE · 429 RATE_LIMITED
 

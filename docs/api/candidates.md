@@ -163,6 +163,7 @@ HTTP/1.1 200 OK
 - Rol: CANDIDATE
 - Body: `ExperienceInput`
 - 201: `Experience`
+- A lo más 50 por perfil. Pasado el tope, 400 VALIDATION_ERROR.
 - Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil)
 - Ejemplo:
 
@@ -272,6 +273,7 @@ HTTP/1.1 200 OK
 - Rol: CANDIDATE
 - Body: `EducationInput`
 - 201: `Education`
+- A lo más 50 por perfil. Pasado el tope, 400 VALIDATION_ERROR.
 - Errores: 400 VALIDATION_ERROR · 401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND (aún no llena su perfil)
 - Ejemplo:
 
