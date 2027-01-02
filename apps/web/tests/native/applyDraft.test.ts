@@ -20,7 +20,9 @@ const router = createRouter({
   routes: [{ path: '/', component: { template: '<p />' } }],
 })
 
-function openApp(id = '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13') {
+const USER_ID = '9d3f7a10-52c4-4e8b-a6f1-0b2c4d6e8f13'
+
+function openApp(id = USER_ID) {
   setActivePinia(createPinia())
   startNativeApp(router)
   const auth = useAuthStore()
@@ -73,6 +75,37 @@ describe('el borrador de una postulación en la app', () => {
     openApp('1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f')
     await nextTick()
     expect(localStorage.length).toBe(0)
+  })
+
+  describe('sin cerrar la app', () => {
+    async function signInAndWrite() {
+      const user = { id: USER_ID, email: 'rocio@example.com', role: 'CANDIDATE' as const }
+      vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'token', user })
+      const { auth, draft } = openApp()
+      const signIn = async () => {
+        await auth.login({ email: user.email, password: 'una-clave-larga' })
+        await nextTick()
+      }
+      await signIn()
+      draft().save(DRAFT)
+      return { auth, draft, signIn }
+    }
+
+    it('espera a que ingrese de nuevo si la sesión vence', async () => {
+      const { auth, draft, signIn } = await signInAndWrite()
+      auth.accessToken = null
+      auth.user = null
+      await nextTick()
+      await signIn()
+      expect(draft().initial).toEqual(DRAFT)
+    })
+
+    it('no vuelve al ingresar después de cerrar sesión', async () => {
+      const { auth, draft, signIn } = await signInAndWrite()
+      await auth.logout()
+      await signIn()
+      expect(draft().initial).toBeUndefined()
+    })
   })
 
   it('se queda si la sesión no se pudo cerrar', async () => {
