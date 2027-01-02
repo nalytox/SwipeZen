@@ -11,6 +11,11 @@ export function isNoAnswer(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 0
 }
 
+// Someone applied, and from then on the questions stay as they are.
+export function isQuestionsLocked(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === 'QUESTIONS_LOCKED'
+}
+
 // The offer is not as this page shows it: another tab changed it or deleted it.
 export function isOutdated(error: unknown): boolean {
   const isWrongStatus = error instanceof ApiRequestError && error.code === 'INVALID_JOB_STATUS'

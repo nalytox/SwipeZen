@@ -139,6 +139,10 @@ test('se escribe y se publica solo con el teclado', async ({ page, company }) =>
     else if (await isList(control)) await chooseWithArrows(control, value)
     else await page.keyboard.type(value)
     await page.keyboard.press('Tab')
+    if (label === 'Abierta a inclusión laboral') {
+      await expect(button(page, 'Agregar pregunta')).toBeFocused()
+      await page.keyboard.press('Tab')
+    }
   }
   await expect(button(page, 'Borrador')).toBeFocused()
   await page.keyboard.press('Tab')
