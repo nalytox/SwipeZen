@@ -230,3 +230,25 @@ CREATE CONSTRAINT TRIGGER matches_require_match_status
 - **Motivo:** las láminas `candidato/09` y `empresa/05` muestran el correo y el teléfono en la lista. Sin esto, cada pantalla tendría que pedir un detalle por Match.
 - **Privacidad:** no cambia quién ve qué. La lista trae solo Matches propios, y quien participa en uno ya podía ver ese contacto en su detalle. Sigue valiendo D-020.
 - **Qué hay que cambiar:** `list`, en `modules/matches/`, su test "sin contacto" y `docs/api/matches.md`. Lo hace el carril B. A4.2 y B4.4 dependen de ese cambio.
+
+### D-034 · Un solo servicio para la demo
+- **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
+- **Decisión:** una imagen de Docker entrega la API y la web desde el mismo dominio, aplica las migraciones al partir y corre sin privilegios. Los pasos están en `docs/DESPLIEGUE.md`.
+- **Motivo:** la cookie de sesión es `SameSite=Lax`. Con dominios distintos, cada recarga cierra la sesión.
+- **Límites:** el seed no corre en la imagen, y fuera de localhost la sesión necesita https.
+- **Falta decidir:** dónde alojarla, y qué ofertas y cuentas se ven en la demo.
+
+### D-035 · Sesión: login cruzado y limpieza
+- **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe, de las notas de Arnaldo.
+- **Decisión:** un login revisado con una contraseña que cambió entre medio responde 401 y no abre sesión. Las sesiones y los enlaces vencidos se borran al crear otros, sin tareas programadas.
+- **Motivo:** así, restablecer la contraseña cierra todas las sesiones (D-023).
+
+### D-036 · Límites de las subidas
+- **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe, de las notas de Arnaldo.
+- **Decisión:** las imágenes se guardan derechas, sin metadatos y en un solo cuadro. El tope es de 25 megapíxeles, y menor en los formatos que ocupan más memoria al abrirlos. Cada cuenta puede subir 30 archivos cada 15 minutos. Las imágenes se procesan de a una, con 10 en espera.
+- **Motivo:** una foto de celular puede traer la ubicación, y una imagen enorme puede agotar la memoria del servidor.
+
+### D-037 · Archivos en S3
+- **Fecha:** 2026-12-29 · **Origen:** pedido de Felipe.
+- **Decisión:** con `STORAGE_PROVIDER=s3`, los archivos van a un bucket privado. La API los sigue entregando y revisa el permiso. No hay enlaces directos al bucket.
+- **Motivo:** el servicio de la demo puede perder su disco al reiniciar, y un CV no puede quedar en un enlace público.
