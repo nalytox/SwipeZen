@@ -21,9 +21,11 @@ import { useToast } from '../../../composables/useToast'
 import { useUpload } from '../../../composables/useUpload'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage } from '../../auth/formErrors'
+import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { cropPhoto, freeAxis, openPhoto, shapeFor } from './imageCrop'
 import ImagePicker from './ImagePicker.vue'
 import PhotoSlider from './PhotoSlider.vue'
+import { useCloseOnBack } from './useCloseOnBack'
 
 const props = defineProps<{ profile: EmployerProfile; newPhoto: File | null }>()
 const emit = defineEmits<{ updated: [profile: EmployerProfile]; cancel: [] }>()
@@ -46,6 +48,23 @@ const sending = ref<'save' | 'remove' | null>(null)
 const error = ref<string | null>(null)
 
 const root = useTemplateRef<HTMLElement>('root')
+
+// What there is to lose here is a photo that was chosen and not saved.
+const isSending = computed(() => sending.value !== null)
+const canDiscard = useUnsavedChanges(
+  {
+    get hasNewPhoto() {
+      return photo.value !== null
+    },
+  },
+  isSending,
+)
+useCloseOnBack({
+  submitting: isSending,
+  canDiscard,
+  close: () => emit('cancel'),
+  hasSheet: true,
+})
 
 const isSquare = computed(() => shape.value === 'SQUARE')
 const axis = computed(() => photo.value && freeAxis(photo.value.bitmap, shape.value))

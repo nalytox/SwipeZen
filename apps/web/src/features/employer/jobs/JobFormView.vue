@@ -34,11 +34,19 @@ import SplitCard from '../../../components/ui/SplitCard.vue'
 import { useToast } from '../../../composables/useToast'
 import FormAlert from '../../auth/FormAlert.vue'
 import { apiErrorMessage, type FieldErrors } from '../../auth/formErrors'
+import { useUnsavedChanges } from '../../candidate/profile/useUnsavedChanges'
 import { describeStatus } from '../format'
 import JobActions from './JobActions.vue'
 import { apiFieldErrors, isNoAnswer, isNotFound, isOutdated, isQuestionsLocked } from './jobErrors'
 import JobFields from './JobFields.vue'
-import { checkJobForm, emptyJobForm, toJobForm, updateJobForm, type JobForm } from './jobForm'
+import {
+  checkJobForm,
+  emptyJobForm,
+  isJobFormChanged,
+  toJobForm,
+  updateJobForm,
+  type JobForm,
+} from './jobForm'
 import JobQuestionsEditor from './JobQuestionsEditor.vue'
 import { checkQuestions, haveChanged, toDrafts, type DraftQuestion } from './jobQuestions'
 
@@ -87,6 +95,8 @@ type Page = {
   // Null until the first save.
   job: JobOfferForEmployer | null
   form: JobForm | null
+  // What a new offer starts with.
+  blank: JobForm | null
   drafts: DraftQuestion[]
   missing: 'job' | 'profile' | null
   loadError: string | null
@@ -95,12 +105,14 @@ type Page = {
   running: Action | null
   // On the way to another screen.
   leaving: boolean
+  deleted: boolean
 }
 
 function emptyPage(): Page {
   return reactive<Page>({
     job: null,
     form: null,
+    blank: null,
     drafts: [],
     missing: null,
     loadError: null,
@@ -108,6 +120,7 @@ function emptyPage(): Page {
     apiError: null,
     running: null,
     leaving: false,
+    deleted: false,
   })
 }
 
@@ -135,7 +148,13 @@ async function load() {
   const current = (page.value = emptyPage())
   try {
     const job = id ? await getJob(id) : null
-    current.form = job ? toJobForm(job) : emptyJobForm((await getOwnProfile()).companyName)
+    if (job) {
+      current.form = toJobForm(job)
+    } else {
+      const { companyName } = await getOwnProfile()
+      current.blank = emptyJobForm(companyName)
+      current.form = emptyJobForm(companyName)
+    }
     current.drafts = toDrafts(job?.questions ?? [])
     current.job = job
   } catch (error) {
@@ -143,6 +162,25 @@ async function load() {
     else current.loadError = apiErrorMessage(error)
   }
 }
+
+// Something written that is not saved. A closed or deleted offer has nothing left to save.
+function hasUnsaved(): boolean {
+  const { job, form, blank, drafts, missing, deleted } = page.value
+  const saved = job ? toJobForm(job) : blank
+  if (!form || !saved || missing || deleted || job?.status === 'CLOSED') return false
+  return isJobFormChanged(form, saved) || haveChanged(drafts, job?.questions ?? [])
+}
+
+// An object that says whether there is something to lose, because here the offer it is compared with
+// arrives later and changes with each save.
+useUnsavedChanges(
+  {
+    get hasUnsaved() {
+      return hasUnsaved()
+    },
+  },
+  computed(() => page.value.running !== null),
+)
 
 async function run(action: Action) {
   const current = page.value
@@ -315,6 +353,11 @@ async function onClosed(job: JobOfferForEmployer) {
   await focusTitle()
 }
 
+function onDeleted() {
+  page.value.deleted = true
+  void router.replace({ name: 'employer.home' })
+}
+
 async function onOutdated({ id }: JobOfferForEmployer) {
   await reload(page.value, id)
   await focusTitle()
@@ -413,7 +456,7 @@ onBeforeUnmount(() => {
       :disabled="page.running !== null"
       @closed="onClosed"
       @outdated="onOutdated(page.job)"
-      @deleted="router.replace({ name: 'employer.home' })"
+      @deleted="onDeleted"
     />
   </div>
 </template>

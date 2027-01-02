@@ -93,6 +93,11 @@ export function updateJobForm(form: JobForm, before: JobForm, after: JobForm) {
   Object.assign(form, Object.fromEntries(untouched))
 }
 
+export function isJobFormChanged(form: JobForm, saved: JobForm): boolean {
+  const old = new Map(Object.entries(saved))
+  return Object.entries(form).some(([key, value]) => value !== old.get(key))
+}
+
 // An offer older than D-028 may bring something else, or nothing: then it has to be chosen.
 function listed(list: readonly string[], value: string | null): string {
   return value !== null && list.includes(value) ? value : ''
