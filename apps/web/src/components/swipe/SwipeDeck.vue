@@ -105,8 +105,8 @@ watch(
     const wasInDeck = root.value?.contains(focused) ?? false
     await nextTick()
     readTitle()
+    announcement.value = ''
     if (id === undefined) {
-      announcement.value = ''
       if (wasInDeck) emptyEl.value?.focus()
     } else if (wasOnContent) {
       card.value?.focus()

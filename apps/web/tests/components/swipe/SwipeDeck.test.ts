@@ -472,6 +472,26 @@ describe('SwipeDeck', () => {
       expect(live()).toBe('')
     })
 
+    it('sin haber decidido nada, un cambio de la lista no se anuncia', async () => {
+      const { wrapper, live } = mountTitled()
+      await wrapper.setProps({ items: [{ id: 'otra', title: 'Otra' }] })
+      await flushPromises()
+      expect(topCard(wrapper).text()).toBe('Otra')
+      expect(live()).toBe('')
+    })
+
+    it('si la lista cambia con el foco en la tarjeta, no queda el anuncio anterior', async () => {
+      const { wrapper, live } = mountTitled()
+      await wrapper.findAll('button')[0]!.trigger('click')
+      await flushPromises()
+      expect(live()).toBe('Tarjeta actual: Segunda')
+
+      ;(topCard(wrapper).element as HTMLElement).focus()
+      await wrapper.setProps({ items: [{ id: 'otra', title: 'Otra' }] })
+      await flushPromises()
+      expect(live()).toBe('')
+    })
+
     it('dos tarjetas con el mismo título se anuncian las dos', async () => {
       const { wrapper, live } = mountTitled(['Cajera', 'Garzón', 'Garzón'])
       await wrapper.findAll('button')[0]!.trigger('click')
