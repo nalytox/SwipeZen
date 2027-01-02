@@ -1010,6 +1010,18 @@ describe('cerrar y eliminar', () => {
     },
   )
 
+  it.each([
+    ['con postulaciones, dice', true],
+    ['sin postulaciones, no dice', false],
+  ])('al eliminar una oferta %s qué pasa con quienes esperan', async (_case, hasApplications) => {
+    const { dialog, click } = await openJob({ areQuestionsLocked: hasApplications })
+
+    await click('Eliminar oferta')
+
+    const warning = 'Quienes aún esperan tu respuesta quedarán como no seleccionados.'
+    expect(dialog().text().includes(warning)).toBe(hasApplications)
+  })
+
   it('si falla lo dice ahí mismo y se puede reintentar', async () => {
     vi.mocked(deleteJob).mockRejectedValueOnce(OFFLINE)
     const { click, alert, path } = await openJob()
