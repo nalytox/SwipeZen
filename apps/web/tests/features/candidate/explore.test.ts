@@ -411,6 +411,18 @@ describe('filtros puestos', () => {
     expect(topCard().text()).toContain('Cargo 2')
   })
 
+  it('al decidir la última con filtros también deja cambiarlos o quitarlos', async () => {
+    vi.mocked(getFeed).mockResolvedValueOnce(page(cards(1)))
+    const { main, click, link, router } = await mountExplore('/candidato?area=Salud')
+    await click('Descartar')
+    expect(main.get('h2').text()).toBe('Por ahora es todo')
+    expect(main.text()).toContain('Viste todas las ofertas con estos filtros.')
+    expect(link('Cambiar filtros')!.attributes('href')).toContain('filtros=1')
+
+    await click('Quitar filtros')
+    expect(router.currentRoute.value.fullPath).toBe('/candidato')
+  })
+
   it('una decisión que falla tras cambiar los filtros devuelve la tarjeta', async () => {
     const answer = deferred<void>()
     vi.mocked(swipeOffer).mockReturnValueOnce(answer.promise)
