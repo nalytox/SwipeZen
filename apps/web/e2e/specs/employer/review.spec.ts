@@ -129,6 +129,7 @@ test('desde el detalle: aceptar y rechazar quedan guardados', async ({ page, com
 
   await page.getByRole('link', { name: 'Volver a postulantes' }).click()
   await expect(onCard(page)).toHaveText(bruno!.name)
+  await pauseBetweenClicks(page)
   await openDetail(bruno!.name)
   await expect(button(page, 'Ver su CV')).toBeVisible()
   await button(page, 'Rechazar').click()
@@ -203,6 +204,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     expect(await statusOf(page, bruno!)).toBe('PENDING')
     await page.reload()
     await expect(onCard(page)).toHaveText(bruno!.name)
+    await pauseBetweenClicks(page)
 
     // After the last one, the second click would land on the link that leaves the screen.
     await rejectTwice()
