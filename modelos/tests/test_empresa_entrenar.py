@@ -84,14 +84,40 @@ def test_rare_marks_weigh_more():
         entrenar.class_weights(["cumple", "no"])
 
 
-def test_training_resumes_from_the_last_complete_checkpoint(tmp_path):
+FILES = ("trainer_state.json", "model.safetensors", "optimizer.pt", "scheduler.pt", "rng_state.pth")
+
+
+def checkpoint(folder, step, without=None, empty=None):
+    path = folder / f"checkpoint-{step}"
+    path.mkdir()
+    for name in FILES:
+        if name != without:
+            (path / name).write_text("" if name == empty else "x")
+    return str(path)
+
+
+def test_training_resumes_from_the_last_complete_checkpoint(tmp_path, capsys):
     assert entrenar.last_checkpoint(tmp_path / "no-existe") is None
-    for step, complete in ((50, True), (100, True), (900, False)):
-        folder = tmp_path / f"checkpoint-{step}"
-        folder.mkdir()
-        if complete:
-            (folder / "trainer_state.json").write_text("{}")
-    assert entrenar.last_checkpoint(tmp_path) == str(tmp_path / "checkpoint-100")
+    checkpoint(tmp_path, 50)
+    last = checkpoint(tmp_path, 100)
+    assert entrenar.last_checkpoint(tmp_path) == last
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("name", FILES)
+@pytest.mark.parametrize("damage", ["without", "empty"])
+def test_a_half_uploaded_checkpoint_is_skipped_and_named(tmp_path, capsys, damage, name):
+    good = checkpoint(tmp_path, 100)
+    checkpoint(tmp_path, 900, **{damage: name})
+    assert entrenar.last_checkpoint(tmp_path) == good
+    printed = capsys.readouterr().out
+    assert "checkpoint-900" in printed and name in printed and "checkpoint-100" in printed
+
+
+def test_without_any_complete_checkpoint_it_starts_over_and_says_so(tmp_path, capsys):
+    checkpoint(tmp_path, 100, empty="optimizer.pt")
+    assert entrenar.last_checkpoint(tmp_path) is None
+    assert "desde el principio" in capsys.readouterr().out
 
 
 def labeled(**changes):

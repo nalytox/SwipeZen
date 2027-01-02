@@ -131,12 +131,36 @@ def class_weights(marks):
     return [len(marks) / (len(MARKS) * count[mark]) for mark in MARKS]
 
 
+# Lo que Trainer necesita para retomar. Drive puede dejar un punto a medio subir.
+_CHECKPOINT_FILES = (
+    "trainer_state.json", "model.safetensors", "optimizer.pt", "scheduler.pt", "rng_state.pth",
+)
+
+
+def _missing(checkpoint):
+    return [
+        name
+        for name in _CHECKPOINT_FILES
+        if not (checkpoint / name).is_file() or not (checkpoint / name).stat().st_size
+    ]
+
+
 def last_checkpoint(folder):
-    """El punto guardado más avanzado. Uno cortado a medias no trae trainer_state.json."""
-    complete = [path.parent for path in Path(folder).glob("checkpoint-*/trainer_state.json")]
-    if not complete:
-        return None
-    return str(max(complete, key=lambda path: int(path.name.split("-")[1])))
+    """El punto guardado completo más avanzado, o None."""
+    newest_first = sorted(
+        Path(folder).glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]), reverse=True
+    )
+    skipped = []
+    for checkpoint in newest_first:
+        absent = _missing(checkpoint)
+        if not absent:
+            if skipped:
+                print(f"{', '.join(skipped)}. Se sigue desde {checkpoint.name}.")
+            return str(checkpoint)
+        skipped.append(f"{checkpoint.name} está incompleto (falta o pesa cero: {', '.join(absent)})")
+    if skipped:
+        print(f"{', '.join(skipped)}. Se entrena desde el principio.")
+    return None
 
 
 def train(training, validation, folder, **overrides):
