@@ -17,3 +17,7 @@ it('otra pantalla parte desde arriba', () => {
 it('si solo cambia la consulta, la página se queda donde está', () => {
   expect(scrollFrom('/candidato?filtros=1', '/candidato?filtros=1&modalidad=remoto')).toBe(false)
 })
+
+it('pulsar en el menú la entrada en la que ya se está vuelve arriba', () => {
+  expect(scrollFrom('/empresa/matches', '/empresa/matches')).toEqual({ top: 0 })
+})
