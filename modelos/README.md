@@ -100,6 +100,8 @@ Dice cuántas marcas están bien del total y por tipo de marca, y avisa fila por
 
 Son 400 parejas de oferta y persona que Arnaldo y Felipe etiquetan a mano. Hay 100 que marcan los dos, cada uno por su lado, para ver cuánto coinciden. Las otras 300 se reparten, 150 para cada uno. No se usa ninguna IA: ni para proponer requisitos ni para marcar, tampoco la de Excel o Google Sheets.
 
+En total son 250 parejas por persona. A 3 minutos cada una serían unas 12 horas y media, aunque no está medido. Conviene repartirlo en varios días.
+
 Se hace después de correr `1_inventar.ipynb` completo. El paso 1 avisa si en `datos/examen/` hay menos de 80 ofertas o de 240 perfiles. Si el cuaderno terminó con errores, córrelo de nuevo: las ofertas y perfiles que aparezcan después de armar las planillas no entran.
 
 Los cuatro comandos no necesitan GPU ni instalar nada. Si `datos/` está en tu Drive, en [Colab](https://colab.research.google.com) crea un cuaderno nuevo, pega esto en una celda y córrela:
@@ -149,7 +151,7 @@ Al lado de cada experiencia aparece cuánto duró. Si dos se cruzan en el tiempo
 python -m comun.examen comparar
 ```
 
-Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez.
+Si falta algo o hay una palabra que no corresponde, dice en qué fila y no escribe nada. Muestra hasta 30 por planilla. Si está completo, muestra en cuántas marcas coinciden y el kappa de Cohen (1 es coincidir en todo y 0, lo mismo que al azar), y deja `desacuerdos.csv`. Conversen cada fila, escriban lo acordado en `acuerdo` y corran el comando otra vez. Si después corrigen una marca, lo que ya acordaron se mantiene.
 
 Háganlo antes de seguir, porque las que faltan las mira una sola persona y los dos tienen que marcar con el mismo criterio. Como guía, un kappa de 0,6 o más suele contarse como un buen acuerdo. Con menos, conviene aclarar primero en qué leen distinto.
 
@@ -164,8 +166,6 @@ python -m comun.examen unir
 ```
 
 Revisa también las planillas propias y deja `examen.jsonl`. Una en blanco o con errores detiene todo y dice qué falta.
-
-Entre las dos planillas son 250 parejas por persona. No está medido cuánto demora: a 3 minutos por pareja serían unas 12 horas y media cada uno, 5 en las comunes y 7 y media en las propias. Conviene repartirlo en varios días.
 
 En `sin_nivel.csv` quedan las parejas que caen en algo de "Por decidir": no entran al examen. Cuando lo decidan y el código cambie, basta con correr `unir` de nuevo, sin volver a marcar.
 

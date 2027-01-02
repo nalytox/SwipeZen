@@ -117,6 +117,12 @@ def test_no_sheet_is_ever_overwritten(sheets):
     (sheets / "propias_felipe.csv").unlink()
     assert run(sheets, "parejas") == 0
     assert not (sheets / "propias_felipe.csv").exists()
+    # Con otras parejas, los acuerdos de antes caerían donde no corresponde.
+    for name in PAIR_FILES:
+        (sheets / name).unlink(missing_ok=True)
+    (sheets / "desacuerdos.csv").write_text("x\n")
+    assert run(sheets, "parejas") == 0
+    assert not any((sheets / name).exists() for name in PAIR_FILES)
 
 
 @pytest.mark.parametrize(
@@ -271,32 +277,73 @@ def test_the_common_ones_are_compared_before_marking_the_rest(sheets, capsys):
     assert run(sheets, "comparar") == 0
     output = capsys.readouterr().out
     assert "9 de 9" in output and "propias_" in output
+    # Coincidir en todo es raro: lo más probable es que una sea copia de la otra.
+    assert "las mismas respuestas" in output
     assert not (sheets / "examen.jsonl").exists()
 
 
-def test_the_exam_waits_for_the_ones_of_each_person(sheets, capsys):
+def copy_first(rows):
+    rows.append({**rows[0], "marca": "no"})
+
+
+def from_another_sheet(rows):
+    rows.append({**rows[0], "pareja": "p999"})
+
+
+@pytest.mark.parametrize("name", examen.LABELERS)
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        (lambda rows: rows[0].update(marca=""), "falta la marca"),
+        (lambda rows: rows.pop(), "falta la fila"),
+        (copy_first, "está repetida"),
+        (from_another_sheet, "no corresponde"),
+    ],
+)
+def test_the_exam_waits_for_the_ones_of_each_person(sheets, capsys, name, damage, message):
     fill_sheet(sheets, "arnaldo")
     fill_sheet(sheets, "felipe")
-    fill_sheet(sheets, "arnaldo", sheet="propias")
+    fill_own(sheets)
+    fill_sheet(sheets, name, sheet="propias", edit=damage)
     capsys.readouterr()
     assert run(sheets, "unir") == 1
-    output = capsys.readouterr().out
-    assert "propias_felipe.csv, fila 2" in output and "falta la marca" in output
-    assert "propias_arnaldo.csv" not in output
+    printed = capsys.readouterr().out
+    assert f"propias_{name}.csv" in printed and message in printed
+    other = next(each for each in examen.LABELERS if each != name)
+    assert f"propias_{other}.csv" not in printed
     assert not (sheets / "examen.jsonl").exists()
 
 
-def test_a_sheet_left_blank_does_not_list_every_row(tmp_path, offer, profile, capsys):
+@pytest.fixture
+def bigger(tmp_path, offer, profile):
+    """Con doce parejas en común: 36 marcas."""
     save_exam(tmp_path, offer, profile, occupations=6)
     run(tmp_path, "requisitos")
     fill_requirements(tmp_path)
     run(tmp_path, "parejas")
+    return tmp_path
+
+
+def test_a_blank_sheet_does_not_hide_the_mistakes_of_the_other(bigger, capsys):
+    fill_sheet(bigger, "felipe", edit=lambda rows: rows[4].update(marca="quizás"))
     capsys.readouterr()
-    assert run(tmp_path, "comparar") == 1
+    assert run(bigger, "comparar") == 1
     lines = capsys.readouterr().out.splitlines()
-    # De 12 parejas en común: 2 planillas de 36 marcas, más el rubro y los años.
-    assert len(lines) == 32
-    assert lines[-2:] == ["Y 90 más.", "No se escribió nada."]
+    # Faltan 36 marcas, 12 rubros y 12 años.
+    assert len(lines) == 33 and lines[30] == "comunes_arnaldo.csv: y 30 más."
+    assert lines[31].startswith("comunes_felipe.csv, fila 6") and "quizás" in lines[31]
+    assert lines[32] == "No se escribió nada."
+
+
+def test_many_pending_disagreements_are_not_all_listed(bigger, capsys):
+    fill_sheet(bigger, "arnaldo")
+    fill_sheet(bigger, "felipe", mark="no")
+    run(bigger, "comparar")
+    capsys.readouterr()
+    assert run(bigger, "comparar") == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert sum(line.startswith("desacuerdos.csv, fila") for line in lines) == 30
+    assert "desacuerdos.csv: y 6 más." in lines
 
 
 def test_equal_sheets_make_the_exam_at_once(sheets, capsys):
@@ -359,6 +406,7 @@ def test_disagreements_are_resolved_together(sheets, capsys):
     assert run(sheets, "comparar") == 0
     output = capsys.readouterr().out
     assert "8 de 9" in output and "Kappa de Cohen: 0.00" in output
+    assert "las mismas respuestas" not in output and "Listas" not in output
     assert not (sheets / "examen.jsonl").exists()
     path = sheets / "desacuerdos.csv"
     rows = read_csv(path)
@@ -397,6 +445,67 @@ def test_a_later_change_keeps_the_agreements_already_made(sheets):
     assert run(sheets, "unir") == 0
     assert not (sheets / "examen.jsonl").exists()
     assert [row["acuerdo"] for row in read_csv(path)] == ["no", ""]
+
+
+def agree_on_all(folder, answer="no"):
+    rows = read_csv(folder / "desacuerdos.csv")
+    for row in rows:
+        row["acuerdo"] = answer if row["tipo"] in ("obligatorio", "deseable") else row["felipe"]
+    write_csv(folder / "desacuerdos.csv", rows)
+
+
+def test_an_agreement_outlives_a_corrected_mark_or_the_sheets_swapped(sheets):
+    fill_sheet(sheets, "arnaldo")
+    fill_sheet(sheets, "felipe", mark="no")
+    fill_own(sheets)
+    run(sheets, "comparar")
+    agree_on_all(sheets, "parecido")
+
+    fill_sheet(sheets, "arnaldo", mark="no")
+    fill_sheet(sheets, "felipe")
+    assert run(sheets, "comparar") == 0
+    rows = read_csv(sheets / "desacuerdos.csv")
+    assert {(row["arnaldo"], row["felipe"], row["acuerdo"]) for row in rows} == {
+        ("no", "cumple", "parecido")
+    }
+
+    # La primera ahora coincide. Lo acordado queda guardado, por si fue un error.
+    fill_sheet(sheets, "felipe", edit=lambda rows: rows[0].update(marca="no"))
+    assert run(sheets, "unir") == 0
+    assert result(sheets)[0]["marks"][0]["mark"] == "no"
+    fill_sheet(sheets, "felipe")
+    assert run(sheets, "unir") == 0
+    assert result(sheets)[0]["marks"][0]["mark"] == "parecido"
+
+
+def test_their_own_columns_stay_when_the_sheet_is_rewritten(sheets):
+    fill_sheet(sheets, "arnaldo")
+    fill_sheet(sheets, "felipe", edit=lambda rows: rows[0].update(marca="no"))
+    run(sheets, "comparar")
+    path = sheets / "desacuerdos.csv"
+    write_csv(path, [{**row, "notas": "lo vimos el lunes"} for row in read_csv(path)])
+    fill_sheet(sheets, "felipe", edit=lambda rows: [r.update(marca="no") for r in rows[:2]])
+    run(sheets, "comparar")
+    assert [row["notas"] for row in read_csv(path)] == ["lo vimos el lunes", ""]
+
+
+def test_a_changed_or_repeated_disagreement_stops_before_rewriting(sheets, capsys):
+    fill_sheet(sheets, "arnaldo")
+    fill_sheet(sheets, "felipe", mark="no")
+    run(sheets, "comparar")
+    agree_on_all(sheets)
+    path = sheets / "desacuerdos.csv"
+    rows = read_csv(path)
+    rows[1] = rows[0]
+    rows[2]["requisito"] = "Otra cosa"
+    write_csv(path, rows)
+    before = path.read_bytes()
+    capsys.readouterr()
+    assert run(sheets, "comparar") == 1
+    printed = capsys.readouterr().out
+    assert "desacuerdos.csv, fila 3" in printed and "está repetida" in printed
+    assert "desacuerdos.csv, fila 4" in printed and "no corresponde" in printed
+    assert path.read_bytes() == before
 
 
 def test_years_are_shown_with_decimal_comma(sheets):
@@ -477,37 +586,41 @@ def accented(folder):
     return folder
 
 
-def save_without_utf8(path):
-    """Como "CSV" a secas en Excel: lo que no cabe queda como "?"."""
+def save_without_utf8(path, encoding):
     text = path.read_bytes().decode("utf-8-sig")
-    path.write_bytes(text.encode("cp1252", errors="replace"))
+    path.write_bytes(text.encode(encoding, errors="replace"))
 
 
-def test_a_sheet_saved_without_utf8_is_not_blamed_on_the_person(accented, capsys):
+# Como "CSV", "CSV (MS-DOS)" y "CSV (Macintosh)" en Excel.
+ENCODINGS = ["cp1252", "cp850", "mac_roman"]
+
+
+@pytest.mark.parametrize("encoding", ENCODINGS)
+def test_a_sheet_saved_without_utf8_is_not_blamed_on_the_person(accented, capsys, encoding):
     fill_sheet(accented, "arnaldo")
     fill_sheet(accented, "felipe")
-    save_without_utf8(accented / "comunes_felipe.csv")
+    save_without_utf8(accented / "comunes_felipe.csv", encoding)
     capsys.readouterr()
     assert run(accented, "comparar") == 1
     printed = capsys.readouterr().out
-    assert "CSV UTF-8" in printed and "«Inglés ≥ B2»" in printed
+    assert "comunes_felipe.csv" in printed and "CSV UTF-8" in printed
+    assert ("«Inglés ≥ B2»" in printed) == (encoding == "cp1252")
     assert "No cambies" not in printed and "falta" not in printed
 
 
-def test_agreements_saved_without_utf8_are_not_thrown_away(accented, capsys):
+@pytest.mark.parametrize("encoding", ENCODINGS)
+def test_agreements_saved_without_utf8_are_not_thrown_away(accented, capsys, encoding):
     fill_sheet(accented, "arnaldo")
-    fill_sheet(accented, "felipe", mark="no")
+    fill_sheet(accented, "felipe", mark="no", years="5")
     run(accented, "comparar")
     path = accented / "desacuerdos.csv"
-    rows = read_csv(path)
-    for row in rows:
-        row["acuerdo"] = "no"
-    write_csv(path, rows)
-    save_without_utf8(path)
+    agree_on_all(accented)
+    save_without_utf8(path, encoding)
     before = path.read_bytes()
     capsys.readouterr()
     assert run(accented, "comparar") == 1
-    assert "CSV UTF-8" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "CSV UTF-8" in printed and "No cambies" not in printed
     assert path.read_bytes() == before
 
 
