@@ -100,6 +100,12 @@ test('ingresa', async () => {
   // The emulator has just started and everything is slow.
   await expect(menu(page, 'Candidato')).toBeVisible({ timeout: 60_000 })
   await expect(topCard()).toBeVisible()
+  // The WebView can block the pictures while the rest of the API answers.
+  const loaded = () =>
+    topCard()
+      .locator('img')
+      .evaluateAll((images) => images.some((image) => (image as HTMLImageElement).naturalWidth > 0))
+  await expect.poll(loaded).toBe(true)
 })
 
 test('Atrás cierra los filtros y la app sigue abierta', async () => {
