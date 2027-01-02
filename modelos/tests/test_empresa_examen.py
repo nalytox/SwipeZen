@@ -50,22 +50,24 @@ def test_the_predictions_are_what_the_common_program_reads(tmp_path, capsys, off
     text = examen.run(tmp_path, output, word_score, CUTS, TODAY)
     assert "Precisión del nivel 3: 100% (1 de 1)" in text
     assert "Cambia el nivel al cambiar comuna: 0%" in text
-    files = [output / "examen_medido.jsonl", output / "predicciones.jsonl"]
     capsys.readouterr()
-    medir.main([*map(str, files), "--empresa"])
+    medir.main([str(tmp_path / "examen.jsonl"), str(output / "predicciones.jsonl"), "--empresa"])
     assert capsys.readouterr().out.strip() == text
-    # Una segunda corrida reemplaza los archivos, no les agrega líneas.
+    assert [path.name for path in output.iterdir()] == ["predicciones.jsonl"]
+    # Una segunda corrida reemplaza el archivo, no le agrega líneas.
+    before = (output / "predicciones.jsonl").read_bytes()
     examen.run(tmp_path, output, word_score, CUTS, TODAY)
-    assert len(guardado.read(output / "examen_medido.jsonl")) == 1
+    assert (output / "predicciones.jsonl").read_bytes() == before
 
 
-def test_pairs_without_level_stay_out_and_are_named(tmp_path, offer, profile):
+def test_pairs_without_level_are_measured_as_not_found(tmp_path, offer, profile):
     write_exam(tmp_path, offer, profile)
     (tmp_path / "perfiles.jsonl").unlink()
-    without_jobs = {**profile, "experiences": []}
-    guardado.append(tmp_path / "perfiles.jsonl", {"id": "p", "profile": without_jobs})
-    with pytest.raises(ValueError, match="ninguna pareja"):
-        examen.run(tmp_path, tmp_path / "salida", word_score, CUTS, TODAY)
+    guardado.append(tmp_path / "perfiles.jsonl", {"id": "p", "profile": {**profile, "experiences": []}})
+    text = examen.run(tmp_path, tmp_path / "salida", word_score, CUTS, TODAY)
+    assert "nivel 3: 0% (0 de 1)" in text
+    assert "cuentan como no encontradas: 1 -> p001" in text
+    assert guardado.read(tmp_path / "salida" / "predicciones.jsonl")[0]["level"] is None
 
 
 def test_a_missing_exam_says_so(tmp_path):

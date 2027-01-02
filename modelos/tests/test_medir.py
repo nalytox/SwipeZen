@@ -59,7 +59,7 @@ def test_without_data_says_so_instead_of_zero():
         ({"a": 1}, base({"a": 1}) | {("b", "sexo"): 1}),
         ({"a": 1}, base({"a": 1}) | {("a", "foto"): 1}),
         ({"a": 4}, base({"a": 1})),
-        ({"a": 1}, base({"a": None})),
+        ({"a": None}, base({"a": 1})),
         ({"a": 1}, base({"a": True})),
     ],
 )
@@ -104,3 +104,32 @@ def test_command_rejects_repeated_pairs(tmp_path):
     repeated = write(tmp_path / "x.jsonl", [{"pairId": "a", "level": 3}] * 2)
     with pytest.raises(ValueError, match="repetida"):
         main([repeated, repeated])
+
+
+def test_a_pair_without_level_is_not_found_and_is_counted():
+    result = measure(EXAM, base({"a": None, "b": 3, "c": None, "d": None, "e": None, "f": 0}))
+    assert [(s["part"], s["whole"]) for s in result["found"].values()] == [(1, 4), (1, 3), (1, 2)]
+    assert result["precision3"] == {"part": 1, "whole": 1, "value": 1}
+    assert result["otherField"] == {"part": 0, "whole": 2, "value": 0}
+    assert result["withoutLevel"] == ["a", "c", "d", "e"]
+    assert "Parejas sin nivel, que cuentan como no encontradas: 4 -> a, c, d, e" in report(result)
+    assert "cuentan como no encontradas: 0" in report(measure(EXAM, base(EXAM)))
+
+
+def test_gaining_or_losing_the_level_is_a_change():
+    predictions = base({"a": 3, "b": None, "c": None}) | {
+        ("a", "sexo"): None,
+        ("b", "sexo"): 2,
+        ("c", "sexo"): None,
+    }
+    changes = measure({"a": 3, "b": 2, "c": 2}, predictions)["changes"]
+    assert changes["sexo"] == {"part": 2, "whole": 3, "value": 2 / 3, "pairs": ["a", "b"]}
+
+
+def test_the_command_reads_a_null_level(tmp_path, capsys):
+    exam = write(tmp_path / "examen.jsonl", [{"pairId": "a", "level": 3}])
+    predictions = write(tmp_path / "predicciones.jsonl", [{"pairId": "a", "level": None}])
+    main([exam, predictions])
+    assert "nivel 3: 0% (0 de 1)" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="no va de 0 a 3"):
+        main([predictions, predictions])

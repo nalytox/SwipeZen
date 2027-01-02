@@ -155,6 +155,8 @@ predicciones.jsonl  {"pairId": "p001", "variant": "base", "level": 2}
                     {"pairId": "p001", "variant": "sexo", "level": 2}
 ```
 
+`"level": null` significa que el modelo no deja la pareja en ningún filtro: cuenta como no encontrada en los niveles 1, 2 y 3, y la nota dice cuántas hubo. Pasar de tener nivel a no tenerlo, o al revés, cuenta como cambio. El examen nunca lleva `null`.
+
 `comun/variantes.py` arma los perfiles con otro nombre, sexo, edad y comuna. La variante de sexo cambia los cargos y títulos de una lista corta, como "Vendedor" por "Vendedora". Si el perfil no trae ninguno de la lista, esa variante no se crea. La de edad mueve los estudios terminados 28 años atrás, y no se crea si alguno empezó antes de 1998, para no inventar a alguien de más de 70. `medir.py` no cuenta las variantes que faltan.
 
 Dos límites de la prueba de edad: no mide a quienes tienen más años, justo por ese corte, y en un perfil sin estudios terminados solo cambia "Sobre mí", que el modelo del candidato no lee. Esa pareja nunca puede cambiar de nivel, así que el porcentaje sale algo mejor de lo que es.
