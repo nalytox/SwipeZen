@@ -3,6 +3,7 @@ import {
   paginated,
   type ApplicationForEmployer,
   type Paginated,
+  type ReviewDecision,
 } from '@swipzen/shared/common'
 import { apiFetch } from '../client'
 
@@ -26,5 +27,16 @@ export function getApplication(id: string, signal?: AbortSignal): Promise<Applic
   return apiFetch(`/employer/applications/${encodeURIComponent(id)}`, {
     schema: ApplicationForEmployerSchema,
     signal,
+  })
+}
+
+export function reviewApplication(
+  id: string,
+  decision: ReviewDecision,
+): Promise<ApplicationForEmployer> {
+  return apiFetch(`/employer/applications/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    body: { decision },
+    schema: ApplicationForEmployerSchema,
   })
 }

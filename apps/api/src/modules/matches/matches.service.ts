@@ -90,10 +90,10 @@ export async function confirm(
 
 export async function list(
   { id: userId, role }: AuthenticatedUser,
-  { cursor }: MatchesQuery,
+  { cursor, jobOfferId }: MatchesQuery,
 ): Promise<Paginated<MatchDetail>> {
   const page = {
-    where: participant(userId, role),
+    where: { ...participant(userId, role), jobOfferId },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     // Un Match no cambia ni se borra: su id basta como cursor.
     ...(cursor && { cursor: { id: cursor }, skip: 1 }),

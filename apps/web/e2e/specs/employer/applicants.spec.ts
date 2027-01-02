@@ -1,13 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
-import type { ApplicationForEmployer } from '@swipzen/shared/common'
 import { RESUME_FILE } from '../../pages/candidate/offers'
-import { applyTo, publishJob } from '../../pages/employer/applications'
+import {
+  applyTo,
+  card,
+  heading,
+  mockApplication,
+  noMore,
+  offerWithApplicants,
+  onCard,
+  openDeck,
+  pauseBetweenClicks,
+  publishJob,
+  simulateReview,
+  statusOf,
+} from '../../pages/employer/applications'
 import { button, expectCleanLayout, requiredJob, test } from '../../pages/employer/jobForm'
 import { offerCard, PANEL } from '../../pages/employer/jobsPanel'
 import { expectNothingCut } from '../../pages/employer/layout'
 import { loginAs, SEED_EMPLOYER } from '../../support/auth'
-import { letCardSettle } from '../../support/deck'
 import { mouseDrag, touchDrag } from '../../support/drag'
 import { setTextSize } from '../../support/textSize'
 
@@ -25,20 +36,13 @@ const SECOND = 'Antonia Núñez'
 const deckOf = (jobId: string) => `/empresa/ofertas/${jobId}/postulantes`
 const detailOf = (id: string) => `/empresa/postulaciones/${id}`
 
-const heading = (page: Page) => page.getByRole('heading', { level: 1 })
-const onCard = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 })
-const card = (page: Page) => page.locator('[data-swipe-card]')
 const openDetail = (page: Page, name: string) =>
   page.getByRole('link', { name: `Ver detalle de ${name}` })
 const section = (page: Page, name: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
-const noMore = (page: Page) =>
-  page.getByRole('heading', { name: 'No quedan postulantes por revisar' })
 
 async function reviewSeedOffer(page: Page) {
-  await offerCard(page, FULL_STACK)
-    .getByRole('link', { name: `Revisar postulantes de ${FULL_STACK}` })
-    .click()
+  await openDeck(page, FULL_STACK)
   await expect(page).toHaveURL(deckOf(seedId(101)))
 }
 
@@ -47,40 +51,49 @@ async function expectNoDecision(page: Page) {
   await expect(button(page, 'Rechazar')).toHaveCount(0)
 }
 
+// Deciding is final, so this one has people of its own.
 test('el mazo muestra primero a quien postuló antes y avanza con botón, flecha y arrastre', async ({
   page,
   isMobile,
+  company,
+  own,
 }) => {
   const drag = (deltaX: number) =>
     isMobile ? touchDrag(card(page), deltaX) : mouseDrag(page, card(page), deltaX)
+  const { jobId, title, applicants } = await offerWithApplicants(page, company, own, [
+    { firstName: 'Elena', lastName: 'Rojas' },
+    { firstName: 'Bruno', lastName: 'Soto' },
+    { firstName: 'Irene', lastName: 'Lagos' },
+    { firstName: 'Tomás', lastName: 'Vera' },
+  ])
+  const [first, second, third, fourth] = applicants
 
-  await loginAs(page, SEED_EMPLOYER)
-  await reviewSeedOffer(page)
-
-  await expect(onCard(page)).toHaveText(FIRST)
-  await expect(card(page)).toContainText('Técnico en programación')
-  await expect(card(page)).toContainText('Santiago, Chile')
-  await expect(page.getByRole('note')).toHaveText('Tus decisiones aún no se guardan.')
+  await expect(offerCard(page, title)).toContainText('4 por revisar')
+  await openDeck(page, title)
+  await expect(page).toHaveURL(deckOf(jobId))
+  await expect(onCard(page)).toHaveText(first!.name)
+  await expect(card(page)).toContainText('Tapicera')
+  await expect(card(page)).toContainText('Curicó, Chile')
   await expectCleanLayout(page)
 
   await button(page, 'Aceptar').click()
-  await expect(onCard(page)).toHaveText(SECOND)
+  await expect(onCard(page)).toHaveText(second!.name)
   await page.keyboard.press('ArrowLeft')
+  await expect(onCard(page)).toHaveText(third!.name)
+  await drag(160)
+  await expect(onCard(page)).toHaveText(fourth!.name)
+  await drag(-160)
   await expect(noMore(page)).toBeVisible()
   await expectCleanLayout(page)
 
-  await letCardSettle(page)
+  await expect
+    .poll(() => Promise.all(applicants.map((applicant) => statusOf(page, applicant))))
+    .toEqual(['ACCEPTED', 'REJECTED', 'ACCEPTED', 'REJECTED'])
+  // The link of the last state is a click of the deck too.
+  await pauseBetweenClicks(page)
   await page.getByRole('link', { name: 'Volver a mis ofertas' }).click()
   await expect(page).toHaveURL(PANEL)
-  await expect(offerCard(page, FULL_STACK)).toContainText('2 por revisar')
-
-  // Nothing was saved, so both are there again.
-  await reviewSeedOffer(page)
-  await expect(onCard(page)).toHaveText(FIRST)
-  await drag(160)
-  await expect(onCard(page)).toHaveText(SECOND)
-  await drag(-160)
-  await expect(noMore(page)).toBeVisible()
+  await expect(offerCard(page, title)).toContainText('Activa. 2 aceptadas, 2 rechazadas.')
 })
 
 test('quien postula aparece en el mazo y en el detalle, con su carta y su CV, sin su contacto', async ({
@@ -197,11 +210,7 @@ test('el detalle de una postulación pendiente trae todo y deja aceptar o rechaz
   await expect(page.locator('body')).not.toContainText('+56 9 0000 0002')
   await expectCleanLayout(page)
 
-  for (const name of ['Rechazar', 'Aceptar']) {
-    await button(page, name).click()
-    await expect(page.getByText('Disponible pronto').first()).toBeVisible()
-    await expect(button(page, name)).toBeVisible()
-  }
+  for (const name of ['Rechazar', 'Aceptar']) await expect(button(page, name)).toBeEnabled()
 })
 
 for (const { state, id, name, line, hasResume } of [
@@ -238,7 +247,6 @@ test('otra empresa no encuentra la oferta ni la postulación', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'No encontramos esta oferta' })).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(FIRST)
   await expect(button(page, 'Aceptar')).toHaveCount(0)
-  await expect(page.getByRole('note')).toHaveCount(0)
   await expectCleanLayout(page)
 
   await page.goto(detailOf(seedId(303)))
@@ -327,10 +335,12 @@ test('si no llega la página siguiente del mazo, lo dice y "Reintentar" la trae'
     if (isDown) return route.fulfill(SERVER_ERROR)
     return route.fulfill({ json: { items: [mockApplication('Segunda')], nextCursor: null } })
   })
+  await simulateReview(page)
   await loginAs(page, SEED_EMPLOYER)
   await reviewSeedOffer(page)
   await expect(onCard(page)).toHaveText('Primera Prueba')
   await button(page, 'Aceptar').click()
+  await pauseBetweenClicks(page)
 
   await expect(page.getByRole('alert')).toContainText('No pudimos cargar más postulantes')
   await expect(noMore(page)).toHaveCount(0)
@@ -351,39 +361,6 @@ test('si el CV no llega, un aviso lo dice y se puede volver a pedir', async ({ p
   ).toBeVisible()
   await expect(button(page, 'Ver su CV')).toBeEnabled()
 })
-
-function mockApplication(
-  firstName: string,
-  overrides: Partial<ApplicationForEmployer> = {},
-  lastName = 'Prueba',
-): ApplicationForEmployer {
-  return {
-    id: randomUUID(),
-    status: 'PENDING',
-    submittedAt: '2026-12-18T15:00:00.000Z',
-    decidedAt: null,
-    coverLetter: 'Hola.',
-    resumeFileId: randomUUID(),
-    answers: [],
-    jobOffer: { id: seedId(101), title: FULL_STACK },
-    candidate: {
-      id: randomUUID(),
-      firstName,
-      lastName,
-      city: 'Ciudad Arcilla',
-      region: null,
-      country: 'Costa Lumbre',
-      profession: 'Desarrolladora frontend',
-      areaOfInterest: null,
-      skills: ['TypeScript', 'Accesibilidad'],
-      bio: 'Desarrollo interfaces claras y accesibles.',
-      photoFileId: null,
-      experiences: [],
-      educations: [],
-    },
-    ...overrides,
-  }
-}
 
 const FIRST_NAMES = 'María Fernanda de los Ángeles'
 const LAST_NAME = 'Etcheverrigaray-Undurraga'
@@ -414,6 +391,7 @@ for (const percent of [100, 200]) {
       route.fulfill({ json: { items: [current], nextCursor: null } }),
     )
     await page.route(DETAIL_REQUEST, (route) => route.fulfill({ json: current }))
+    await simulateReview(page)
     const check = async () => {
       await expectCleanLayout(page)
       await expectNothingCut(page)

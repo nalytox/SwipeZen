@@ -1,6 +1,11 @@
 import type { ApplicationStatus, JobStatus } from '@swipzen/shared/common'
 import { describe, expect, it } from 'vitest'
-import { describeJob, describeStatus } from '../../../src/features/employer/format'
+import {
+  describeJob,
+  describeStatus,
+  formatName,
+  telHref,
+} from '../../../src/features/employer/format'
 
 const NONE = { PENDING: 0, ACCEPTED: 0, REJECTED: 0, WITHDRAWN: 0, MATCH: 0 }
 
@@ -43,5 +48,22 @@ describe('describeStatus', () => {
     ['CLOSED', 'Cerrada.'],
   ] as const)('%s se lee "%s"', (status, phrase) => {
     expect(describeStatus(status)).toBe(phrase)
+  })
+})
+
+describe('formatName', () => {
+  it('junta el nombre y el apellido', () => {
+    expect(formatName({ firstName: 'Teo', lastName: 'Marlunar' })).toBe('Teo Marlunar')
+  })
+})
+
+describe('telHref', () => {
+  it.each([
+    ['+56 9 1234 5678', 'tel:+56912345678'],
+    ['(02) 2345-6789', 'tel:0223456789'],
+    ['+44 (0)20 7946 0000', 'tel:+442079460000'],
+    ['  +56\u00a0(9) 1234-5678 ', 'tel:+56912345678'],
+  ])('de %s arma %s', (phone, href) => {
+    expect(telHref(phone)).toBe(href)
   })
 })
