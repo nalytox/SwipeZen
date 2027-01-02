@@ -46,6 +46,12 @@ export const employerRoutes: RouteRecordRaw[] = [
         meta: { nav: { label: 'Matches', icon: 'matches', order: 1 } },
       },
       {
+        path: 'matches/por-confirmar',
+        name: 'employer.toConfirm',
+        component: () => import('../features/employer/matches/ToConfirmView.vue'),
+        meta: { title: 'Por confirmar', navParent: 'employer.matches' },
+      },
+      {
         path: 'perfil',
         name: 'employer.profile',
         component: () => import('../features/employer/profile/CompanyProfileView.vue'),

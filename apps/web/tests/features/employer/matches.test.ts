@@ -110,6 +110,15 @@ describe('matches de la empresa', () => {
     expect(link('Persona 2')!.attributes('href')).toBe(`/empresa/postulaciones/${idOf(202)}`)
   })
 
+  it.each([
+    ['con Matches', pageOf([1, 2])],
+    ['sin ninguno', pageOf([])],
+  ])('%s, lleva a quienes faltan por confirmar', async (_case, page) => {
+    vi.mocked(getMatches).mockResolvedValue(page)
+    const { link } = await open()
+    expect(link('Por confirmar')!.attributes('href')).toBe('/empresa/matches/por-confirmar')
+  })
+
   it('codifica el correo en su enlace', async () => {
     vi.mocked(getMatches).mockResolvedValue(withContact('ana+cv&x=1?y#z%@example.com', null))
     const screen = await open()

@@ -140,6 +140,21 @@ describe('detalle de postulación', () => {
   })
 
   it.each([
+    ['la sigue esperando', 'ACCEPTED', 'Volver a la lista', '/empresa/matches/por-confirmar'],
+    ['se retiró entretanto', 'WITHDRAWN', 'Volver a la lista', '/empresa/matches/por-confirmar'],
+    ['ya confirmó', 'MATCH', 'Volver a Matches', '/empresa/matches'],
+  ] as const)(
+    'si vino de "Por confirmar" y la persona %s, sabe volver',
+    async (_case, status, text, href) => {
+      vi.mocked(getApplication).mockResolvedValue({ ...MAIRA, status })
+      const { main } = await visit(`${MAIRA.id}?desde=por-confirmar`)
+
+      expect(main.get('a').text()).toBe(text)
+      expect(main.get('a').attributes('href')).toBe(href)
+    },
+  )
+
+  it.each([
     ['con la oferta que venía elegida en Matches', MAIRA.jobOffer.id, true],
     ['sin una oferta que no es la de la postulación', 'cualquiera', false],
   ])('vuelve a Matches %s', async (_case, offer, isKept) => {

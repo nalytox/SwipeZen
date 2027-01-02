@@ -38,6 +38,19 @@ describe('API de postulantes de la empresa', () => {
     },
   )
 
+  it('pide las aceptadas de todas las ofertas, con cursor, y se puede cancelar', async () => {
+    fetchMock.mockImplementation(async () => Response.json(PAGE))
+    const { signal } = new AbortController()
+
+    await expect(api.getAccepted(undefined, signal)).resolves.toEqual(PAGE)
+    await api.getAccepted('abc+/=', signal)
+
+    const [first, second] = fetchMock.mock.calls
+    expect(String(first![0])).toMatch(/\/api\/v1\/employer\/applications\?status=ACCEPTED$/)
+    expect(String(second![0])).toMatch(/\?status=ACCEPTED&cursor=abc%2B%2F%3D$/)
+    expect(first![1]?.signal).toBe(signal)
+  })
+
   it('pide una postulación y se puede cancelar', async () => {
     fetchMock.mockResolvedValue(Response.json(APPLICATION))
     const { signal } = new AbortController()
@@ -84,6 +97,7 @@ describe('API de postulantes de la empresa', () => {
       { ...APPLICATION, status: 'OTRO' },
     ],
     ['la lista', () => api.getApplicants(JOB_ID), { items: [{ id: 'x' }], nextCursor: null }],
+    ['la de aceptadas', () => api.getAccepted(), { items: [{ id: 'x' }], nextCursor: null }],
     ['el detalle', () => api.getApplication(APPLICATION.id), { ...APPLICATION, status: 'OTRO' }],
     [
       'una que trae el teléfono',
