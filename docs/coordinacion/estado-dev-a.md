@@ -43,6 +43,8 @@ Estados posibles: Bloqueada, Lista, En curso, En revisión (PR abierto), Fusiona
 
 - El #37 chocaba con `main` en 24 archivos, casi todos por el squash del #32. La rama `apoyo/b4.2-sobre-main` lo trae resuelto: basta con juntarla en `feat/b4.2-decidir`.
 - El #42 va después del #36. Choca con él en `sample.ts`, que A4.2 borra, y con el #34 en `CONTRATOS.md` y `DECISIONES.md`: se conservan las filas de los dos.
+- En la app Android, la empresa no puede abrir el CV de un postulante: `employer/applications/useResume.ts` usa un enlace `blob:`, que el WebView no descarga. Con el #45 en `main`, basta con llamar a `shareFile` de `native/` cuando `isNative()`, como hace el perfil del candidato. Hace falta antes de repartir el APK a empresas.
+- #37: si una decisión sobre un postulante falla después de cerrar sesión y entrar con otra cuenta, el aviso sale en la cuenta nueva con el nombre del postulante (`ApplicantsDeckView.vue`, y por lectura también `review` en `ApplicationDetailView.vue`). Basta con comparar `currentSession()` antes de avisar, como en el mazo del candidato.
 - B3.1: `PUT /employer/jobs/:id/questions` tiene que bloquear la oferta con `FOR UPDATE`, como `deleteJob`, antes de contar postulaciones y cambiar preguntas. `POST /applications` la bloquea con `FOR SHARE`: así nadie postula con las preguntas viejas.
 - Detalles del kit que aparecieron al armar las pantallas:
   - En escritorio, `ToastHost` tapa el menú y bloquea sus clics mientras dura el aviso.
