@@ -19,8 +19,12 @@ export function announceScreens(router: Router): void {
     // The screen may have put the focus somewhere better, and a link of the menu keeps it.
     if (document.activeElement && document.activeElement !== document.body) return
     if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
-    // It is not something to press, and after a key the browser would draw an outline.
+    // It is not something to press, and after a key the browser would draw an outline. Only this
+    // time: later the screen may bring the focus here, and then it has to show.
     heading.style.outlineStyle = 'none'
+    heading.addEventListener('blur', () => heading.style.removeProperty('outline-style'), {
+      once: true,
+    })
     // The scroll belongs to scrollBehavior.
     heading.focus({ preventScroll: true })
   })

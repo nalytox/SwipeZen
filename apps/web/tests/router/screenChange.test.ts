@@ -57,6 +57,16 @@ describe('el foco', () => {
     expect(title()?.style.outlineStyle).toBe('none')
   })
 
+  it('si después la pantalla lo devuelve al título, el contorno se ve', async () => {
+    const router = await start()
+    await router.push('/lista')
+    await flushPromises()
+    title()?.blur()
+    title()?.focus()
+    expect(document.activeElement).toBe(title())
+    expect(title()?.style.outlineStyle).toBe('')
+  })
+
   it('en la carga inicial se queda donde está', async () => {
     await start('/lista')
     expect(document.activeElement).toBe(document.body)
