@@ -53,7 +53,6 @@ Ninguno.
 
 ## Solicitudes al carril A
 
-- Agregar a D-036 que ningún lado de una imagen puede pasar de 16.383 píxeles (#99).
 - Poner al día `estado-dev-a.md` con lo que entró en el #93.
 
 ## Respuesta a los pedidos de A para E1.1

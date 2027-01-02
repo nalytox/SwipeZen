@@ -128,6 +128,7 @@ HTTP/1.1 204 No Content
 - 204, exista o no la cuenta
 - Errores: 400 VALIDATION_ERROR · 429 RATE_LIMITED
 - Si la cuenta existe, le llega un correo con el enlace `<primer origen de WEB_ORIGIN>/recuperar?token=<token>`. Dura 1 hora y sirve una vez.
+- A cada cuenta le llegan a lo más 3 enlaces cada 15 minutos, sin importar desde qué IP se pidan. Pasado el tope también responde 204, y los enlaces anteriores siguen sirviendo.
 - Responde antes de mandar el correo: si el envío falla, queda en el log de la API y aquí no se nota.
 - Ejemplo:
 

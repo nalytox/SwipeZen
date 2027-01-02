@@ -1005,6 +1005,113 @@ describe('enviar', () => {
     expect(titles()).toEqual(['Postulación enviada'])
   })
 
+  // The API deletes the questions and creates them again: even one that did not change has a new id.
+  describe('si la empresa guarda de nuevo sus preguntas', () => {
+    const saved = (list: { text: string; isRequired: boolean }[]) =>
+      publicOffer(1, {
+        questions: list.map(({ text, isRequired }, index) => ({
+          id: `aaaaaaaa-aaaa-4aaa-8aaa-00000000000${index}`,
+          text,
+          isRequired,
+          position: index + 1,
+        })),
+      })
+    const SAME = QUESTIONS.toSorted((a, b) => a.position - b.position)
+
+    it('con una más, quedan las respuestas a las que no cambiaron', async () => {
+      const { main, toLastStep, submit, checked, titles } = await open()
+      await toLastStep()
+      vi.mocked(apply).mockRejectedValueOnce(failure(400, 'VALIDATION_ERROR'))
+      const offer = saved([...SAME, { text: '¿Conduces?', isRequired: false }])
+      vi.mocked(getOffer).mockResolvedValue(offer)
+      await submit()
+      expect(titles()).toEqual(['Cuatro preguntas'])
+      expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+      expect(checked()).toEqual(['Sí', 'No'])
+
+      for (let step = 1; step <= 5; step++) await submit()
+      expect(vi.mocked(apply).mock.calls[1]![0].answers).toEqual([
+        { questionId: offer.questions[0]!.id, answer: true },
+        { questionId: offer.questions[2]!.id, answer: false },
+      ])
+    })
+
+    it('en otro orden, el borrador sigue donde estaba y no avisa', async () => {
+      const first = await open()
+      await first.toLastStep()
+      first.wrapper.unmount()
+      vi.mocked(getOffer).mockResolvedValue(saved(SAME.toReversed()))
+
+      const { main, titles, submit } = await open()
+      expect(titles()).toEqual(['Confirma tu postulación'])
+      expect(main.find('[role="alert"]').exists()).toBe(false)
+      await submit()
+      expect(vi.mocked(apply).mock.calls[0]![0].answers.map(({ answer }) => answer)).toEqual([
+        false,
+        true,
+      ])
+    })
+
+    it('con dos del mismo texto no adivina: avisa y las vuelve a preguntar', async () => {
+      const TWICE = [
+        { text: '¿Viajas?', isRequired: false },
+        { text: '¿Viajas?', isRequired: false },
+      ]
+      vi.mocked(getOffer).mockResolvedValue(publicOffer(1, { questions: saved(TWICE).questions }))
+      const first = await open()
+      await first.answer('¿Viajas? (opcional)', 'Sí')
+      for (let step = 1; step < 5; step++) await first.submit()
+      first.wrapper.unmount()
+      const again = saved(TWICE).questions.map((question, index) => ({
+        ...question,
+        id: `bbbbbbbb-bbbb-4bbb-8bbb-00000000000${index}`,
+      }))
+      vi.mocked(getOffer).mockResolvedValue(publicOffer(1, { questions: again }))
+
+      const { main, titles, checked } = await open()
+      expect(titles()).toEqual(['Dos preguntas'])
+      expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+      expect(checked()).toEqual([])
+    })
+
+    it('si una sin responder pasa a obligatoria, lo avisa', async () => {
+      const first = await open()
+      await first.toLastStep()
+      first.wrapper.unmount()
+      vi.mocked(getOffer).mockResolvedValue(
+        saved(SAME.map((question) => ({ ...question, isRequired: true }))),
+      )
+
+      const { main, titles, checked } = await open()
+      expect(titles()).toEqual(['Tres preguntas'])
+      expect(main.get('[role="alert"]').text()).toContain('La empresa cambió las preguntas.')
+      expect(checked()).toEqual(['Sí', 'No'])
+    })
+
+    it('si los textos cambian de id entre ellos, cada respuesta sigue a su texto', async () => {
+      const first = await open()
+      await first.toLastStep()
+      first.wrapper.unmount()
+      const [travel, portfolio, shifts] = SAME
+      vi.mocked(getOffer).mockResolvedValue(
+        publicOffer(1, {
+          questions: [
+            { ...travel!, text: shifts!.text },
+            portfolio!,
+            { ...shifts!, text: travel!.text },
+          ],
+        }),
+      )
+
+      const { submit } = await open()
+      await submit()
+      expect(vi.mocked(apply).mock.calls[0]![0].answers).toEqual([
+        { questionId: travel!.id, answer: false },
+        { questionId: shifts!.id, answer: true },
+      ])
+    })
+  })
+
   it('si la API la rechaza sin guardarla, dice que no se envió', async () => {
     vi.mocked(apply).mockRejectedValueOnce(failure(429, 'RATE_LIMITED'))
     const { main, toLastStep, submit } = await open()
