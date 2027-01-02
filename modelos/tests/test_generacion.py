@@ -99,6 +99,12 @@ def test_the_code_computes_years_and_level(pair):
     assert etiquetar.build_label(pair, label(["no", "no", "no"], [], False))["level"] == 0
 
 
+def test_the_label_keeps_which_experiences_counted(pair):
+    pair["profile"]["experiences"] *= 3
+    saved = etiquetar.build_label(pair, label(["cumple"] * 3, relevant=[3, 1, 3]))
+    assert saved["relevantExperiences"] == [1, 3]
+
+
 def test_open_cases_are_saved_without_level(pair):
     saved = etiquetar.build_label(pair, label(["cumple", "cumple", "no"], relevant=[]))
     assert saved["level"] is None and "0 años" in saved["undecided"]
