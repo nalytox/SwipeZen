@@ -8,7 +8,7 @@ Dueño: Arnaldo González (@nalytox). Solo el orquestador de B edita este archiv
 
 Etapa 4 terminada. Todo lo que estaba abierto en los dos carriles entró junto, con el [#93](https://github.com/nalytox/SwipeZen/pull/93): cada PR se revisó por separado, y el conjunto pasó lint, tipos, tests, los E2E de los dos tamaños y el emulador de Android. Abajo, cada tarjeta nombra el PR donde está su detalle.
 
-Encima del #93 hay cuatro PR en revisión: #107 y #109, que van en ese orden, #108 y #110.
+Encima del #93 hay cinco PR en revisión. El #107, el #109 y el #111 van en ese orden. El #108 y el #110 van aparte.
 
 ## Tarjetas
 
@@ -19,7 +19,7 @@ Encima del #93 hay cuatro PR en revisión: #107 y #109, que van en ese orden, #1
 | B2.1 | Fusionada | feat/b2.1-api-perfil-empresa, feat/b2.1-pantalla-perfil, feat/b2.1-imagen-empresa | [#8](https://github.com/nalytox/SwipZen/pull/8), [#17](https://github.com/nalytox/SwipeZen/pull/17), [#25](https://github.com/nalytox/SwipeZen/pull/25) |
 | B2.2 | Fusionada | feat/b2.2-api-ofertas, feat/b2.2-formulario | [#9](https://github.com/nalytox/SwipZen/pull/9), [#26](https://github.com/nalytox/SwipeZen/pull/26) |
 | B2.3 | Fusionada | feat/b2.3-panel | [#31](https://github.com/nalytox/SwipeZen/pull/31) |
-| B4.1 | Fusionada | feat/b4.1-postulantes | [#32](https://github.com/nalytox/SwipeZen/pull/32) |
+| B4.1 | Fusionada. En revisión, el detalle al lado de la tarjeta en escritorio | feat/b4.1-postulantes, feat/detalle-en-escritorio | [#32](https://github.com/nalytox/SwipeZen/pull/32), [#111](https://github.com/nalytox/SwipeZen/pull/111) |
 | B4.2 | Fusionada | feat/b4.2-decidir | [#37](https://github.com/nalytox/SwipeZen/pull/37) |
 | B4.3 | Fusionada, también el contacto en la lista (D-032) | feat/b4.3-matches, feat/b4.3-contacto-lista | [#33](https://github.com/nalytox/SwipeZen/pull/33), [#38](https://github.com/nalytox/SwipeZen/pull/38) |
 | B4.4 | Fusionada, con el enlace a la postulación | feat/b4.4-matches-empresa, feat/b4.4-enlace-postulacion | [#39](https://github.com/nalytox/SwipeZen/pull/39), [#43](https://github.com/nalytox/SwipeZen/pull/43) |
@@ -87,13 +87,11 @@ Los seis quedaron como los pediste. Están en C-05, C-06 y `docs/api/auth.md`. L
 
 - **De alguien aceptado que todavía no confirma, la empresa no puede volver al CV ni a la carta.** Sale de postulantes al decidir y aparece en Matches recién cuando confirma. Falta una entrada para los aceptados, que la lámina tampoco dibuja: lo decide Arnaldo.
 - **La empresa en la app de Android** no se ha probado en un teléfono ni en el emulador: el recorrido de CI es el del candidato.
-- **El mazo de postulantes en escritorio** va centrado y sin el detalle al lado, como sí lo tiene el del candidato. Lo decide Arnaldo.
 - Con la letra al 200 %, un aviso largo tapa buena parte de la pantalla.
-- **La comuna en el formulario de ofertas** pasó de escribir con sugerencias a una lista de 346 opciones (#50). En el teléfono, la lista no trae buscador. Arnaldo puede pedir que vuelva.
 - Si la red se corta justo al crear una oferta y sí llegó a guardarse, reintentar crea otra (B2.2).
 - En la postulación abierta desde un Match, el menú sigue marcando Ofertas, porque depende de la ruta. Cambiarlo pide tocar `RoleLayout`, que es común.
 - Al releer una oferta que otra pestaña cambió, el aviso podría salir en otra cuenta si el cambio de cuenta cae en ese instante (`reload`, en `JobFormView.vue`). Muy poco probable.
-- Matches de la empresa y del candidato son la misma pantalla con otros textos, salvo el enlace del nombre. Conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas, `isFocusLost`, `fetchFile` y `formatPeriod`. En ese mismo cambio se borra `SampleNotice`, que ya no usa nadie.
+- Matches de la empresa y del candidato son la misma pantalla con otros textos, salvo el enlace del nombre. Conviene llevar a una zona común la lista, el enlace del teléfono, el ajuste de las palabras largas, `isFocusLost`, `useIsDesktop`, `fetchFile` y `formatPeriod`. En ese mismo cambio se borra `SampleNotice`, que ya no usa nadie.
 - Si una empresa escribe dos teléfonos en el mismo campo, el enlace para llamar los junta.
 - Si la persona sale mientras sube el logo o la imagen y vuelve antes de que termine, no se ve hasta recargar, igual que el CV en A2.2.
 - Un email inválido responde "Inválido dirección de correo electrónico", que es el texto de Zod.
