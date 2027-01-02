@@ -421,6 +421,7 @@ describe('filtros puestos', () => {
 
     await click('Quitar filtros')
     expect(router.currentRoute.value.fullPath).toBe('/candidato')
+    expect(document.activeElement?.textContent).toContain('Ofertas para ti')
   })
 
   it('una decisión que falla tras cambiar los filtros devuelve la tarjeta', async () => {

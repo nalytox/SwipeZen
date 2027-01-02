@@ -163,7 +163,7 @@ onBeforeUnmount(() => {
             :description="
               hasOffers
                 ? 'Viste todas las ofertas con estos filtros. Quita alguno para buscar más.'
-                : 'Quita alguno y verás más ofertas.'
+                : 'Quita alguno para buscar más.'
             "
           >
             <LinkButton :to="openLocation" variant="secondary" aria-current-value="false">
